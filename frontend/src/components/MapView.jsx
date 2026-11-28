@@ -324,11 +324,7 @@ export default function MapView({
 
       layer.clearLayers();
       stationsToShow.forEach((station) => {
-        const marker = stationMarker(
-          station,
-          onOpenStation,
-          onSelectStation,
-        );
+        const marker = stationMarker(station, onOpenStation, onSelectStation);
         if (marker) layer.addLayer(marker);
       });
 
