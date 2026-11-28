@@ -165,6 +165,10 @@ export function mockHealth({ signal } = {}) {
   return mockResult(signal, () => ({ status: "ok" }));
 }
 
+export function mockGetMetadata({ signal } = {}) {
+  return mockResult(signal, () => ({ origem_dados: "simulado" }));
+}
+
 export function mockListStations({
   texto,
   uf,
@@ -257,6 +261,105 @@ export function mockGetStation(codigo, { signal } = {}) {
   });
 }
 
+export function mockGetMonthlyRain(codigo, { signal } = {}) {
+  return mockResult(signal, () => {
+    const station = mockStations.find((item) => item.codigo === Number(codigo));
+    if (!station) throw notFound(`Estação ${codigo} não encontrada.`);
+    if (!station.grandezas.includes("CHUVA")) {
+      throw validationError(`A estação ${codigo} não mede chuva.`);
+    }
+    const agora = new Date();
+    return {
+      codigo_estacao: station.codigo,
+      ano: agora.getFullYear(),
+      mes: agora.getMonth() + 1,
+      acumulado_mm: 182.4,
+      medicoes: 640,
+      normal_mm: 141.2,
+      percentual: 129.2,
+      classificacao: "ACIMA",
+      classificacao_rotulo: "Acima do normal",
+      atualizado: true,
+      referencia: {
+        codigo: "83781",
+        nome: "SÃO PAULO (MIRANTE)",
+        uf: "SP",
+        latitude: -23.5,
+        longitude: -46.62,
+        distancia_km: 3.2,
+      },
+    };
+  });
+}
+
+export function mockGetStationLimits(codigo, { signal } = {}) {
+  return mockResult(signal, () => {
+    const station = mockStations.find((item) => item.codigo === Number(codigo));
+    if (!station) throw notFound(`Estação ${codigo} não encontrada.`);
+    const limitsByStation = {
+      90000001: [
+        {
+          grandeza: "NIVEL",
+          tipo: "COTA",
+          descricao: "Cotas ilustrativas de referência",
+          unidade: "cm",
+          janela_horas: null,
+          atencao: 300,
+          alerta: 400,
+          emergencia: 500,
+        },
+      ],
+      90000002: [
+        {
+          grandeza: "CHUVA",
+          tipo: "CHUVA_ACUMULADA",
+          descricao: "Limites de chuva de demonstração",
+          unidade: "mm",
+          janela_horas: 24,
+          atencao: 30,
+          alerta: 50,
+          emergencia: 80,
+        },
+      ],
+      90000003: [
+        {
+          grandeza: "NIVEL",
+          tipo: "COTA",
+          descricao: "Cotas ilustrativas de referência",
+          unidade: "cm",
+          janela_horas: null,
+          atencao: 250,
+          alerta: 320,
+          emergencia: 400,
+        },
+      ],
+      90000004: [
+        {
+          grandeza: "CHUVA",
+          tipo: "CHUVA_ACUMULADA",
+          descricao: "Limites de chuva acumulada",
+          unidade: "mm",
+          janela_horas: 24,
+          atencao: 30,
+          alerta: 50,
+          emergencia: 80,
+        },
+        {
+          grandeza: "CHUVA",
+          tipo: "CHUVA_PREVISTA",
+          descricao: "Limites de chuva prevista",
+          unidade: "mm",
+          janela_horas: 24,
+          atencao: 30,
+          alerta: 50,
+          emergencia: 80,
+        },
+      ],
+    };
+    return limitsByStation[station.codigo] || [];
+  });
+}
+
 export function mockListStationMeasurements(
   codigo,
   { grandeza, inicio, fim, signal } = {},
@@ -306,6 +409,8 @@ export function mockListStationMeasurements(
         valor: value,
         consistencia: index % 2 === 0 ? "CONSISTIDO" : "BRUTO",
         status_fonte: "DADO_FICTICIO",
+        origem: "TELEMETRICA",
+        atualizado_na_fonte_em: new Date(timestamp).toISOString(),
       });
     }
 

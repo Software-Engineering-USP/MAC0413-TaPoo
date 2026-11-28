@@ -6,6 +6,7 @@ from app.dominio.enums import Grandeza, Severidade, TipoEstacao
 from app.dominio.estacao import Estacao
 from app.dominio.geografia import Coordenada
 from app.dominio.medicao import MedicaoChuva, MedicaoNivel
+from app.dominio.municipio import Municipio
 from app.dominio.periodo import Periodo
 from app.infra.memoria.repositorios import (
     AlertaRepositorioMemoria,
@@ -43,7 +44,9 @@ def test_estacoes_filtro_e_monitoradas() -> None:
     repo = EstacaoRepositorioMemoria()
 
     def estacao(codigo: int, uf: str, **kw) -> Estacao:
-        return Estacao(codigo, "x", TipoEstacao.PLUVIOMETRICA, Coordenada(0, 0), uf, "y", **kw)
+        return Estacao(
+            codigo, "x", TipoEstacao.PLUVIOMETRICA, Coordenada(0, 0), Municipio("y", uf), **kw
+        )
 
     repo.salvar_varias(
         [estacao(3, "SP"), estacao(1, "MG", telemetrica=False), estacao(2, "SP", operando=False)]
@@ -62,3 +65,17 @@ def test_alerta_ativo_da_estacao() -> None:
     repo.salvar(alerta)
     assert repo.ativo_da_estacao(1) is None
     assert repo.ativos() == []
+
+
+def test_historico_de_alertas_da_estacao() -> None:
+    repo = AlertaRepositorioMemoria()
+    antigo = Alerta(1, Severidade.ALERTA, "antigo", T0)
+    antigo.encerrar(T0 + timedelta(hours=1))
+    recente = Alerta(1, Severidade.EMERGENCIA, "recente", T0 + timedelta(hours=2))
+    outra_estacao = Alerta(2, Severidade.ALERTA, "outra", T0)
+    for alerta in (antigo, recente, outra_estacao):
+        repo.salvar(alerta)
+
+    assert repo.historico_da_estacao(1) == [recente, antigo]
+    assert repo.historico_da_estacao(1, limite=1) == [recente]
+    assert repo.historico_da_estacao(3) == []

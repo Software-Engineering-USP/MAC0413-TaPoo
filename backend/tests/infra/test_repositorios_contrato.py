@@ -24,6 +24,7 @@ from app.dominio.enums import (
 from app.dominio.estacao import Estacao
 from app.dominio.geografia import Coordenada
 from app.dominio.medicao import MedicaoChuva, MedicaoNivel
+from app.dominio.municipio import Municipio
 from app.dominio.periodo import Periodo
 from app.infra.persistencia.repositorios_sql import BancoDeDados
 
@@ -57,7 +58,9 @@ def repos(request) -> Iterator[Repositorios]:
 def estacao(codigo: int, uf: str = "SP", municipio: str = "São Paulo", **kw) -> Estacao:
     kw.setdefault("tipo", TipoEstacao.FLUVIOMETRICA)
     tipo = kw.pop("tipo")
-    return Estacao(codigo, f"Estação {codigo}", tipo, Coordenada(-23.5, -46.6), uf, municipio, **kw)
+    return Estacao(
+        codigo, f"Estação {codigo}", tipo, Coordenada(-23.5, -46.6), Municipio(municipio, uf), **kw
+    )
 
 
 # --- Estações ---------------------------------------------------------------------
@@ -106,6 +109,15 @@ def test_monitoradas_sao_telemetricas_e_operando(repos: Repositorios) -> None:
         [estacao(3), estacao(1, telemetrica=False), estacao(2, operando=False)]
     )
     assert [e.codigo for e in repos.estacoes.monitoradas()] == [3]
+
+
+def test_remover_varias_apaga_apenas_os_codigos_informados(repos: Repositorios) -> None:
+    repos.estacoes.salvar_varias([estacao(90000001), estacao(90000002), estacao(62300600)])
+
+    assert repos.estacoes.remover_varias([90000001, 90000003]) == 1
+    assert sorted(e.codigo for e in repos.estacoes.buscar(FiltroEstacoes())) == [62300600, 90000002]
+    assert repos.estacoes.remover_varias([]) == 0
+    assert repos.estacoes.remover_varias([90000003]) == 0
 
 
 # --- Medições ---------------------------------------------------------------------

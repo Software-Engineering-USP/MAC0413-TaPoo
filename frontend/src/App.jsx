@@ -8,6 +8,7 @@ import {
 import MapView from "./components/MapView";
 import MobileNavigation from "./components/MobileNavigation";
 import Sidebar from "./components/Sidebar";
+import useSituacaoLocais from "./hooks/useSituacaoLocais";
 import { loadSavedPlaces } from "./mapData";
 
 export default function App() {
@@ -26,11 +27,13 @@ export default function App() {
   const [savedPlaces, setSavedPlaces] = useState(loadSavedPlaces);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedStation, setSelectedStation] = useState(null);
+  const situacoes = useSituacaoLocais(savedPlaces);
   const location = useLocation();
   const navigate = useNavigate();
   const isInfoSheetOpen = location.pathname === "/informacoes";
   const isLocationsOpen = location.pathname === "/locais";
-  const isSheetOpen = isInfoSheetOpen || isLocationsOpen;
+  const isStationOpen = location.pathname.startsWith("/estacoes/");
+  const isSheetOpen = isInfoSheetOpen || isLocationsOpen || isStationOpen;
 
   useEffect(() => {
     try {
@@ -217,6 +220,7 @@ export default function App() {
       <Sidebar
         onOpenAbout={() => setAboutDialogOpen(true)}
         savedPlaces={savedPlaces}
+        situacoes={situacoes}
         onSavePlace={saveCurrentPlace}
         onSelectPlace={(place) =>
           mapRef.current?.flyTo(place.center, place.zoom)
@@ -226,7 +230,9 @@ export default function App() {
         <Outlet
           context={{
             onCloseInfoSheet: closeInfoSheet,
+            onOpenStation: (codigo) => navigate(`/estacoes/${codigo}`),
             savedPlaces,
+            situacoes,
             onSavePlace: saveCurrentPlace,
             onSelectSavedPlace: selectSavedPlace,
             onRequestRemovePlace: setPlaceToRemove,
@@ -238,11 +244,13 @@ export default function App() {
         mapRef={mapRef}
         mapViewRef={mapViewRef}
         savedPlaces={savedPlaces}
+        situacoes={situacoes}
         searchInputRef={searchInputRef}
         searchQuery={searchQuery}
         onSearchChange={updateSearchQuery}
         onSearch={searchSavedPlaces}
         onSelectStation={setSelectedStation}
+        onOpenStation={(codigo) => navigate(`/estacoes/${codigo}`)}
       />
       <MobileNavigation
         isInfoSheetOpen={isInfoSheetOpen}

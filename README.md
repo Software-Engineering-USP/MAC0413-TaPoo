@@ -94,22 +94,44 @@ unless it is upgraded.
    `ANA_IDENTIFICADOR` and `ANA_SENHA` when prompted to enable live ANA data, and
    set `CORS_ORIGENS` to the Vercel production origin (for example,
    `https://tapoo.vercel.app`). Keep these values in Render's environment settings.
-3. Copy the Render service URL (for example, `https://tapoo-api.onrender.com`) into
-   Vercel's `VITE_API_URL` environment variable for Production, then redeploy the
-   frontend. Vite embeds this URL into the frontend at build time.
-4. Check `https://<render-service>.onrender.com/health`, then use the deployed
-   frontend to confirm it can search stations through the API.
+3. Set Vercel's `VITE_API_URL` Production environment variable to
+   `https://tapoo-api.onrender.com`, then redeploy the frontend. Vite embeds this
+   URL into the frontend at build time.
+4. Verify the API healthcheck:
+   ```bash
+   API_URL="https://tapoo-api.onrender.com"
+   curl --fail --show-error --max-time 90 "$API_URL/health"
+   ```
+   It must return HTTP 200 and `{"status":"ok"}`. The first request may take
+   about one minute while the free Render service wakes from an idle state. Then
+   use the deployed frontend to confirm it can search stations through the API.
 
 For Vercel Preview deployments, add their origins to `CORS_ORIGENS` if they should
 be allowed to call the production API, and set `VITE_API_URL` for the Preview
-environment too. `CORS_ORIGENS` accepts comma-separated exact origins. The Render
-service health check is configured as `/health` in the Blueprint. Update this
-README with the final public frontend and API URLs after deployment.
+environment too. `CORS_ORIGENS` accepts comma-separated exact origins.
+
+### Production URLs and healthcheck
+
+| Service | Production address |
+|---|---|
+| Frontend (Vercel) | Pending deployment confirmation |
+| API (Render) | <https://tapoo-api.onrender.com> |
+| API documentation | <https://tapoo-api.onrender.com/docs> |
+| API healthcheck | <https://tapoo-api.onrender.com/health> → HTTP 200, `{"status":"ok"}` |
+
+After confirming the frontend deployment, replace its pending entry with the
+actual URL.
 
 ## Backend architecture
 
 The backend follows the layers described in `docs/diagramas-de-classe-ana.md`.
+The object-oriented concepts, station-modeling decision, and design patterns used by
+the backend are discussed in [the POO report](docs/relatorio-poo.md).
+Testing, refactoring examples, and a manual validation checklist are documented in
+[the test report](docs/relatorio-testes.md).
 Dependencies point inward: `dominio` imports nothing from the other layers.
+Modeling decisions (why `Estacao` uses `TipoEstacao` instead of subclasses, and why
+`Municipio` is a value object) are recorded in `docs/decisoes.md`.
 
 | Layer | Folder | Contents |
 |---|---|---|
@@ -146,12 +168,16 @@ TEST_DATABASE_URL=postgresql://tapoo:tapoo@localhost:5432/tapoo_teste uv run pyt
 
 ### Data sources
 
-With blank ANA
-credentials, the backend uses `FonteFake` (fictional stations 9000000x). When
-`ANA_IDENTIFICADOR` and `ANA_SENHA` are set in the repository-root `.env`, it uses
-`FonteAna` to load the ANA inventory and fetch a station's adopted measurements
-when its time-series route is requested. The API token is cached until shortly
-before expiration. Do not commit `.env`; `.env.example` lists the required keys.
+`FONTE` selects the hydrological source: `ana` uses the ANA API and requires both
+`ANA_IDENTIFICADOR` and `ANA_SENHA`; `fake` and `simulada` use fictional stations
+9000000x. If `FONTE` is blank, the backend selects ANA when credentials are present
+and the simulated source otherwise. Unknown values fail at startup instead of silently
+choosing a source. Do not commit `.env`; `.env.example` lists the available settings.
+
+`FonteAna` loads the ANA inventory and fetches a station's adopted measurements when
+its time-series route is requested. The API token is cached until shortly before
+expiration. Rainfall alerts also use hourly precipitation forecasts from Open-Meteo;
+forecast failures are logged and do not stop collection for other stations.
 
 The ANA inventory is fetched by UF on the first station-list request, not during
 startup, so a slow ANA response does not prevent the backend from becoming healthy.
@@ -168,9 +194,34 @@ in `America/Sao_Paulo` before converting them to UTC.
 | GET | `/estacoes?uf=&tipo=&apenas_telemetricas=&q=` | List stations, each with its current `severidade` and active `alerta`. `q` searches the station name, municipality and river, ignoring accents and case; without `uf` it only searches stations already loaded |
 | GET | `/estacoes/proximas?lat=&lon=&raio_km=50` | Stations within a radius, nearest first |
 | GET | `/estacoes/{codigo}` | One station (404 if missing) |
+| GET | `/estacoes/{codigo}/alertas?limite=50` | Alert history of one station (active and closed), newest first |
 | GET | `/estacoes/{codigo}/medicoes?grandeza=NIVEL&inicio=&fim=` | Time series (default: last 24 h, max 31 days, ISO 8601 with timezone) |
+| GET | `/estacoes/{codigo}/chuva-mensal` | Rain accumulated in the current month (Brasília calendar) compared to the 1991–2020 INMET climatological normal of the nearest INMET station: `percentual` and `classificacao` (`ABAIXO` < 80%, `NORMAL` 80–120%, `ACIMA` > 120%). 400 if the station does not measure rain |
 | GET | `/alertas` | Active alerts, most severe first |
 | GET | `/municipios/{uf}/{nome}/situacao` | Worst severity among the municipality's stations (name matched ignoring accents and case; 404 if none) |
+
+The response formats, with parameters, fields and examples, are in
+`docs/contrato-api.md`. The same examples, complete, are in `frontend/src/mocks/*.json`
+so the frontend can run without the backend. Both are generated from the running API:
+after changing a route or `backend/app/api/schemas.py`, run
+`uv run python -m scripts.gerar_contrato` in `backend/` (`tests/test_contrato.py`
+fails while they are out of date).
+
+### Climatological normals (INMET)
+
+`backend/app/infra/normais/dados/inmet-1991-2020-precipitacao.json` holds the monthly
+precipitation normals of 221 INMET stations, taken from the official spreadsheets at
+<https://portal.inmet.gov.br/normais> (`Normal-Climatologica-PREC.xlsx` and
+`Normal-Climatologica-ESTAÇÕES.xlsx`). To regenerate it:
+
+```bash
+cd backend
+uv run --with openpyxl python -m scripts.importar_normais_inmet PREC.xlsx ESTACOES.xlsx
+```
+
+The month in progress is compared with the full-month normal, so early in the month the
+classification tends to be `ABAIXO`; the comparison only uses rain readings the API
+could collect for the month.
 
 ## SonarQube
 

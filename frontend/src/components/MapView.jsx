@@ -5,6 +5,12 @@ import {
   listarEstacoesProximas,
   usaApiReal,
 } from "../api/cliente";
+import { rivers } from "../mapData";
+import {
+  chaveLocal,
+  classeSituacao,
+  descreverSituacao,
+} from "../situacaoLocal";
 
 const stationSeverities = {
   NORMAL: { abbreviation: "N", className: "normal" },
@@ -70,7 +76,7 @@ function stationCoordinates(station) {
   return invalidCoordinates ? null : [latitude, longitude];
 }
 
-function stationMarker(station, onSelectStation) {
+function stationMarker(station, onOpenStation, onSelectStation) {
   const coordinates = stationCoordinates(station);
   if (!coordinates) return null;
 
@@ -95,6 +101,13 @@ function stationMarker(station, onSelectStation) {
     row.textContent = detail;
     popup.appendChild(row);
   });
+
+  const detailButton = document.createElement("button");
+  detailButton.type = "button";
+  detailButton.className = "station-popup-action";
+  detailButton.textContent = "Ver detalhes da estação";
+  detailButton.addEventListener("click", () => onOpenStation(station.codigo));
+  popup.appendChild(detailButton);
 
   return L.marker(coordinates, {
     icon: stationIcon(station.severidade),
@@ -128,9 +141,9 @@ function stationSearchSummary(
   return `${shown} estação(ões) encontrada(s) em ${uf}. Selecione um marcador para ver os detalhes.`;
 }
 
-function savedPlaceIcon() {
+function savedPlaceIcon(situacao) {
   return L.divIcon({
-    className: "saved-place-marker",
+    className: `city-marker saved-place-marker situacao-${classeSituacao(situacao)}`,
     iconSize: [20, 20],
     iconAnchor: [10, 10],
   });
@@ -153,10 +166,12 @@ export default function MapView({
   mapRef,
   mapViewRef,
   savedPlaces,
+  situacoes,
   searchInputRef,
   searchQuery,
   onSearchChange,
   onSearch,
+  onOpenStation,
   onSelectStation,
 }) {
   const mapContainerRef = useRef(null);
@@ -206,7 +221,27 @@ export default function MapView({
         '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(mapInstance);
 
+    const riverLayer = L.layerGroup().addTo(mapInstance);
     stationLayerRef.current = L.featureGroup().addTo(mapInstance);
+
+    rivers.forEach((river) => {
+      L.polyline(river.coordinates, {
+        color: "#0284c7",
+        weight: 3,
+        opacity: 0.9,
+        lineCap: "round",
+      })
+        .addTo(riverLayer)
+        .bindTooltip(river.name, {
+          permanent: true,
+          sticky: true,
+          direction: "center",
+          className: "river-label",
+        })
+        .bindPopup(
+          `<strong>${river.name}</strong><br><a href="https://www.openstreetmap.org/${river.osmId}" target="_blank" rel="noopener noreferrer">OpenStreetMap waterway</a>`,
+        );
+    });
 
     mapInstance.whenReady(() => mapInstance.invalidateSize());
 
@@ -289,7 +324,11 @@ export default function MapView({
 
       layer.clearLayers();
       stationsToShow.forEach((station) => {
-        const marker = stationMarker(station, onSelectStation);
+        const marker = stationMarker(
+          station,
+          onOpenStation,
+          onSelectStation,
+        );
         if (marker) layer.addLayer(marker);
       });
 
@@ -380,7 +419,11 @@ export default function MapView({
             stationCoordinates(station),
           );
           stationsWithCoordinates.forEach((station) => {
-            const marker = stationMarker(station, onSelectStation);
+            const marker = stationMarker(
+              station,
+              onOpenStation,
+              onSelectStation,
+            );
             if (marker) {
               marker.bindTooltip(`${station.distancia_km} km`, {
                 direction: "top",
@@ -456,8 +499,10 @@ export default function MapView({
     if (!map) return undefined;
 
     const markers = savedPlaces.map((place) => {
+      const situacao = situacoes[chaveLocal(place)];
+
       return L.marker(place.center, {
-        icon: savedPlaceIcon(),
+        icon: savedPlaceIcon(situacao),
       })
         .addTo(map)
         .bindTooltip(escapeHtml(place.name), {
@@ -466,7 +511,9 @@ export default function MapView({
           offset: [0, -8],
           className: "city-label",
         })
-        .bindPopup(`<strong>${escapeHtml(place.name)}</strong>`);
+        .bindPopup(
+          `<strong>${escapeHtml(place.name)}</strong><br>${descreverSituacao(situacao)}<br><small>Maior severidade entre as estações da ANA próximas.</small>`,
+        );
     });
 
     return () => {
@@ -474,7 +521,7 @@ export default function MapView({
         if (map.hasLayer(marker)) map.removeLayer(marker);
       });
     };
-  }, [mapRef, savedPlaces]);
+  }, [mapRef, savedPlaces, situacoes]);
 
   return (
     <main

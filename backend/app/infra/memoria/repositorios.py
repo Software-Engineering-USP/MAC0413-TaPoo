@@ -47,6 +47,12 @@ class EstacaoRepositorioMemoria(EstacaoRepositorio):
     def monitoradas(self) -> list[Estacao]:
         return [e for e in self.buscar(FiltroEstacoes(apenas_telemetricas=True)) if e.operando]
 
+    def remover_varias(self, codigos: Iterable[int]) -> int:
+        removidos = [codigo for codigo in codigos if codigo in self._por_codigo]
+        for codigo in removidos:
+            del self._por_codigo[codigo]
+        return len(removidos)
+
 
 class MedicaoRepositorioMemoria(MedicaoRepositorio):
     def __init__(self) -> None:
@@ -93,6 +99,11 @@ class AlertaRepositorioMemoria(AlertaRepositorio):
 
     def ativos(self) -> list[Alerta]:
         return [a for a in self._por_id.values() if a.ativo]
+
+    def historico_da_estacao(self, codigo: int, limite: int | None = None) -> list[Alerta]:
+        da_estacao = [a for a in self._por_id.values() if a.codigo_estacao == codigo]
+        da_estacao.sort(key=lambda a: a.emitido_em, reverse=True)
+        return da_estacao[:limite]
 
 
 class RegraRepositorioMemoria(RegraRepositorio):
