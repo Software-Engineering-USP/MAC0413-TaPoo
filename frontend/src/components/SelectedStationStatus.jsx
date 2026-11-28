@@ -160,9 +160,7 @@ export default function SelectedStationStatus({ station }) {
   );
   const nivelAtual = nivelLeituras.at(-1);
   const variacaoNivel =
-    nivelLeituras.length > 1
-      ? nivelAtual.valor - nivelLeituras[0].valor
-      : null;
+    nivelLeituras.length > 1 ? nivelAtual.valor - nivelLeituras[0].valor : null;
   const severityClass =
     severityStyles[station.severidade] ?? severityStyles.NORMAL;
 
@@ -227,7 +225,9 @@ export default function SelectedStationStatus({ station }) {
 
       {measurements.status === "error" && (
         <output className="mt-3 block text-xs text-amber-700">
-          {"N\u00e3o foi poss\u00edvel carregar as medi\u00e7\u00f5es recentes."}
+          {
+            "N\u00e3o foi poss\u00edvel carregar as medi\u00e7\u00f5es recentes."
+          }
         </output>
       )}
     </section>
