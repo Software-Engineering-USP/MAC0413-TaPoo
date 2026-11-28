@@ -16,6 +16,19 @@ function formatStationName(alert, station) {
   return `${station.nome} - ${station.municipio}`;
 }
 
+function getRiskTitle(status, highRisk) {
+  if (status === "loading") return "VERIFICANDO RISCO";
+  if (status === "error") return "RISCO INDISPON\u00cdVEL";
+  if (highRisk) return "ALTO RISCO DE ENCHENTE";
+  return "SEM ALERTA DE ALTO RISCO";
+}
+
+function getAlertIndicatorClass(status, alertCount) {
+  if (status === "error") return "bg-amber-400";
+  if (alertCount > 0) return "bg-red-500";
+  return "bg-emerald-500";
+}
+
 export default function ActiveAlertsPanel() {
   const [state, setState] = useState({
     status: "loading",
@@ -66,7 +79,7 @@ export default function ActiveAlertsPanel() {
       }
     }
 
-    loadAlerts();
+    void loadAlerts();
     return () => controller.abort();
   }, []);
 
@@ -89,13 +102,7 @@ export default function ActiveAlertsPanel() {
           <span
             className={`inline-flex items-center rounded-full px-3 py-1 text-[11px] font-bold text-white ${riskBadgeClass}`}
           >
-            {status === "loading"
-              ? "VERIFICANDO RISCO"
-              : status === "error"
-                ? "RISCO INDISPON\u00cdVEL"
-                : highRisk
-                  ? "ALTO RISCO DE ENCHENTE"
-                  : "SEM ALERTA DE ALTO RISCO"}
+            {getRiskTitle(status, highRisk)}
           </span>
           {highRisk && (
             <span className="text-[11px] font-bold uppercase">
@@ -107,7 +114,7 @@ export default function ActiveAlertsPanel() {
           {status === "loading" && "Carregando alertas ativos..."}
           {status === "error" &&
             "N\u00e3o foi poss\u00edvel consultar os alertas ativos. Verifique os canais oficiais da Defesa Civil."}
-          {status === "success" && highRisk && highRisk.mensagem}
+          {status === "success" && highRisk?.mensagem}
           {status === "success" &&
             !highRisk &&
             "N\u00e3o h\u00e1 alertas ativos classificados como alerta ou emerg\u00eancia."}
@@ -130,7 +137,7 @@ export default function ActiveAlertsPanel() {
             Alertas Ativos
           </h3>
           <span
-            className={`h-2.5 w-2.5 rounded-full ${status === "error" ? "bg-amber-400" : alerts.length ? "bg-red-500" : "bg-emerald-500"}`}
+            className={`h-2.5 w-2.5 rounded-full ${getAlertIndicatorClass(status, alerts.length)}`}
             aria-hidden="true"
           />
         </div>

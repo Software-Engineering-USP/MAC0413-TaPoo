@@ -24,13 +24,89 @@ function formatMeasurementTime(value) {
   });
 }
 
-function loadSeries(codigo, grandeza, inicio, fim, signal) {
-  return listarMedicoesEstacao(codigo, {
-    grandeza,
-    inicio: inicio.toISOString(),
-    fim: fim.toISOString(),
-    signal,
+async function loadMeasurement(codigo, grandeza, inicio, fim, signal) {
+  try {
+    const series = await listarMedicoesEstacao(codigo, {
+      grandeza,
+      inicio: inicio.toISOString(),
+      fim: fim.toISOString(),
+      signal,
+    });
+    return { series, error: null };
+  } catch (error) {
+    if (error.name === "AbortError") throw error;
+    return { series: null, error };
+  }
+}
+
+function getMeasurementMessage({ status, result, unavailableMessage, value }) {
+  if (status === "loading") return "Carregando...";
+  if (result?.error) return "Medi\u00e7\u00e3o indispon\u00edvel";
+  if (!result?.series) return unavailableMessage;
+  return value;
+}
+
+function MeasurementCard({
+  label,
+  icon,
+  iconClassName,
+  status,
+  result,
+  unavailableMessage,
+  value,
+  timestamp,
+  variation,
+}) {
+  const message = getMeasurementMessage({
+    status,
+    result,
+    unavailableMessage,
+    value,
   });
+  const isLoading = status === "loading";
+  const hasError = Boolean(result?.error);
+
+  return (
+    <div className="dashboard-grid-card rounded-xl border border-slate-100 bg-slate-50 p-3">
+      <span className="mb-1 block text-[11px] font-medium text-slate-400">
+        {label}
+      </span>
+      <div className="flex items-center gap-3">
+        <i className={`${icon} text-2xl ${iconClassName}`} aria-hidden="true" />
+        <div>
+          <p
+            className={`text-sm ${isLoading || hasError ? "text-slate-500" : "font-bold text-slate-800"}`}
+          >
+            {message}
+          </p>
+          {timestamp && (
+            <p className="mt-0.5 text-[11px] text-slate-500">
+              Medido {formatMeasurementTime(timestamp)}
+            </p>
+          )}
+          {variation !== null && variation !== undefined && (
+            <p className="mt-0.5 text-[11px] text-slate-500">
+              {"Varia\u00e7\u00e3o: "}
+              {variation > 0 ? "+" : ""}
+              {formatValue(variation)} cm em 6h
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+async function loadStationMeasurements(station, signal) {
+  const fim = new Date();
+  const inicio = new Date(fim.getTime() - 6 * 60 * 60 * 1000);
+  const grandezas = station.grandezas ?? [];
+  const requests = ["CHUVA", "NIVEL"].map((grandeza) =>
+    grandezas.includes(grandeza)
+      ? loadMeasurement(station.codigo, grandeza, inicio, fim, signal)
+      : Promise.resolve({ series: null, error: null }),
+  );
+  return Promise.all(requests);
 }
 
 export default function SelectedStationStatus({ station }) {
@@ -43,43 +119,18 @@ export default function SelectedStationStatus({ station }) {
     }
 
     const controller = new AbortController();
-    const fim = new Date();
-    const inicio = new Date(fim.getTime() - 6 * 60 * 60 * 1000);
-    const grandezas = station.grandezas ?? [];
-
-    async function loadMeasurements() {
-      setMeasurements({ status: "loading" });
-      const [chuva, nivel] = await Promise.all(
-        ["CHUVA", "NIVEL"].map(async (grandeza) => {
-          if (!grandezas.includes(grandeza)) {
-            return { grandeza, series: null, error: null };
-          }
-          try {
-            const series = await loadSeries(
-              station.codigo,
-              grandeza,
-              inicio,
-              fim,
-              controller.signal,
-            );
-            return { grandeza, series, error: null };
-          } catch (error) {
-            if (error.name === "AbortError") throw error;
-            return { grandeza, series: null, error };
-          }
-        }),
-      );
-
-      if (!controller.signal.aborted) {
-        setMeasurements({ status: "success", chuva, nivel });
-      }
-    }
-
-    loadMeasurements().catch((error) => {
-      if (!controller.signal.aborted && error.name !== "AbortError") {
-        setMeasurements({ status: "error" });
-      }
-    });
+    setMeasurements({ status: "loading" });
+    loadStationMeasurements(station, controller.signal)
+      .then(([chuva, nivel]) => {
+        if (!controller.signal.aborted) {
+          setMeasurements({ status: "success", chuva, nivel });
+        }
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted && error.name !== "AbortError") {
+          setMeasurements({ status: "error" });
+        }
+      });
 
     return () => controller.abort();
   }, [station]);
@@ -99,8 +150,6 @@ export default function SelectedStationStatus({ station }) {
     );
   }
 
-  const severityClass =
-    severityStyles[station.severidade] ?? severityStyles.NORMAL;
   const chuva = measurements.status === "success" ? measurements.chuva : null;
   const nivel = measurements.status === "success" ? measurements.nivel : null;
   const chuvaLeituras = chuva?.series?.medicoes ?? [];
@@ -110,9 +159,12 @@ export default function SelectedStationStatus({ station }) {
     0,
   );
   const nivelAtual = nivelLeituras.at(-1);
-  const nivelInicial = nivelLeituras[0];
   const variacaoNivel =
-    nivelLeituras.length > 1 ? nivelAtual.valor - nivelInicial.valor : null;
+    nivelLeituras.length > 1
+      ? nivelAtual.valor - nivelLeituras[0].valor
+      : null;
+  const severityClass =
+    severityStyles[station.severidade] ?? severityStyles.NORMAL;
 
   return (
     <section className="dashboard-card rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -140,87 +192,43 @@ export default function SelectedStationStatus({ station }) {
       )}
 
       <div className="dashboard-grid grid grid-cols-2 gap-4">
-        <div className="dashboard-grid-card rounded-xl border border-slate-100 bg-slate-50 p-3">
-          <span className="mb-1 block text-[11px] font-medium text-slate-400">
-            {"CHUVA NAS \u00daLTIMAS 6H"}
-          </span>
-          <div className="flex items-center gap-3">
-            <i className="fa-solid fa-cloud-showers-heavy text-2xl text-slate-600" />
-            <div>
-              {measurements.status === "loading" ? (
-                <p className="text-sm text-slate-500">Carregando...</p>
-              ) : chuva?.error ? (
-                <p className="text-xs text-amber-700">
-                  {"Medi\u00e7\u00e3o indispon\u00edvel"}
-                </p>
-              ) : chuva?.series ? (
-                <p className="text-sm font-bold text-slate-800">
-                  {chuvaLeituras.length
-                    ? `${formatValue(chuvaAcumulada)} mm`
-                    : "Sem leitura recente"}
-                </p>
-              ) : (
-                <p className="text-xs text-slate-500">
-                  {"Esta esta\u00e7\u00e3o n\u00e3o mede chuva"}
-                </p>
-              )}
-              {chuvaLeituras.length > 0 && (
-                <p className="mt-0.5 text-[11px] text-slate-500">
-                  Atualizado{" "}
-                  {formatMeasurementTime(chuvaLeituras.at(-1).data_hora_utc)}
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div className="dashboard-grid-card rounded-xl border border-slate-100 bg-slate-50 p-3">
-          <span className="mb-1 block text-[11px] font-medium text-slate-400">
-            {"N\u00cdVEL DO RIO"}
-          </span>
-          <div className="flex items-center gap-3">
-            <i className="fa-solid fa-water text-2xl text-sky-600" />
-            <div>
-              {measurements.status === "loading" ? (
-                <p className="text-sm text-slate-500">Carregando...</p>
-              ) : nivel?.error ? (
-                <p className="text-xs text-amber-700">
-                  {"Medi\u00e7\u00e3o indispon\u00edvel"}
-                </p>
-              ) : nivel?.series ? (
-                <p className="text-sm font-bold text-slate-800">
-                  {nivelAtual
-                    ? `${formatValue(nivelAtual.valor / 100, 2)} m`
-                    : "Sem leitura recente"}
-                </p>
-              ) : (
-                <p className="text-xs text-slate-500">
-                  {"Esta esta\u00e7\u00e3o n\u00e3o mede n\u00edvel do rio"}
-                </p>
-              )}
-              {nivelAtual && (
-                <p className="mt-0.5 text-[11px] text-slate-500">
-                  Medido {formatMeasurementTime(nivelAtual.data_hora_utc)}
-                </p>
-              )}
-              {variacaoNivel !== null && (
-                <p className="mt-0.5 text-[11px] text-slate-500">
-                  {"Varia\u00e7\u00e3o: "}
-                  {variacaoNivel > 0 ? "+" : ""}
-                  {formatValue(variacaoNivel)} cm em 6h
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
+        <MeasurementCard
+          label={"CHUVA NAS \u00daLTIMAS 6H"}
+          icon="fa-solid fa-cloud-showers-heavy"
+          iconClassName="text-slate-600"
+          status={measurements.status}
+          result={chuva}
+          unavailableMessage={"Esta esta\u00e7\u00e3o n\u00e3o mede chuva"}
+          value={
+            chuvaLeituras.length
+              ? `${formatValue(chuvaAcumulada)} mm`
+              : "Sem leitura recente"
+          }
+          timestamp={chuvaLeituras.at(-1)?.data_hora_utc}
+        />
+        <MeasurementCard
+          label={"N\u00cdVEL DO RIO"}
+          icon="fa-solid fa-water"
+          iconClassName="text-sky-600"
+          status={measurements.status}
+          result={nivel}
+          unavailableMessage={
+            "Esta esta\u00e7\u00e3o n\u00e3o mede n\u00edvel do rio"
+          }
+          value={
+            nivelAtual
+              ? `${formatValue(nivelAtual.valor / 100, 2)} m`
+              : "Sem leitura recente"
+          }
+          timestamp={nivelAtual?.data_hora_utc}
+          variation={variacaoNivel}
+        />
       </div>
 
       {measurements.status === "error" && (
-        <p className="mt-3 text-xs text-amber-700" role="status">
-          {
-            "N\u00e3o foi poss\u00edvel carregar as medi\u00e7\u00f5es recentes."
-          }
-        </p>
+        <output className="mt-3 block text-xs text-amber-700">
+          {"N\u00e3o foi poss\u00edvel carregar as medi\u00e7\u00f5es recentes."}
+        </output>
       )}
     </section>
   );

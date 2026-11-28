@@ -141,6 +141,18 @@ function stationSearchSummary(
   return `${shown} estação(ões) encontrada(s) em ${uf}. Selecione um marcador para ver os detalhes.`;
 }
 
+function nearbySearchMessage(stationCount, stationCountLabel) {
+  if (stationCount === 0) {
+    return `Nenhuma esta\u00e7\u00e3o encontrada em at\u00e9 ${RAIO_BUSCA_PROXIMA_KM} km da sua localiza\u00e7\u00e3o.`;
+  }
+
+  const stationLabel =
+    stationCount === 1
+      ? "esta\u00e7\u00e3o encontrada"
+      : "esta\u00e7\u00f5es encontradas";
+  return `${stationCountLabel} ${stationLabel} em at\u00e9 ${RAIO_BUSCA_PROXIMA_KM} km da sua localiza\u00e7\u00e3o.`;
+}
+
 function savedPlaceIcon(situacao) {
   return L.divIcon({
     className: `city-marker saved-place-marker situacao-${classeSituacao(situacao)}`,
@@ -439,10 +451,7 @@ export default function MapView({
             stationCount,
           );
           setSearchStatus({
-            message:
-              stationCount === 0
-                ? `Nenhuma estação encontrada em até ${RAIO_BUSCA_PROXIMA_KM} km da sua localização.`
-                : `${stationCountLabel} ${stationCount === 1 ? "estação encontrada" : "estações encontradas"} em até ${RAIO_BUSCA_PROXIMA_KM} km da sua localização.`,
+            message: nearbySearchMessage(stationCount, stationCountLabel),
             state: stationCount === 0 ? "empty" : "success",
           });
           searchInputRef.current?.blur();

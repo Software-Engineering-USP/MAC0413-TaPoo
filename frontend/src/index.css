@@ -948,6 +948,7 @@ body {
 
 .leaflet-marker-icon.saved-place-marker {
   background: #0284c7;
+  box-sizing: border-box;
   border: 3px solid white;
   border-radius: 50%;
   box-shadow: 0 1px 5px rgba(15, 23, 42, 0.45);
@@ -969,12 +970,6 @@ body {
   box-shadow:
     0 0 0 7px rgba(249, 115, 22, 0.25),
     0 1px 5px rgba(15, 23, 42, 0.45);
-}
-
-.leaflet-marker-icon.saved-place-marker {
-  background: #0284c7;
-  box-sizing: border-box;
-  border-width: 3px;
 }
 
 .leaflet-marker-icon.saved-place-marker.situacao-normal {
