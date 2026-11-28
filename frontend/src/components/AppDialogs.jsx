@@ -197,7 +197,7 @@ export function AboutDialog({ open, onClose }) {
           ))}
           <h4 className="pt-2 text-xs font-bold uppercase tracking-wider text-slate-500">
             Severidade das estações ANA
-          </h3>
+          </h4>
           {[
             ["station-marker-normal", "N", "Normal — sem alerta ativo"],
             ["station-marker-atencao", "A", "Atenção"],

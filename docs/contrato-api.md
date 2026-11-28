@@ -156,7 +156,7 @@ Exemplo: `GET /estacoes?q=tiete`. Busca por nome, município ou rio. Resposta co
 |---|---|---|---|---|---|---|
 | `lat` | query | sim | `number` | ≥ -90, ≤ 90 |  |  |
 | `lon` | query | sim | `number` | ≥ -180, ≤ 180 |  |  |
-| `raio_km` | query | não | `number` | > 0, ≤ 1000 | `50` |  |
+| `raio_km` | query | não | `number` | > 0, ≤ 1000 | `5` |  |
 
 **Resposta 200:** lista de [`EstacaoProximaOut`](#estacaoproximaout)
 
