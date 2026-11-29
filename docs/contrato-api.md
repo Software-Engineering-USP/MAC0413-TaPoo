@@ -11,7 +11,7 @@ cd backend
 uv run python -m scripts.gerar_contrato
 ```
 
-Datas estão em ISO 8601 com fuso (UTC). Os `id` de alerta nos exemplos são fixos; na API real são UUIDs aleatórios.
+Datas estão em ISO 8601 com fuso (UTC). Os `id` nos exemplos são fixos e o token de sessão aparece como `token-de-exemplo`; na API real são UUIDs e tokens aleatórios.
 
 ## Mocks
 
@@ -30,8 +30,13 @@ Datas estão em ISO 8601 com fuso (UTC). Os `id` de alerta nos exemplos são fix
 | `alertas-estacao.json` | `GET /estacoes/90000004/alertas` | 200 | Histórico de alertas (ativos e encerrados) de uma estação. |
 | `municipio-situacao.json` | `GET /municipios/RJ/Petr%C3%B3polis/situacao` | 200 | Situação de um município: a pior entre as suas estações. |
 | `metadados.json` | `GET /metadados` | 200 | Origem dos dados servidos pela API. |
+| `auth-cadastro.json` | `POST /auth/cadastro` | 201 | Cria a conta e já devolve uma sessão. |
+| `auth-login.json` | `POST /auth/login` | 200 | Abre uma sessão com email e senha. |
+| `auth-me.json` | `GET /auth/me` | 200 | Dono da sessão do token enviado. |
 | `erro-404.json` | `GET /estacoes/1` | 404 | Recurso inexistente. |
 | `erro-422.json` | `GET /estacoes/proximas?lat=200&lon=0` | 422 | Parâmetro inválido: `detail` legível e `erros` detalhados. |
+| `erro-401.json` | `GET /auth/me` | 401 | Rota que exige conta, chamada sem token; vem com `WWW-Authenticate: Bearer`. |
+| `erro-409.json` | `POST /auth/cadastro` | 409 | Cadastro com um email que já tem conta. |
 
 ## Rotas
 
@@ -529,6 +534,103 @@ Exemplo: `GET /municipios/RJ/Petr%C3%B3polis/situacao`. Situação de um municí
 }
 ```
 
+### `POST /auth/cadastro`
+
+Cria a conta e já abre uma sessão. 409 se o email já tem conta.
+
+**Corpo (JSON):** [`CadastroIn`](#cadastroin)
+
+**Resposta 201:** [`SessaoOut`](#sessaoout)
+
+Exemplo: `POST /auth/cadastro` com o corpo:
+
+```json
+{
+  "nome": "Ana Souza",
+  "email": "ana@exemplo.com",
+  "senha": "senha-de-exemplo"
+}
+```
+
+Cria a conta e já devolve uma sessão. Resposta completa em `frontend/src/mocks/auth-cadastro.json`; trecho:
+
+```json
+{
+  "token": "token-de-exemplo",
+  "tipo": "Bearer",
+  "expira_em": "2026-02-09T12:00:00Z",
+  "usuario": {
+    "id": "00000000-0000-0000-0000-000000000003",
+    "nome": "Ana Souza",
+    "email": "ana@exemplo.com",
+    "status": "ATIVO",
+    "criado_em": "2026-01-10T12:00:00Z"
+  }
+}
+```
+
+### `POST /auth/login`
+
+Abre uma sessão. 401 para email ou senha errados, sem dizer qual; 403 se suspensa.
+
+**Corpo (JSON):** [`LoginIn`](#loginin)
+
+**Resposta 200:** [`SessaoOut`](#sessaoout)
+
+Exemplo: `POST /auth/login` com o corpo:
+
+```json
+{
+  "email": "ana@exemplo.com",
+  "senha": "senha-de-exemplo"
+}
+```
+
+Abre uma sessão com email e senha. Resposta completa em `frontend/src/mocks/auth-login.json`; trecho:
+
+```json
+{
+  "token": "token-de-exemplo",
+  "tipo": "Bearer",
+  "expira_em": "2026-02-09T12:00:00Z",
+  "usuario": {
+    "id": "00000000-0000-0000-0000-000000000003",
+    "nome": "Ana Souza",
+    "email": "ana@exemplo.com",
+    "status": "ATIVO",
+    "criado_em": "2026-01-10T12:00:00Z"
+  }
+}
+```
+
+### `POST /auth/logout`
+
+Encerra a sessão do token enviado. O token deixa de valer na hora.
+
+**Autenticação:** cabeçalho `Authorization: Bearer <token>`.
+
+**Resposta 204:** sem corpo
+
+### `GET /auth/me`
+
+Dono da sessão. 401 sem sessão válida.
+
+**Autenticação:** cabeçalho `Authorization: Bearer <token>`.
+
+**Resposta 200:** [`UsuarioOut`](#usuarioout)
+
+Exemplo: `GET /auth/me`. Dono da sessão do token enviado. Resposta completa em `frontend/src/mocks/auth-me.json`; trecho:
+
+```json
+{
+  "id": "00000000-0000-0000-0000-000000000003",
+  "nome": "Ana Souza",
+  "email": "ana@exemplo.com",
+  "status": "ATIVO",
+  "criado_em": "2026-01-10T12:00:00Z"
+}
+```
+
 ## Erros
 
 Toda resposta de erro tem o formato `{"detail": "<mensagem>"}` (`app/api/erros.py`). Erros de validação trazem também `erros`, a lista detalhada do FastAPI.
@@ -536,11 +638,14 @@ Toda resposta de erro tem o formato `{"detail": "<mensagem>"}` (`app/api/erros.p
 | Status | Quando |
 |---|---|
 | 400 | Erro de regra da aplicação (`ErroAplicacao`). |
+| 401 | Sem sessão válida, ou email e senha errados (`NaoAutenticado`); vem com o cabeçalho `WWW-Authenticate: Bearer`. |
+| 403 | Conta suspensa (`ContaSuspensa`). |
 | 404 | Estação ou município inexistente (`RecursoNaoEncontrado`). |
+| 409 | O pedido colide com dados que já existem, como um email já cadastrado (`Conflito`). |
 | 422 | Parâmetro inválido ou dado que viola o domínio (`DadoInvalido`). |
 | 503 | Fonte externa (ANA) indisponível; vem com o cabeçalho `Retry-After`. |
 
-Exemplo 404: `GET /estacoes/1` (`frontend/src/mocks/erro-404.json`):
+Exemplo 404: `GET /estacoes/1`. Recurso inexistente. (`frontend/src/mocks/erro-404.json`):
 
 ```json
 {
@@ -548,7 +653,7 @@ Exemplo 404: `GET /estacoes/1` (`frontend/src/mocks/erro-404.json`):
 }
 ```
 
-Exemplo 422: `GET /estacoes/proximas?lat=200&lon=0` (`frontend/src/mocks/erro-422.json`):
+Exemplo 422: `GET /estacoes/proximas?lat=200&lon=0`. Parâmetro inválido: `detail` legível e `erros` detalhados. (`frontend/src/mocks/erro-422.json`):
 
 ```json
 {
@@ -570,6 +675,22 @@ Exemplo 422: `GET /estacoes/proximas?lat=200&lon=0` (`frontend/src/mocks/erro-42
 }
 ```
 
+Exemplo 401: `GET /auth/me`. Rota que exige conta, chamada sem token; vem com `WWW-Authenticate: Bearer`. (`frontend/src/mocks/erro-401.json`):
+
+```json
+{
+  "detail": "é preciso entrar na conta"
+}
+```
+
+Exemplo 409: `POST /auth/cadastro`. Cadastro com um email que já tem conta. (`frontend/src/mocks/erro-409.json`):
+
+```json
+{
+  "detail": "já existe uma conta com o email ana@exemplo.com"
+}
+```
+
 ## Modelos
 
 <a id="alertaout"></a>
@@ -587,6 +708,16 @@ Exemplo 422: `GET /estacoes/proximas?lat=200&lon=0` (`frontend/src/mocks/erro-42
 | `fatores` | lista de [`FatorAvaliacaoOut`](#fatoravaliacaoout) | sim |
 | `emitido_em` | `string` (date-time) | sim |
 | `encerrado_em` | `string` (date-time) \| `null` | sim |
+
+<a id="cadastroin"></a>
+
+### `CadastroIn`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `nome` | `string` | sim |
+| `email` | `string` | sim |
+| `senha` | `string` | sim |
 
 <a id="chuvamensalout"></a>
 
@@ -686,6 +817,15 @@ Valores: `CHUVA`, `NIVEL`, `VAZAO`.
 | `alerta` | `number` | sim |
 | `emergencia` | `number` \| `null` | sim |
 
+<a id="loginin"></a>
+
+### `LoginIn`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `email` | `string` | sim |
+| `senha` | `string` | sim |
+
 <a id="medicaoout"></a>
 
 ### `MedicaoOut`
@@ -739,6 +879,17 @@ Valores: `TELEMETRICA`, `CONVENCIONAL`, `SATELITE`.
 | `fim` | `string` (date-time) | sim |
 | `medicoes` | lista de [`MedicaoOut`](#medicaoout) | sim |
 
+<a id="sessaoout"></a>
+
+### `SessaoOut`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `token` | `string` | sim |
+| `tipo` | `string` | não |
+| `expira_em` | `string` (date-time) | sim |
+| `usuario` | [`UsuarioOut`](#usuarioout) | sim |
+
 <a id="severidade"></a>
 
 ### `Severidade`
@@ -763,6 +914,12 @@ Valores: `NORMAL`, `ATENCAO`, `ALERTA`, `EMERGENCIA`.
 
 Valores: `ATIVO`, `ENCERRADO`.
 
+<a id="statususuario"></a>
+
+### `StatusUsuario`
+
+Valores: `ATIVO`, `SUSPENSO`.
+
 <a id="tipoestacao"></a>
 
 ### `TipoEstacao`
@@ -774,3 +931,15 @@ Valores: `FLUVIOMETRICA`, `PLUVIOMETRICA`.
 ### `TipoRegraAlerta`
 
 Valores: `COTA`, `CHUVA_ACUMULADA`, `CHUVA_PREVISTA`.
+
+<a id="usuarioout"></a>
+
+### `UsuarioOut`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `id` | `string` (uuid) | sim |
+| `nome` | `string` | sim |
+| `email` | `string` | sim |
+| `status` | [`StatusUsuario`](#statususuario) | sim |
+| `criado_em` | `string` (date-time) | sim |

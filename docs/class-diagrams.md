@@ -98,7 +98,7 @@ classDiagram
 
 As pessoas podem criar uma conta para salvar locais e, numa etapa seguinte, receber alertas sobre eles. Os usuários apenas **consultam** os dados: não enviam relatos nem alteram informações. Todos os dados de risco vêm das fontes oficiais importadas. O mapa continua público para quem não tem conta (#200).
 
-`Usuario`, `LocalSalvo` e `Localizacao` estão implementados em `backend/app/dominio/usuario.py` e `backend/app/dominio/local_salvo.py`, com os repositórios `UsuarioRepositorio` e `LocalSalvoRepositorio` (#201). A senha e a sessão ficam com a autenticação (#202). `PreferenciaDeNotificacao` está planejada para as notificações personalizadas (#207, #208).
+`Usuario`, `LocalSalvo` e `Localizacao` estão implementados em `backend/app/dominio/usuario.py` e `backend/app/dominio/local_salvo.py`, com os repositórios `UsuarioRepositorio` e `LocalSalvoRepositorio` (#201). A `Sessao` de login (`backend/app/dominio/sessao.py`) e o hash da senha ficam fora de `Usuario`, com a autenticação (#202; `docs/decisoes.md`, decisão 6). `PreferenciaDeNotificacao` está planejada para as notificações personalizadas (#207, #208).
 
 ```mermaid
 classDiagram
@@ -140,8 +140,17 @@ classDiagram
       ATIVO
       SUSPENSO
     }
+    class Sessao {
+      +UUID id
+      +UUID usuarioId
+      +String tokenHash
+      +DateTime criadaEm
+      +DateTime expiraEm
+      +expirada(agora) Boolean
+    }
 
     Usuario "1" *-- "0..*" LocalSalvo : salva
+    Usuario "1" *-- "0..*" Sessao : entra com
     LocalSalvo "*" --> "1" Localizacao : aponta para
     Usuario "1" *-- "0..*" PreferenciaDeNotificacao : configura
     Usuario --> StatusUsuario

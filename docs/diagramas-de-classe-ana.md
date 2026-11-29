@@ -508,6 +508,32 @@ classDiagram
       +do_usuario(usuario_id: UUID) list~LocalSalvo~
       +remover(id: UUID) bool
     }
+    class CredencialRepositorio {
+      <<interface>>
+      +salvar(usuario_id: UUID, senha_hash: str)
+      +hash_da_senha(usuario_id: UUID) str
+    }
+    class SessaoRepositorio {
+      <<interface>>
+      +salvar(sessao: Sessao)
+      +por_token_hash(token_hash: str) Sessao
+      +remover(id: UUID) bool
+      +remover_do_usuario(usuario_id: UUID) int
+      +remover_expiradas(agora: datetime) int
+    }
+    class HasherDeSenha {
+      <<interface>>
+      +gerar(senha: str) str
+      +verificar(senha_hash: str, senha: str) bool
+      +precisa_atualizar(senha_hash: str) bool
+    }
+    class Autenticacao {
+      +cadastrar(nome, email, senha) SessaoAberta
+      +entrar(email, senha) SessaoAberta
+      +usuario_da_sessao(token: str) Usuario
+      +sair(token: str)
+      +limpar_sessoes_expiradas() int
+    }
     class SincronizarEstacoes {
       +executar(filtro: FiltroEstacoes) int
     }
@@ -541,6 +567,10 @@ classDiagram
     FonteAna --> SerieConvencionalAna
     FonteAna --> MapeadorAna
 
+    Autenticacao --> UsuarioRepositorio
+    Autenticacao --> CredencialRepositorio
+    Autenticacao --> SessaoRepositorio
+    Autenticacao --> HasherDeSenha
     SincronizarEstacoes --> FonteDadosHidrologicos
     SincronizarEstacoes --> EstacaoRepositorio
     ColetarMedicoes --> FonteDadosHidrologicos
