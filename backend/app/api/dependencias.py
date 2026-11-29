@@ -36,7 +36,7 @@ from app.dominio.enums import OrigemDados
 from app.dominio.tempo import agora_utc
 from app.infra.agendador import AgendadorColeta
 from app.infra.fontes.ana import FonteAna
-from app.infra.fontes.fake import CODIGOS_ESTACOES_SIMULADAS, FonteFake
+from app.infra.fontes.fake import CODIGOS_ESTACOES_SIMULADAS
 from app.infra.fontes.openmeteo import FonteOpenMeteo
 from app.infra.fontes.simulada import ARQUIVO_CENARIO, FonteSimulada, regras_de_exemplo
 from app.infra.memoria.repositorios import (
