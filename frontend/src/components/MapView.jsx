@@ -39,9 +39,6 @@ const alertAreaLegend = [
   ["EMERGENCIA", "Emergência"],
 ];
 
-// Com a ANA real pode haver muitos alertas; desenha só os mais graves.
-const LIMITE_AREAS_ALERTA = 60;
-
 function useIsDesktop() {
   const query = "(min-width: 768px)";
   const [isDesktop, setIsDesktop] = useState(
@@ -588,7 +585,6 @@ export default function MapView({
       try {
         const alerts = (await listarAlertasAtivos({ signal }))
           .filter((alert) => alertAreaColors[alert.severidade])
-          .slice(0, LIMITE_AREAS_ALERTA);
         const areas = await Promise.all(
           alerts.map(async (alert) => {
             const codigo = alert.codigo_estacao;
