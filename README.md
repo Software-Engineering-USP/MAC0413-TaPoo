@@ -1,10 +1,87 @@
-# MAC0413---TaPoo
+# TaPoo — flood risk monitoring from public hydrological data
 
-Initial FastAPI + React scaffold for Tapoo project
+TaPoo is a web application that shows, on a map, whether rivers and rainfall near a
+place are at a level that calls for attention. It reads river level, discharge and
+rainfall from the stations of Brazil's national water agency (ANA), compares them with
+alert thresholds, explains *why* a station is in a given situation, and points people
+to the official emergency services. It was built for MAC0413 (Advanced Topics in
+Object-Oriented Programming) at IME-USP.
+
+> TaPoo does **not** replace the alerts issued by Civil Defense (Defesa Civil, phone
+> 199) or by Cemaden. It is an educational project that makes public data easier to
+> read.
+
+## The problem
+
+Floods, flash floods and landslides are the disasters that most often take lives and
+homes in Brazil, and their impact falls hardest on people living in irregular,
+low-income settlements:
+
+- **8.3 million people** lived in areas at risk of floods and landslides in 2010,
+  across 872 municipalities; about 1.7 million of them (20.3 %) in *aglomerados
+  subnormais* (informal settlements). In Salvador, 45 % of the population lived in such
+  areas. — IBGE and Cemaden, *População em Áreas de Risco no Brasil* (2018), based on
+  the 2010 Census.
+  [IBGE](https://www.ibge.gov.br/geociencias/informacoes-ambientais/estudos-ambientais/21538-populacao-em-areas-de-risco-no-brasil.html),
+  [Agência IBGE](https://agenciadenoticias.ibge.gov.br/agencia-sala-de-imprensa/21565-em-2010-brasil-tinha-8-3-milhoes-de-pessoas-morando-em-areas-com-risco-de-desastres-naturais.html)
+- **3,620 disaster alerts** were issued by Cemaden in 2024, a record since the centre
+  started operating in 2011; about 47 % concerned hydrological risks (floods, flash
+  floods, inundations). More than 1,600 disaster occurrences were recorded that year.
+  — [Agência Gov / MCTI, Jan. 2025](https://agenciagov.ebc.com.br/noticias/202501/cemaden-registra-recorde-de-alertas-e-mais-de-1-6-mil-ocorrencias-de-desastre-no-brasil-em-2024)
+- **R$ 401.3 billion** in losses from disasters were recorded between 2013 and 2023,
+  according to the National Confederation of Municipalities (CNM), which compiles the
+  damage reports municipalities file in the federal **S2iD** system. CNM notes that only
+  47 % of the municipalities that declared an emergency managed to record their
+  economic losses in S2iD, so the real figure is higher. —
+  [CNM studies](https://cnm.org.br/biblioteca/download/15657), as reported by
+  [Brasil 61](https://brasil61.com/n/brasil-teve-r-401-3-bilhoes-em-prejuizos-causados-por-desastres-entre-2013-e-2023-aponta-cnm-bras239665)
+- The data to follow these events is public: ANA directly operates about **4,800
+  rainfall and river-gauge stations** (out of roughly 23,000 in the national
+  hydrometeorological network) —
+  [ANA / SNIRH metadata](https://metadados.snirh.gov.br/geonetwork/srv/api/records/f85dbf06-a869-414c-afc5-bb01869e9156).
+  But it is spread across technical portals, in raw units and without context.
+
+TaPoo's goal is to turn those public readings into something a resident can read in a
+few seconds: a colour on a map, a plain-language explanation, and the phone numbers to
+call.
+
+## Features
+
+- Map of ANA stations (Leaflet + OpenStreetMap) coloured by severity (`NORMAL`,
+  `ATENCAO`, `ALERTA`, `EMERGENCIA`), with legend, UF filter and search by city,
+  station or river (accent- and case-insensitive).
+- Station page with river level and rainfall charts for a chosen period (up to 31
+  days), alert thresholds drawn on the chart, and the current alert with the factors
+  that triggered it.
+- Rainfall of the current month compared with the INMET 1991–2020 climatological normal
+  of the nearest INMET station.
+- Active alerts panel, most severe first.
+- Saved places (stored in the browser) with the worst situation of stations within
+  10 km.
+- Emergency page: 112, 190, 192, 193 and 199 as `tel:` links, health guidance from the
+  Ministry of Health, and a fixed notice that the site does not replace Civil Defense.
+- Background collection every `COLETA_INTERVALO_MINUTOS` minutes, alert escalation and
+  closing, alert history, and a simulated data source for demos.
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [docs/uml/](docs/uml/README.md) | UML: [use cases](docs/uml/casos-de-uso.md) and class diagrams per layer ([domain](docs/uml/classes-dominio.md), [application](docs/uml/classes-aplicacao.md), [infrastructure](docs/uml/classes-infra.md), [API](docs/uml/classes-api.md)) |
+| [docs/relatorio-poo.md](docs/relatorio-poo.md) | OOP concepts, design patterns, design principles and development process |
+| [docs/relatorio-testes.md](docs/relatorio-testes.md) | Tests, coverage, refactorings, bugs found and fixed, manual test checklist |
+| [docs/decisoes.md](docs/decisoes.md) | Modelling decisions (`Estacao` + `TipoEstacao`, `Municipio` as a value object) |
+| [docs/apis.md](docs/apis.md) | External data sources (ANA, Open-Meteo, INMET) and why they were chosen |
+| [docs/contrato-api.md](docs/contrato-api.md) | API contract with examples, generated from the running API |
+| [docs/demo.md](docs/demo.md) | Demo script with a guaranteed emergency scenario (`FONTE=simulada`) |
+| [docs/diagramas-de-classe-ana.md](docs/diagramas-de-classe-ana.md), [docs/class-diagrams.md](docs/class-diagrams.md) | Design proposals written before the implementation (historical) |
 
 ## Requirements
 
-`uv`, `python`, `npm`
+- Docker with Compose v2, **or**
+- Python ≥ 3.12 with [`uv`](https://docs.astral.sh/uv/), and Node.js ≥ 22.22 with `npm`.
+- Optional: an ANA Hidro Webservice account (`ANA_IDENTIFICADOR` / `ANA_SENHA`) for real
+  data. Without it the backend uses the simulated source.
 
 ## Run with Docker Compose
 
@@ -27,6 +104,26 @@ re-evaluates their alerts every `COLETA_INTERVALO_MINUTOS` minutes (default `15`
 turns the background collection off).
 
 Open the frontend at `http://localhost:3000`. The API is available at `http://localhost:8000` and its health check is `http://localhost:8000/health`. Stop the services with `Ctrl+C`; add `-d` to run them in the background.
+
+## Environment variables
+
+All settings are environment variables; `.env.example` lists them. The backend also
+reads a `.env` file at the repository root when run outside Docker (already exported
+variables take precedence). Never commit `.env`.
+
+| Variable | Used by | Default | Description |
+|---|---|---|---|
+| `FONTE` | backend | blank | Hydrological source: `ana`, `fake`/`simulada`. Blank picks `ana` when credentials are set, otherwise the simulated source. Unknown values fail at startup |
+| `ANA_IDENTIFICADOR`, `ANA_SENHA` | backend | blank | ANA Hidro Webservice credentials; must be set together |
+| `ANA_BASE_URL` | backend | `https://www.ana.gov.br/hidrowebservice/EstacoesTelemetricas` | ANA API base URL |
+| `ANA_TIMEOUT_SEGUNDOS` | backend | `20` | Timeout of each ANA request, in seconds (> 0) |
+| `REPO` | backend | `memoria` (`sql` in Compose and Render) | Where stations, measurements and alerts are stored |
+| `DATABASE_URL` | backend | `sqlite:///tapoo.db` (Compose: its Postgres) | Database for `REPO=sql` |
+| `COLETA_INTERVALO_MINUTOS` | backend | `15` | Background collection interval; `0` turns it off |
+| `CORS_ORIGENS` | backend | `http://localhost:3000,http://localhost:5173` | Comma-separated origins allowed to call the API |
+| `TEST_DATABASE_URL` | backend tests | unset | Runs the repository contract tests against PostgreSQL too |
+| `VITE_API_URL` | frontend build | `http://localhost:8000` | API base URL as seen by the **browser**; embedded at build time |
+| `VITE_USAR_MOCKS` | frontend build | `false` | `true` makes the frontend use `src/mocks/*.json` instead of the API |
 
 ## Run locally
 
@@ -124,7 +221,8 @@ actual URL.
 
 ## Backend architecture
 
-The backend follows the layers described in `docs/diagramas-de-classe-ana.md`.
+The backend follows a layered architecture; the class diagrams of each layer are in
+[docs/uml/](docs/uml/README.md).
 The object-oriented concepts, station-modeling decision, and design patterns used by
 the backend are discussed in [the POO report](docs/relatorio-poo.md).
 Testing, refactoring examples, and a manual validation checklist are documented in
@@ -187,13 +285,16 @@ are fetched on demand through the station series route. ANA timestamps omit a
 timezone in the documented response; the adapter currently interprets these values
 in `America/Sao_Paulo` before converting them to UTC.
 
-### Routes (read-only)
+### Routes (read-only, `GET` only)
 
 | Method | Path | Description |
 |---|---|---|
+| GET | `/health` | Health check: `{"status":"ok"}` |
+| GET | `/metadados` | Active source: `{"origem_dados":"real"}` or `"simulado"` |
 | GET | `/estacoes?uf=&tipo=&apenas_telemetricas=&q=` | List stations, each with its current `severidade` and active `alerta`. `q` searches the station name, municipality and river, ignoring accents and case; without `uf` it only searches stations already loaded |
 | GET | `/estacoes/proximas?lat=&lon=&raio_km=50` | Stations within a radius, nearest first |
 | GET | `/estacoes/{codigo}` | One station (404 if missing) |
+| GET | `/estacoes/{codigo}/limites` | Thresholds of the station's alert rules (`atencao`, `alerta`, `emergencia`); empty list when the station has no rule |
 | GET | `/estacoes/{codigo}/alertas?limite=50` | Alert history of one station (active and closed), newest first |
 | GET | `/estacoes/{codigo}/medicoes?grandeza=NIVEL&inicio=&fim=` | Time series (default: last 24 h, max 31 days, ISO 8601 with timezone) |
 | GET | `/estacoes/{codigo}/chuva-mensal` | Rain accumulated in the current month (Brasília calendar) compared to the 1991–2020 INMET climatological normal of the nearest INMET station: `percentual` and `classificacao` (`ABAIXO` < 80%, `NORMAL` 80–120%, `ACIMA` > 120%). 400 if the station does not measure rain |
@@ -222,6 +323,41 @@ uv run --with openpyxl python -m scripts.importar_normais_inmet PREC.xlsx ESTACO
 The month in progress is compared with the full-month normal, so early in the month the
 classification tends to be `ABAIXO`; the comparison only uses rain readings the API
 could collect for the month.
+
+## Frontend architecture
+
+React 19 + Vite, React Router, Leaflet for the map and Tailwind CSS. The static build is
+served by nginx in Docker (`frontend/nginx.conf`) and by Vercel in production.
+
+| Folder / file | Contents |
+|---|---|
+| `src/router.jsx` | Routes: `/` (map), `/informacoes` (emergency and alerts panel), `/locais` (saved places), `/estacoes/:codigo` (station page) |
+| `src/App.jsx` | Layout shell: sidebar, map, mobile navigation, saved places state (`localStorage`) and dialogs |
+| `src/routes/` | One component per route; `StationDetailRoute.jsx` draws the charts and thresholds |
+| `src/components/` | Map (`MapView`), alerts card, monthly rain card, saved places, dialogs, Civil Defense notice |
+| `src/api/cliente.js` | The only module that calls the API; one function per route, with `AbortSignal` support, and mock mode (`VITE_USAR_MOCKS`) |
+| `src/api/mocks.js`, `src/mocks/*.json` | Mock responses generated from the real API (`scripts/gerar_contrato`) |
+| `src/hooks/useSituacaoLocais.js`, `src/situacaoLocal.js` | Situation of saved places from `/estacoes/proximas` |
+
+## Limitations
+
+- **No real alert thresholds yet.** ANA does not publish alert levels, and TaPoo only
+  ships example rules for the simulated stations. With `FONTE=ana`, every station is
+  `NORMAL` and `/alertas` is empty; only the monthly rain comparison is meaningful with
+  real data. Loading per-station thresholds from a file is issue #67.
+- Alert rules live in memory even with `REPO=sql`; there are no database migrations.
+- ANA stations are loaded per UF on demand; a search without UF only looks at stations
+  already loaded. ANA timestamps are interpreted as `America/Sao_Paulo`.
+- Only river and rainfall risk is covered; landslides (geological risk) are out of scope.
+- The monthly rain comparison uses only the readings the API could collect for the
+  month, and compares a month in progress with a full-month normal, so it tends to read
+  `ABAIXO` early in the month.
+- "My location" centres the map on the first saved place; browser geolocation is not
+  used yet (#88).
+- The frontend has no automated tests (#109); the backend has 349 tests and about 98 %
+  coverage (see [the test report](docs/relatorio-testes.md)).
+- The free Render plan sleeps when idle (the first request can take about a minute) and
+  the free Postgres database expires 30 days after creation.
 
 ## SonarQube
 

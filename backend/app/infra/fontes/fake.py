@@ -1,4 +1,4 @@
-"""Fonte de dados de exemplo, no lugar da ANA enquanto o adaptador real não existe.
+"""Fonte de dados simulada, para desenvolvimento, testes e demonstração sem a ANA.
 
 Implementa a mesma porta (`FonteDadosHidrologicos`) que `FonteAna`. As estações
 são FICTÍCIAS (códigos 9000000x), posicionadas em cidades reais só para o mapa fazer

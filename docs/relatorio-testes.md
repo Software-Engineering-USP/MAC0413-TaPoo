@@ -1,5 +1,8 @@
 # Relatório de testes, refatorações e validação manual
 
+Ver também o [roteiro de demonstração](demo.md), que usa a fonte simulada para
+reproduzir um cenário de emergência.
+
 Este documento registra exemplos verificáveis no código atual e um roteiro de
 validação manual. A lista de verificações manuais é um procedimento para executar;
 ela não significa que uma demonstração em produção tenha sido feita.
@@ -58,6 +61,14 @@ e `backend/pyproject.toml` define `fail_under = 80`. Isso é um limite mínimo d
 não uma afirmação de que todas as execuções tenham exatamente 80%: a porcentagem real
 é a que aparece no resumo de cada execução.
 
+Execução local de referência (29/11/2026, commit `bd019da`, `uv run pytest --cov` em
+`backend/`): **349 testes passaram e 16 foram pulados**; a cobertura total do pacote
+`app` foi de **97,6 %** (2.111 instruções, 26 não executadas; 384 ramos, 33 parciais).
+Os 16 testes pulados são os do contrato dos repositórios contra PostgreSQL, que só
+rodam com `TEST_DATABASE_URL` definida — no CI ela é definida e eles rodam contra um
+serviço `postgres:17-alpine`. Os pontos menos cobertos são os caminhos de erro do
+cliente Open-Meteo (80 %), exercitados só com respostas simuladas.
+
 O SonarCloud recebe esse XML por `sonar.python.coverage.reportPaths`. O arquivo
 `sonar-project.properties` exclui `frontend/**` da cobertura porque o frontend ainda
 não possui testes automatizados. O Quality Gate do SonarCloud e o limite de cobertura
@@ -96,8 +107,36 @@ permitido é de até 31 dias. Fora do Docker Compose, `REPO=memoria` é o padrã
 coletados se perdem quando o backend reinicia; com `REPO=sql`, os repositórios usam
 SQLite ou PostgreSQL conforme `DATABASE_URL`. O Compose seleciona PostgreSQL e guarda os
 dados no volume `dados-postgres`. O PostgreSQL gratuito do deploy Render tem prazo de
-expiração, descrito no README. O frontend ainda não tem testes de componentes. O
-repositório também não registra uma URL pública de demonstração.
+expiração, descrito no README. O frontend ainda não tem testes de componentes. A URL
+pública da API está registrada no README; a do frontend ainda está pendente de
+confirmação.
+
+Com a fonte da ANA, nenhuma estação tem regra de alerta cadastrada (as regras de
+exemplo só acompanham a fonte simulada, ver #175, e o seed de regras reais é o #67).
+Por isso, com dados reais, todas as estações aparecem como `NORMAL` e `/alertas` fica
+vazio; a comparação de chuva com a normal do INMET é a única avaliação que funciona com
+dados reais. Os testes de alerta usam a fonte simulada ou regras montadas nos próprios
+testes.
+
+## Bugs encontrados e corrigidos
+
+Os bugs abaixo foram encontrados em revisão de código, no uso local com a ANA real ou
+ao percorrer a interface, registrados como issues e corrigidos com teste de regressão
+sempre que o comportamento podia ser automatizado.
+
+| Issue | Bug | Correção | Teste de regressão |
+|---|---|---|---|
+| #138 | Depois de `GET /estacoes/{codigo}`, o cache da UF ficava só com aquela estação e `GET /estacoes?uf=SP` passava a devolver uma estação | A busca por código atualiza o cache sem marcar a UF como carregada | `tests/infra/test_fonte_ana.py::test_busca_por_codigo_nao_marca_uf_como_inventario_completo` |
+| #168 | Com a ANA fora do ar, `GET /estacoes` esperava o timeout e respondia 503 mesmo com o inventário salvo no banco | `SincronizarEstacoes` responde com o inventário local e espera um tempo antes de consultar a fonte de novo | `tests/aplicacao/test_sincronizacao.py` (`test_fonte_fora_com_inventario_local_segue_sem_erro`, `test_depois_da_falha_espera_antes_de_consultar_a_fonte_de_novo`) |
+| #173 | Depois de rebuild do frontend, o navegador reaproveitava o `index.html` antigo | `frontend/nginx.conf` revalida `index.html` e marca os assets com hash como imutáveis | Manual (recarregar após `docker compose up --build`) |
+| #174 | Estações e alertas fictícios (`9000000x`) continuavam no Postgres ao trocar `FONTE` para `ana` | Com fonte real, as estações simuladas são removidas na inicialização (alertas e medições caem em cascata) | `tests/api/test_dependencias.py::test_trocar_fonte_simulada_por_ana_remove_dados_ficticios_do_sql` |
+| #175 | As regras de alerta de exemplo eram carregadas mesmo com a fonte da ANA | As regras vêm de `fonte.regras_iniciais()`; só `FonteFake` traz regras | `tests/api/test_dependencias.py` (`test_regras_de_exemplo_so_acompanham_a_fonte_simulada`, `test_fonte_real_nao_traz_regras_iniciais`) |
+| #176 | `GET /estacoes/proximas` respondia `[]` quando chamadas simultâneas faziam a sincronização com a ANA falhar em parte | Cada UF é baixada uma vez mesmo com chamadas simultâneas, e a falha de uma UF não esvazia as demais | `tests/infra/test_fonte_ana.py` (`test_listagens_simultaneas_baixam_cada_uf_uma_vez`, `test_listagem_nacional_falha_se_uma_uf_falhar_e_tenta_so_ela_de_novo`) |
+| #177, #167 | A barra lateral e os locais salvos mostravam um cenário fixo de Blumenau e dados fictícios como se fossem reais | Os cards passaram a ler `/alertas` e `/estacoes/proximas` | Manual (frontend sem suíte automatizada, #109) |
+| #181 | `/chuva-mensal` classificava como "Abaixo do normal" estações sem nenhuma leitura no mês | Nova classificação `SEM_DADOS` quando não há medições | `tests/dominio/test_normal_climatologica.py`, `tests/aplicacao/test_chuva_mensal.py`, `tests/api/test_chuva_mensal.py` |
+
+O teste ponta a ponta na URL pública (#17, #115–#117) ainda não foi registrado; quando
+for feito, os bugs encontrados devem entrar nesta tabela.
 
 ## Roteiro de verificação manual
 
@@ -118,9 +157,9 @@ não exige credenciais ANA: sem credenciais o backend usa a fonte fictícia.
 7. Consulte um código inexistente e confirme o 404. Informe um período invertido ou
    superior a 31 dias na rota de medições e confirme o 422.
 8. Na interface, confira o comportamento em viewport desktop e móvel. Registre
-   separadamente qualquer erro visual ou de interação: a UI atual ainda contém dados
-   ilustrativos e não deve ser interpretada como painel hidrológico plenamente
-   integrado.
+   separadamente qualquer erro visual ou de interação. Os locais salvos padrão
+   (arredores da USP) são pontos de exemplo, mas a situação mostrada para eles vem da
+   API (`/estacoes/proximas`), assim como os alertas da barra lateral (#167, #177).
 
 Para validar a integração com a ANA, use credenciais válidas em `.env` e repita as
 consultas com uma estação disponível. Essa etapa é separada do roteiro local com

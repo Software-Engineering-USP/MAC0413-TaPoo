@@ -1,0 +1,62 @@
+@startuml casos-de-uso
+' Diagrama de casos de uso do TaPoo (docs/uml/casos-de-uso.md descreve cada caso).
+left to right direction
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+
+actor "Cidadão" as Cidadao
+actor "Operador\n(equipe / implantação)" as Operador
+actor "Agendador\n(tempo)" as Tempo
+actor "ANA\nHidro Webservice" as ANA <<sistema>>
+actor "Open-Meteo" as OpenMeteo <<sistema>>
+actor "INMET\n(normais 1991–2020)" as INMET <<sistema>>
+
+rectangle "TaPoo" {
+  usecase "UC01 Ver mapa de estações\ncom severidade" as UC01
+  usecase "UC02 Buscar estação por\ncidade, nome ou rio" as UC02
+  usecase "UC03 Filtrar estações por UF" as UC03
+  usecase "UC04 Ver detalhe da estação" as UC04
+  usecase "UC05 Ver gráficos de nível\ne chuva por período" as UC05
+  usecase "UC06 Ver limites (cotas)\nda estação" as UC06
+  usecase "UC07 Comparar chuva do mês\ncom a normal climatológica" as UC07
+  usecase "UC08 Ver alertas ativos\ne explicação" as UC08
+  usecase "UC09 Ver histórico de\nalertas da estação" as UC09
+  usecase "UC10 Salvar / remover\nlocal de interesse" as UC10
+  usecase "UC11 Ver situação dos\nlocais salvos" as UC11
+  usecase "UC12 Consultar contatos\nde emergência e orientações" as UC12
+  usecase "UC13 Consultar situação\nde um município (API)" as UC13
+
+  usecase "UC20 Sincronizar inventário\nde estações" as UC20
+  usecase "UC21 Coletar medições\nnovas" as UC21
+  usecase "UC22 Avaliar regras e\nemitir/escalar/encerrar alertas" as UC22
+  usecase "UC23 Configurar fonte, banco\ne intervalo de coleta" as UC23
+  usecase "UC24 Verificar saúde\nda API" as UC24
+}
+
+Cidadao --> UC01
+Cidadao --> UC02
+Cidadao --> UC03
+Cidadao --> UC04
+Cidadao --> UC08
+Cidadao --> UC09
+Cidadao --> UC10
+Cidadao --> UC11
+Cidadao --> UC12
+Cidadao --> UC13
+
+UC04 .> UC05 : <<include>>
+UC04 .> UC06 : <<include>>
+UC04 .> UC07 : <<include>>
+UC02 .> UC20 : <<include>>
+UC05 .> UC21 : <<include>>
+
+Operador --> UC23
+Operador --> UC24
+Tempo --> UC21
+UC21 .> UC22 : <<include>>
+
+UC20 --> ANA
+UC21 --> ANA
+UC22 --> OpenMeteo
+UC07 --> INMET
+@enduml

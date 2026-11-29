@@ -1,5 +1,9 @@
 # Rastreador de Desastres Naturais — opções de diagrama de classes UML
 
+> **Documento histórico.** Estas foram as opções de modelagem discutidas antes da
+> implementação. O modelo adotado é outro; os diagramas do código atual estão em
+> [`uml/`](uml/README.md).
+
 O repositório ainda é apenas a estrutura inicial da aplicação, então estes diagramas descrevem um modelo de domínio proposto, e não uma implementação existente. Eles assumem que **ANA** é a *Agência Nacional de Águas e Saneamento Básico*. Adaptadores específicos de cada API mantêm o domínio independente da ANA, do OpenStreetMap e de qualquer provedor de dados meteorológicos.
 
 ## 1. Domínio principal — sem contas de usuário
