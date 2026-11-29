@@ -1,9 +1,10 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.dependencias import montar_container
+from app.api.dependencias import criar_repositorios, montar_container
+from app.dominio.alerta import RegraCotaReferencia
 from app.infra.fontes.ana import ErroFonteAna, FonteAna
-from app.infra.fontes.fake import FonteFake
+from app.infra.fontes.fake import CODIGO_ESTACAO_TIETE, FonteFake
 from app.main import create_app
 from tests.api.conftest import AGORA
 
@@ -274,3 +275,23 @@ def test_chuva_mensal_compara_com_normal_do_inmet(client: TestClient) -> None:
 
 def test_chuva_mensal_de_estacao_inexistente(client: TestClient) -> None:
     assert client.get("/estacoes/1/chuva-mensal").status_code == 404
+
+
+def test_cota_sem_inundacao_expoe_emergencia_nula_e_para_em_alerta() -> None:
+    regra = RegraCotaReferencia(CODIGO_ESTACAO_TIETE, cota_atencao_cm=300, cota_alerta_cm=400)
+    app = create_app(
+        lambda: montar_container(
+            FonteFake(AGORA),
+            relogio=lambda: AGORA,
+            repositorios=criar_repositorios("memoria", regras=[regra]),
+        ),
+        intervalo=lambda: None,
+    )
+    with TestClient(app) as client:
+        limites = client.get(f"/estacoes/{CODIGO_ESTACAO_TIETE}/limites").json()
+        estacao = client.get(f"/estacoes/{CODIGO_ESTACAO_TIETE}").json()
+
+    assert [(item["atencao"], item["alerta"], item["emergencia"]) for item in limites] == [
+        (300, 400, None)
+    ]
+    assert estacao["severidade"] == "ALERTA"

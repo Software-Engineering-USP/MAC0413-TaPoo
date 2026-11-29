@@ -142,7 +142,8 @@ class LimiteEstacaoOut(BaseModel):
     janela_horas: float | None
     atencao: float
     alerta: float
-    emergencia: float
+    # null quando a regra não tem limite de emergência (cota de inundação não publicada).
+    emergencia: float | None
 
     @classmethod
     def de(cls, limites: LimitesClassificacao) -> "LimiteEstacaoOut":

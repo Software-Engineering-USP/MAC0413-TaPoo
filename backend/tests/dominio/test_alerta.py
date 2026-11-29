@@ -290,3 +290,36 @@ def test_regra_chuva_previsao_usa_proximas_24_h_sem_serie_observada() -> None:
     assert alerta.severidade is Severidade.EMERGENCIA
     assert alerta.medicao_gatilho is None
     assert regra.descrever(alerta.severidade, contexto) == "Chuva prevista de 1200.0 mm em 24 h"
+
+
+# Cota sem nível de inundação publicado
+
+COTA_SEM_INUNDACAO = RegraCotaReferencia(COD, cota_atencao_cm=1250, cota_alerta_cm=1350)
+
+
+@pytest.mark.parametrize(
+    "nivel, esperado",
+    [
+        (1249, Severidade.NORMAL),
+        (1250, Severidade.ATENCAO),
+        (1350, Severidade.ALERTA),
+        (9999, Severidade.ALERTA),
+    ],
+)
+def test_cota_sem_inundacao_chega_no_maximo_a_alerta(nivel: float, esperado: Severidade) -> None:
+    assert COTA_SEM_INUNDACAO.avaliar(serie_nivel(nivel)) is esperado
+
+
+def test_cota_sem_inundacao_descreve_e_expoe_limite_nulo() -> None:
+    serie = serie_nivel(1400)
+
+    assert COTA_SEM_INUNDACAO.descrever(Severidade.ALERTA, serie) == (
+        "Rio acima da cota de alerta (1400 cm, limite 1350 cm)"
+    )
+    limites = COTA_SEM_INUNDACAO.limites()
+    assert (limites.atencao, limites.alerta, limites.emergencia) == (1250, 1350, None)
+
+
+def test_cota_sem_inundacao_ainda_exige_ordem_crescente() -> None:
+    with pytest.raises(DadoInvalido):
+        RegraCotaReferencia(COD, cota_atencao_cm=1350, cota_alerta_cm=1250)
