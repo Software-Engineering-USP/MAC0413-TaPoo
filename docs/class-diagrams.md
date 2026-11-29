@@ -98,7 +98,7 @@ classDiagram
 
 As pessoas podem criar uma conta para salvar locais e, numa etapa seguinte, receber alertas sobre eles. Os usuários apenas **consultam** os dados: não enviam relatos nem alteram informações. Todos os dados de risco vêm das fontes oficiais importadas. O mapa continua público para quem não tem conta (#200).
 
-`Usuario`, `LocalSalvo` e `Localizacao` estão implementados em `backend/app/dominio/usuario.py` e `backend/app/dominio/local_salvo.py`, com os repositórios `UsuarioRepositorio` e `LocalSalvoRepositorio` (#201). A `Sessao` de login (`backend/app/dominio/sessao.py`) e o hash da senha ficam fora de `Usuario`, com a autenticação (#202; `docs/decisoes.md`, decisão 6). `PreferenciaDeNotificacao` está planejada para as notificações personalizadas (#207, #208).
+`Usuario`, `LocalSalvo` e `Localizacao` estão implementados em `backend/app/dominio/usuario.py` e `backend/app/dominio/local_salvo.py`, com os repositórios `UsuarioRepositorio` e `LocalSalvoRepositorio` (#201). A `Sessao` de login (`backend/app/dominio/sessao.py`) e o hash da senha ficam fora de `Usuario`, com a autenticação (#202; `docs/decisoes.md`, decisão 6). `PreferenciaDeNotificacao` (`backend/app/dominio/preferencia.py`, #208) guarda como a pessoa quer ser avisada; os avisos em si vêm com #209 e #210. A API dessas classes está em `/me/locais` e `/me/notificacoes` (#203, #208).
 
 ```mermaid
 classDiagram
@@ -124,11 +124,21 @@ classDiagram
       +contem(coordenada) Boolean
     }
     class PreferenciaDeNotificacao {
-      <<planejada>>
       +UUID id
       +Boolean ativa
       +Severidade severidadeMinima
-      +String canal
+      +CanalNotificacao canal
+      +configurar(ativa, severidadeMinima)
+      +avisa(severidade) Boolean
+    }
+    class CanalNotificacao {
+      <<enumeração>>
+      EMAIL
+    }
+    class SituacaoLocal {
+      +LocalSalvo local
+      +SituacaoEstacao[] estacoes
+      +severidade() Severidade
     }
     class Localizacao {
       +UUID id
@@ -152,7 +162,9 @@ classDiagram
     Usuario "1" *-- "0..*" LocalSalvo : salva
     Usuario "1" *-- "0..*" Sessao : entra com
     LocalSalvo "*" --> "1" Localizacao : aponta para
-    Usuario "1" *-- "0..*" PreferenciaDeNotificacao : configura
+    Usuario "1" *-- "0..*" PreferenciaDeNotificacao : configura (uma por canal)
+    PreferenciaDeNotificacao --> CanalNotificacao
+    SituacaoLocal --> LocalSalvo
     Usuario --> StatusUsuario
 ```
 
@@ -160,7 +172,10 @@ Regras que o domínio garante:
 
 - O email é guardado normalizado (sem espaços nas pontas, em minúsculas) e é único entre as contas.
 - O rótulo de um local tem de 1 a 40 caracteres. O raio vai de mais de 0 até 50 km, e o padrão é 10 km, o mesmo que o frontend usa hoje.
-- Remover um usuário remove os locais dele. Remover ou mover um local remove a `Localizacao` que nenhum outro local usa.
+- Cada conta tem no máximo `LOCAIS_POR_USUARIO` locais (padrão 20). Um local de outra conta é tratado como inexistente.
+- A situação de um local é a pior entre as estações dentro do raio. Sem estações no raio, ela fica vazia, o que é diferente de "normal".
+- Cada conta tem no máximo uma `PreferenciaDeNotificacao` por canal, e ela vale para todos os locais. Contas novas começam com os avisos desligados, e a severidade mínima precisa ser acima de NORMAL.
+- Remover um usuário remove os locais, as sessões, a credencial e as preferências dele. Remover ou mover um local remove a `Localizacao` que nenhum outro local usa.
 
 ## 3. Aplicação e integração com APIs externas
 
