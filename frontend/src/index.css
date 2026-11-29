@@ -849,10 +849,6 @@ body {
     padding: 0.65rem 0.75rem;
   }
 
-  .saved-places-panel .saved-place-chip .saved-place-risk {
-    display: block;
-  }
-
   .saved-places-panel .mobile-save-location-btn {
     display: none;
   }
@@ -966,8 +962,9 @@ body {
   display: none;
 }
 
-.leaflet-marker-icon.city-marker {
-  background: #dc2626;
+.leaflet-marker-icon.saved-place-marker {
+  background: #0284c7;
+  box-sizing: border-box;
   border: 3px solid white;
   border-radius: 50%;
   box-shadow: 0 1px 5px rgba(15, 23, 42, 0.45);
@@ -989,12 +986,6 @@ body {
   box-shadow:
     0 0 0 7px rgba(249, 115, 22, 0.25),
     0 1px 5px rgba(15, 23, 42, 0.45);
-}
-
-.leaflet-marker-icon.saved-place-marker {
-  background: #0284c7;
-  box-sizing: border-box;
-  border-width: 3px;
 }
 
 .leaflet-marker-icon.saved-place-marker.situacao-normal {
@@ -1051,15 +1042,4 @@ body {
 .location-chips::-webkit-scrollbar-thumb {
   background: #94a3b8;
   border-radius: 9999px;
-}
-
-/* Map interactive elements */
-.map-hotspot {
-  cursor: pointer;
-  transition:
-    transform 0.2s ease,
-    filter 0.2s ease;
-}
-.map-hotspot:hover {
-  filter: brightness(0.9);
 }

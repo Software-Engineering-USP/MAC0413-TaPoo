@@ -1,5 +1,6 @@
 import ActiveAlertsCard from "./ActiveAlertsCard";
 import CivilDefenseWarning from "./CivilDefenseWarning";
+import SelectedStationStatus from "./SelectedStationStatus";
 
 const emergencyContacts = [
   { number: "112", service: "Emergência" },
@@ -9,7 +10,10 @@ const emergencyContacts = [
   { number: "199", service: "Defesa Civil" },
 ];
 
-export default function DashboardContent({ onCloseInfoSheet }) {
+export default function DashboardContent({
+  onCloseInfoSheet,
+  selectedStation,
+}) {
   return (
     <>
       <div className="mobile-sheet-handle">
@@ -31,6 +35,7 @@ export default function DashboardContent({ onCloseInfoSheet }) {
 
       <CivilDefenseWarning />
 
+      <SelectedStationStatus station={selectedStation} />
       <div className="dashboard-card bg-white border border-red-100 rounded-2xl p-5 shadow-sm relative overflow-hidden">
         <div className="absolute -right-4 -bottom-4 text-red-500/5 text-7xl font-bold select-none pointer-events-none">
           <i className="fa-solid fa-truck-medical"></i>

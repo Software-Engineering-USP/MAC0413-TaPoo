@@ -9,7 +9,7 @@ import MapView from "./components/MapView";
 import MobileNavigation from "./components/MobileNavigation";
 import Sidebar from "./components/Sidebar";
 import useSituacaoLocais from "./hooks/useSituacaoLocais";
-import { defaultSavedPlaces, loadSavedPlaces } from "./mapData";
+import { loadSavedPlaces } from "./mapData";
 
 export default function App() {
   const appShellRef = useRef(null);
@@ -26,6 +26,7 @@ export default function App() {
   const [placeToRemove, setPlaceToRemove] = useState(null);
   const [savedPlaces, setSavedPlaces] = useState(loadSavedPlaces);
   const [searchQuery, setSearchQuery] = useState("");
+  const [selectedStation, setSelectedStation] = useState(null);
   const situacoes = useSituacaoLocais(savedPlaces);
   const location = useLocation();
   const navigate = useNavigate();
@@ -209,10 +210,6 @@ export default function App() {
     setSearchQuery(value);
   };
 
-  const showDefaultLocation = () => {
-    mapRef.current?.flyTo(defaultSavedPlaces[0].center, 16);
-  };
-
   const selectSavedPlace = (place) => {
     mapRef.current?.flyTo(place.center, place.zoom);
     if (window.matchMedia("(max-width: 767px)").matches) navigate("/");
@@ -239,6 +236,7 @@ export default function App() {
             onSavePlace: saveCurrentPlace,
             onSelectSavedPlace: selectSavedPlace,
             onRequestRemovePlace: setPlaceToRemove,
+            selectedStation,
           }}
         />
       </Sidebar>
@@ -251,7 +249,7 @@ export default function App() {
         searchQuery={searchQuery}
         onSearchChange={updateSearchQuery}
         onSearch={searchSavedPlaces}
-        onMyLocation={showDefaultLocation}
+        onSelectStation={setSelectedStation}
         onOpenStation={(codigo) => navigate(`/estacoes/${codigo}`)}
       />
       <MobileNavigation
