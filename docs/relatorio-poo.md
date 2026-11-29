@@ -13,15 +13,26 @@ detalhes. `RegraAlerta` descreve as operações que toda regra de alerta precisa
 
 ```python
 class RegraAlerta(ABC):
+    @property
     @abstractmethod
-    def avaliar(self, serie: SerieTemporal) -> Severidade: ...
+    def grandeza(self) -> Grandeza: ...
 
     @abstractmethod
-    def descrever(self, severidade: Severidade, serie: SerieTemporal) -> str: ...
+    def avaliar(self, entrada: SerieTemporal | ContextoAvaliacao) -> Severidade: ...
+
+    @abstractmethod
+    def descrever(
+        self, severidade: Severidade, entrada: SerieTemporal | ContextoAvaliacao
+    ) -> str: ...
+
+    @abstractmethod
+    def limites(self) -> LimitesClassificacao: ...
 ```
 
 O avaliador trabalha com esse contrato; não precisa conhecer os cálculos específicos de
-cota ou de chuva. A definição está em `backend/app/dominio/alerta.py`.
+cota, de chuva observada ou de chuva prevista. `ContextoAvaliacao` reúne as séries da
+estação por grandeza e as previsões de chuva, para que uma regra que não usa série
+observada receba o que precisa pelo mesmo método. A definição está em `backend/app/dominio/alerta.py`.
 
 ### Interfaces e portas
 
@@ -82,10 +93,13 @@ implementações nos testes.
 
 ### Imutabilidade
 
-`Coordenada` e `Periodo` são objetos de valor imutáveis (`frozen=True`). Depois de
-validados, seus valores não podem ser alterados acidentalmente. Isso ajuda a manter
-estáveis operações como distância geográfica e validação de intervalos. Consulte
-`backend/app/dominio/geografia.py` e `backend/app/dominio/periodo.py`.
+`Coordenada`, `Periodo` e `Municipio` são objetos de valor imutáveis (`frozen=True`).
+Depois de validados, seus valores não podem ser alterados acidentalmente. Isso ajuda a
+manter estáveis operações como distância geográfica e validação de intervalos.
+`Municipio` também define igualdade e hash pela UF e pelo nome normalizado (sem acentos,
+caixa ou espaços repetidos), então pode ser usado como chave de dicionário e comparado
+sem repetir a normalização em cada consulta. Consulte `backend/app/dominio/geografia.py`,
+`backend/app/dominio/periodo.py` e `backend/app/dominio/municipio.py`.
 
 ### Exceções nomeadas e tradução na API
 
@@ -145,15 +159,17 @@ def mede(self, grandeza: Grandeza) -> bool:
     return grandeza in grandezas
 ```
 
-O código real está em `backend/app/dominio/estacao.py`. Na `main` atual, município e UF
-ainda são campos separados. A proposta de agrupá-los no value object `Municipio` está em
-revisão na [PR #160](https://github.com/Software-Engineering-USP/MAC0413-TaPoo/pull/160);
-ela ainda não faz parte do modelo descrito aqui.
+O código real está em `backend/app/dominio/estacao.py`. O município e a UF formam o
+value object `Municipio`, guardado no campo `Estacao.municipio`; `Estacao.uf` é uma
+property que lê `municipio.uf`. Essa composição entrou na
+[PR #160](https://github.com/Software-Engineering-USP/MAC0413-TaPoo/pull/160), e o
+motivo está registrado em `docs/decisoes.md` (seção 2). O contrato da API e as colunas do
+banco continuam expondo `uf` e `municipio` como texto.
 
 ### Por que manter uma entidade com enum agora
 
 - As estações compartilham os mesmos dados principais: código, nome, coordenadas,
-  município, UF e estado operacional.
+  município (com a UF) e estado operacional.
 - O comportamento específico atual é pequeno e cabe na regra `mede`.
 - A ANA fornece um tipo categórico no inventário; armazená-lo como enum preserva essa
   informação sem criar subclasses que, por enquanto, quase não teriam comportamento
@@ -186,9 +202,9 @@ deve ser motivada por requisitos concretos; hoje a combinação de `TipoEstacao`
 
 | Ficha | Descrição |
 |---|---|
-| Problema | Avaliar situações hidrológicas por critérios que variam: cota e chuva acumulada. |
-| Contrato | `RegraAlerta`, com `avaliar` e `descrever`. |
-| Implementações | `RegraCotaReferencia` e `RegraChuvaAcumulada`. |
+| Problema | Avaliar situações hidrológicas por critérios que variam: cota, chuva acumulada observada e chuva prevista. |
+| Contrato | `RegraAlerta`, com `grandeza`, `avaliar`, `descrever` e `limites`. |
+| Implementações | `RegraCotaReferencia` (nível do rio contra as cotas de referência), `RegraChuvaAcumulada` (chuva medida pela estação numa janela) e `RegraChuvaPrevisao` (chuva prevista para a coordenada da estação numa janela; não usa série observada, por isso sobrescreve `usa_serie` e `possui_dados`). |
 | Alternativas | Um único avaliador com condicionais para cada tipo de regra. |
 | Trade-off | Novas regras podem ser adicionadas sem concentrar todas as condições em um método; há mais classes e a ordem de composição das regras ainda precisa ser configurada. |
 | Onde fica | `backend/app/dominio/alerta.py`. |
@@ -271,8 +287,11 @@ ficar no adaptador, sem exigir mudanças em `ConsultarDados`.
 
 `AvaliadorAlertas` trabalha com objetos `RegraAlerta`. Uma nova regra pode implementar
 esse contrato sem transformar o avaliador numa sequência de condicionais por tipo. As
-estratégias atuais são `RegraCotaReferencia` e `RegraChuvaAcumulada`; uma estratégia de
-subida rápida seria uma extensão possível, mas ainda não existe no código.
+estratégias atuais são `RegraCotaReferencia`, `RegraChuvaAcumulada` e
+`RegraChuvaPrevisao`. Esta última mostra o limite do princípio: ela usa previsões em vez
+de uma série observada, e para isso o contrato ganhou `ContextoAvaliacao` e o gancho
+`usa_serie`. Uma estratégia de subida rápida seria outra extensão possível, mas ainda
+não existe no código.
 
 O princípio não exige evitar toda mudança em código existente. Se a nova regra exigir
 uma nova grandeza ou uma nova forma de obter dados, os contratos e os casos de uso
