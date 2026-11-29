@@ -39,7 +39,12 @@ function MeasurementChart({ serie, limite }) {
   }
 
   const values = points.map((item) => item.valor);
-  const maximum = Math.max(...values, limite?.emergencia ?? 0);
+  const valoresLimite = [
+    limite?.atencao,
+    limite?.alerta,
+    limite?.emergencia,
+  ].filter((value) => value != null);
+  const maximum = Math.max(...values, ...valoresLimite, 0);
   const minimum = Math.min(...values, 0);
   const span = Math.max(maximum - minimum, 1);
   const coordinates = points.map((item, index) => {
@@ -52,11 +57,14 @@ function MeasurementChart({ serie, limite }) {
         ["Atenção", limite.atencao, "attention"],
         ["Alerta", limite.alerta, "alert"],
         ["Emergência", limite.emergencia, "emergency"],
-      ].map(([label, value, level]) => ({
-        label,
-        level,
-        y: 90 - ((value - minimum) / span) * 80,
-      }))
+      ]
+        // Sem cota de inundação publicada, o limite de emergência vem null.
+        .filter(([, value]) => value != null)
+        .map(([label, value, level]) => ({
+          label,
+          level,
+          y: 90 - ((value - minimum) / span) * 80,
+        }))
     : [];
   const latest = points.at(-1);
 
@@ -167,12 +175,14 @@ function LimitCards({ limites, grandeza, indisponiveis }) {
           ["Atenção", limite.atencao],
           ["Alerta", limite.alerta],
           ["Emergência", limite.emergencia],
-        ].map(([label, value]) => (
-          <div className="station-limit-item" key={`${limite.tipo}-${label}`}>
-            <span>{label}</span>
-            <strong>{formatValue(value, limite.unidade)}</strong>
-          </div>
-        ))}
+        ]
+          .filter(([, value]) => value != null)
+          .map(([label, value]) => (
+            <div className="station-limit-item" key={`${limite.tipo}-${label}`}>
+              <span>{label}</span>
+              <strong>{formatValue(value, limite.unidade)}</strong>
+            </div>
+          ))}
       </div>
     </div>
   ));
