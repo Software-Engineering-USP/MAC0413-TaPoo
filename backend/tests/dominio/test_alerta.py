@@ -30,10 +30,11 @@ def serie_nivel(*valores: float) -> SerieTemporal:
 
 
 def serie_chuva(mm_por_hora: float, horas: int) -> SerieTemporal:
+    """Uma leitura por hora, terminando em T0 (a avaliação usa `agora=T0`)."""
     return SerieTemporal(
         COD,
         Grandeza.CHUVA,
-        [MedicaoChuva(COD, T0 + timedelta(hours=i), mm_por_hora) for i in range(horas)],
+        [MedicaoChuva(COD, T0 - timedelta(hours=h), mm_por_hora) for h in range(horas)],
     )
 
 
@@ -215,7 +216,7 @@ def test_avaliador_atualiza_fatores_sem_escalar_severidade() -> None:
         Grandeza.NIVEL: serie_nivel_alerta,
         Grandeza.CHUVA: serie_chuva(1.5, 24),
     }
-    resultado = avaliador.avaliar(series_com_chuva, ativo, T0 + timedelta(hours=1))
+    resultado = avaliador.avaliar(series_com_chuva, ativo, T0)
 
     assert resultado is ativo
     assert ativo.severidade is Severidade.ALERTA
@@ -341,6 +342,32 @@ def test_leitura_posterior_ao_relogio_do_servidor_continua_valendo() -> None:
     serie = _serie_nivel_em(AGORA + timedelta(hours=2), 450)
 
     assert COTA.avaliar(ContextoAvaliacao({Grandeza.NIVEL: serie}, AGORA)) is Severidade.ALERTA
+
+
+def test_leitura_no_limite_da_tolerancia_de_relogio_continua_valendo() -> None:
+    serie = _serie_nivel_em(AGORA + COTA.tolerancia_relogio, 450)
+
+    assert COTA.avaliar(ContextoAvaliacao({Grandeza.NIVEL: serie}, AGORA)) is Severidade.ALERTA
+
+
+def test_leitura_alem_da_tolerancia_de_relogio_e_ignorada() -> None:
+    adiantada = MedicaoNivel(COD, AGORA + COTA.tolerancia_relogio + timedelta(minutes=1), 520)
+    so_adiantada = SerieTemporal(COD, Grandeza.NIVEL, [adiantada])
+    com_atual = SerieTemporal(
+        COD, Grandeza.NIVEL, [MedicaoNivel(COD, AGORA - timedelta(hours=1), 100), adiantada]
+    )
+
+    assert not COTA.possui_dados(ContextoAvaliacao({Grandeza.NIVEL: so_adiantada}, AGORA))
+    contexto = ContextoAvaliacao({Grandeza.NIVEL: com_atual}, AGORA)
+    assert COTA.avaliar(contexto) is Severidade.NORMAL
+    assert COTA.medicao_gatilho(contexto).valor == 100
+
+
+def test_chuva_adiantada_alem_da_tolerancia_nao_entra_no_acumulado() -> None:
+    serie = _serie_chuva_ate(AGORA, 1.0, 24)
+    serie.adicionar(MedicaoChuva(COD, AGORA + timedelta(hours=10), 100.0))
+
+    assert CHUVA.avaliar(ContextoAvaliacao({Grandeza.CHUVA: serie}, AGORA)) is Severidade.NORMAL
 
 
 def test_estacao_que_para_de_transmitir_mantem_o_alerta_ativo() -> None:

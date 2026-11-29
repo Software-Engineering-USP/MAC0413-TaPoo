@@ -24,6 +24,11 @@ _ROTULO_ATENCAO = "atenção"
 # "sem dados" em vez de avaliar uma situação que pode ter mudado.
 VALIDADE_LEITURA = timedelta(hours=6)
 
+# Quanto uma leitura pode estar à frente de `agora` e ainda valer. Cobre diferença de
+# relógio e o caso de um horário em UTC tratado como horário de Brasília (UTC-3). Uma
+# leitura mais adiantada que isso é tratada como erro da fonte e ignorada.
+TOLERANCIA_RELOGIO = timedelta(hours=3)
+
 
 @dataclass(frozen=True, slots=True)
 class ContextoAvaliacao:
@@ -55,6 +60,7 @@ class LimitesClassificacao:
 
 class RegraAlerta(ABC):
     validade_leitura: timedelta = VALIDADE_LEITURA
+    tolerancia_relogio: timedelta = TOLERANCIA_RELOGIO
 
     def __init__(self, codigo_estacao: int, *, id: int | None = None, ativa: bool = True) -> None:
         self.id = id
@@ -109,19 +115,21 @@ class RegraAlerta(ABC):
     def _recente(self, serie: SerieTemporal, agora: datetime) -> SerieTemporal:
         """Leituras da janela que termina em `agora`; vazia se a última for antiga demais.
 
-        Uma leitura posterior a `agora` (relógios ou fusos diferentes entre a fonte e o
-        servidor) não é descartada: a janela termina no que vier por último.
+        Uma leitura posterior a `agora` até `tolerancia_relogio` (relógios ou fusos
+        diferentes entre a fonte e o servidor) não é descartada: a janela termina no que
+        vier por último. Leituras mais adiantadas que isso são ignoradas.
         """
-        ultimo = serie.ultimo()
-        if ultimo is None or ultimo.data_hora_utc < agora - self.validade_leitura:
+        limite_futuro = agora + self.tolerancia_relogio
+        validas = [m for m in serie.medicoes if m.data_hora_utc <= limite_futuro]
+        if not validas or validas[-1].data_hora_utc < agora - self.validade_leitura:
             return SerieTemporal(serie.codigo_estacao, serie.grandeza, [])
-        fim = max(agora, ultimo.data_hora_utc)
+        fim = max(agora, validas[-1].data_hora_utc)
         inicio = fim - self._janela_avaliacao()
         # Início aberto, como em `SerieTemporal.acumulado`: 24 h são (fim - 24 h, fim].
         return SerieTemporal(
             serie.codigo_estacao,
             serie.grandeza,
-            [m for m in serie.medicoes if inicio < m.data_hora_utc <= fim],
+            [m for m in validas if inicio < m.data_hora_utc],
         )
 
     def _validar_serie(self, serie: SerieTemporal) -> None:
