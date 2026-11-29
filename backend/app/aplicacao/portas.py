@@ -12,13 +12,14 @@ from uuid import UUID
 
 from app.aplicacao.filtros import FiltroEstacoes
 from app.dominio.alerta import Alerta, RegraAlerta
-from app.dominio.enums import Grandeza, OrigemDados
+from app.dominio.enums import CanalNotificacao, Grandeza, OrigemDados
 from app.dominio.estacao import Estacao
 from app.dominio.geografia import Coordenada
 from app.dominio.local_salvo import LocalSalvo
 from app.dominio.medicao import Medicao, PrevisaoChuva, SerieTemporal
 from app.dominio.normal_climatologica import NormalClimatologica
 from app.dominio.periodo import Periodo
+from app.dominio.preferencia import PreferenciaDeNotificacao
 from app.dominio.sessao import Sessao
 from app.dominio.usuario import Usuario
 
@@ -208,3 +209,23 @@ class SessaoRepositorio(ABC):
 
     @abstractmethod
     def remover_expiradas(self, agora: datetime) -> int: ...
+
+
+class PreferenciaRepositorio(ABC):
+    """Preferências de notificação: no máximo uma por usuário e canal."""
+
+    @abstractmethod
+    def salvar(self, preferencia: PreferenciaDeNotificacao) -> None:
+        """Insere ou atualiza pelo par (usuário, canal).
+
+        Lança `UsuarioNaoEncontrado` se o usuário não existe.
+        """
+
+    @abstractmethod
+    def do_usuario(self, usuario_id: UUID) -> list[PreferenciaDeNotificacao]:
+        """Preferências gravadas do usuário, na ordem dos canais."""
+
+    @abstractmethod
+    def do_canal(
+        self, usuario_id: UUID, canal: CanalNotificacao
+    ) -> PreferenciaDeNotificacao | None: ...
