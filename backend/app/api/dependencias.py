@@ -1,13 +1,14 @@
 """Composição da aplicação: liga as portas às implementações concretas."""
 
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Annotated
 
 from fastapi import Depends, Request
 
+from app.aplicacao.chuva_mensal import CompararChuvaComNormal
 from app.aplicacao.coleta import ColetarMedicoes
 from app.aplicacao.consulta import ConsultarDados
 from app.aplicacao.monitoramento import MonitorarEstacoes
@@ -17,6 +18,7 @@ from app.aplicacao.portas import (
     FonteDadosHidrologicos,
     FonteDePrevisao,
     MedicaoRepositorio,
+    NormaisClimatologicas,
     RegraRepositorio,
 )
 from app.aplicacao.sincronizacao import SincronizarEstacoes
@@ -29,10 +31,12 @@ from app.configuracao import (
     tipo_repositorio,
     url_banco,
 )
+from app.dominio.alerta import RegraAlerta
 from app.dominio.enums import OrigemDados
 from app.dominio.tempo import agora_utc
 from app.infra.agendador import AgendadorColeta
 from app.infra.fontes.ana import FonteAna
+from app.infra.fontes.fake import CODIGOS_ESTACOES_SIMULADAS, FonteFake
 from app.infra.fontes.openmeteo import FonteOpenMeteo
 from app.infra.fontes.simulada import ARQUIVO_CENARIO, FonteSimulada, regras_de_exemplo
 from app.infra.memoria.repositorios import (
@@ -41,6 +45,7 @@ from app.infra.memoria.repositorios import (
     MedicaoRepositorioMemoria,
     RegraRepositorioMemoria,
 )
+from app.infra.normais.inmet import NormaisInmet
 from app.infra.persistencia.repositorios_sql import (
     AlertaRepositorioSql,
     BancoDeDados,
@@ -54,6 +59,7 @@ class Container:
     consulta: ConsultarDados
     sincronizar: SincronizarEstacoes
     coletar: ColetarMedicoes
+    chuva_mensal: CompararChuvaComNormal
     relogio: Callable[[], datetime]
     carregar_na_inicializacao: bool = True
     origem_dados: OrigemDados = OrigemDados.REAL
@@ -88,37 +94,35 @@ def criar_fonte(relogio: Callable[[], datetime] = agora_utc) -> FonteDadosHidrol
     return FonteSimulada(relogio(), arquivo=arquivo_cenario_simulado() or ARQUIVO_CENARIO)
 
 
-def criar_repositorios(tipo: str | None = None, url: str | None = None) -> Repositorios:
-    """Escolhe repositórios por `REPO=memoria|sql` e `DATABASE_URL` no caso SQL."""
+def criar_repositorios(
+    tipo: str | None = None,
+    url: str | None = None,
+    regras: Iterable[RegraAlerta] = (),
+) -> Repositorios:
+    """Escolhe repositórios por `REPO=memoria|sql` e `DATABASE_URL` no caso SQL.
+
+    `regras` são as regras de alerta iniciais, que vêm da fonte (`regras_iniciais`):
+    as de exemplo só fazem sentido com a fonte simulada.
+    """
     if (tipo or tipo_repositorio()) == "sql":
-        return repositorios_sql(BancoDeDados(url or url_banco()))
+        return repositorios_sql(BancoDeDados(url or url_banco()), regras)
     return Repositorios(
         EstacaoRepositorioMemoria(),
         MedicaoRepositorioMemoria(),
         AlertaRepositorioMemoria(),
-        RegraRepositorioMemoria(_carregar_regras()),
+        RegraRepositorioMemoria(regras),
     )
 
 
-def repositorios_sql(banco: BancoDeDados) -> Repositorios:
+def repositorios_sql(banco: BancoDeDados, regras: Iterable[RegraAlerta] = ()) -> Repositorios:
     """Repositórios SQL sobre `banco`, criando as tabelas que ainda não existem."""
     banco.criar_tabelas()
     return Repositorios(
         EstacaoRepositorioSql(banco),
         MedicaoRepositorioSql(banco),
         AlertaRepositorioSql(banco),
-        RegraRepositorioMemoria(_carregar_regras()),
+        RegraRepositorioMemoria(regras),
     )
-
-
-def _carregar_regras():
-    arquivo = arquivo_regras()
-    if arquivo is not None:
-        return regras_de_exemplo(arquivo)
-    fonte = (os.getenv("FONTE") or "").strip().casefold()
-    if fonte == "ana" or (not fonte and credenciais_ana() is not None):
-        return []
-    return regras_de_exemplo(arquivo_cenario_simulado() or ARQUIVO_CENARIO)
 
 
 def montar_container(
@@ -126,17 +130,30 @@ def montar_container(
     relogio: Callable[[], datetime] = agora_utc,
     fonte_previsao: FonteDePrevisao | None = None,
     repositorios: Repositorios | None = None,
+    normais: NormaisClimatologicas | None = None,
 ) -> Container:
     if fonte is None:
         fonte = criar_fonte(relogio)
         if fonte_previsao is None:
             fonte_previsao = FonteOpenMeteo()
-    repositorios = repositorios or criar_repositorios()
+    if repositorios is None:
+        arquivo = arquivo_regras()
+        regras = regras_de_exemplo(arquivo) if arquivo is not None else fonte.regras_iniciais()
+        repositorios = criar_repositorios(regras=regras)
+    if fonte.origem_dados is OrigemDados.REAL:
+        repositorios.estacoes.remover_varias(CODIGOS_ESTACOES_SIMULADAS)
     monitorar = MonitorarEstacoes(
         repositorios.medicoes,
         repositorios.regras,
         repositorios.alertas,
         fonte_previsao=fonte_previsao,
+        relogio=relogio,
+    )
+    coletar = ColetarMedicoes(
+        fonte,
+        repositorios.estacoes,
+        repositorios.medicoes,
+        monitorar,
         relogio=relogio,
     )
     return Container(
@@ -146,12 +163,13 @@ def montar_container(
             repositorios.alertas,
             repositorios.regras,
         ),
-        sincronizar=SincronizarEstacoes(fonte, repositorios.estacoes),
-        coletar=ColetarMedicoes(
-            fonte,
+        sincronizar=SincronizarEstacoes(fonte, repositorios.estacoes, relogio=relogio),
+        coletar=coletar,
+        chuva_mensal=CompararChuvaComNormal(
             repositorios.estacoes,
             repositorios.medicoes,
-            monitorar,
+            normais or NormaisInmet(),
+            coletar,
             relogio=relogio,
         ),
         relogio=relogio,
@@ -196,7 +214,12 @@ def get_sincronizar(request: Request) -> SincronizarEstacoes:
     return _container(request).sincronizar
 
 
+def get_chuva_mensal(request: Request) -> CompararChuvaComNormal:
+    return _container(request).chuva_mensal
+
+
 Consulta = Annotated[ConsultarDados, Depends(get_consulta)]
 Relogio = Annotated[Callable[[], datetime], Depends(get_relogio)]
 Coletar = Annotated[ColetarMedicoes, Depends(get_coletar)]
 Sincronizar = Annotated[SincronizarEstacoes, Depends(get_sincronizar)]
+ChuvaDoMes = Annotated[CompararChuvaComNormal, Depends(get_chuva_mensal)]

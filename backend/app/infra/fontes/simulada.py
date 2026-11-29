@@ -24,6 +24,7 @@ from app.dominio.tempo import agora_utc, exigir_utc
 
 HISTORICO = timedelta(days=7)
 ARQUIVO_CENARIO = Path(__file__).with_name("dados") / "cenario-demo.json"
+CODIGOS_ESTACOES_SIMULADAS = (90000001, 90000002, 90000003, 90000004, 90000005)
 _CLASSES_MEDICAO = {
     "chuva": MedicaoChuva,
     "nivel": MedicaoNivel,
@@ -77,13 +78,12 @@ def regras_de_exemplo(arquivo: Path = ARQUIVO_CENARIO) -> list[RegraAlerta]:
             hours=_converter(float, item.get("janela_horas", 24), f"{contexto}, janela_horas")
         )
         if tipo == "cota_referencia":
-            valores = [
-                _converter(float, _obter(item, campo, contexto), contexto)
-                for campo in ("cota_atencao_cm", "cota_alerta_cm", "cota_inundacao_cm")
-            ]
+            inundacao = item.get("cota_inundacao_cm")
             regra = RegraCotaReferencia(
                 codigo,
-                *valores,
+                _converter(float, _obter(item, "cota_atencao_cm", contexto), contexto),
+                _converter(float, _obter(item, "cota_alerta_cm", contexto), contexto),
+                None if inundacao is None else _converter(float, inundacao, contexto),
             )
         elif tipo == "chuva_acumulada":
             _validar_limites_chuva(item, contexto)
@@ -118,6 +118,7 @@ class FonteSimulada(FonteDadosHidrologicos):
         arquivo: Path = ARQUIVO_CENARIO,
     ) -> None:
         self._agora = exigir_utc(agora or agora_utc()).replace(minute=0, second=0, microsecond=0)
+        self._arquivo = arquivo
         dados = _ler_cenario(arquivo)
         self._dados: list[tuple[Estacao, dict[str, Perfil]]] = []
         codigos: set[int] = set()
@@ -155,6 +156,9 @@ class FonteSimulada(FonteDadosHidrologicos):
     @property
     def origem_dados(self) -> OrigemDados:
         return OrigemDados.SIMULADO
+
+    def regras_iniciais(self) -> list[RegraAlerta]:
+        return regras_de_exemplo(self._arquivo)
 
     @staticmethod
     def _validar_perfis(codigo: int, perfis: dict[str, Perfil]) -> None:

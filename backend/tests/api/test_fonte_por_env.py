@@ -2,10 +2,17 @@ import json
 
 import pytest
 
+from app import configuracao
 from app.api.dependencias import criar_fonte, criar_repositorios
 from app.aplicacao.filtros import FiltroEstacoes
 from app.infra.fontes.ana import FonteAna
 from app.infra.fontes.simulada import FonteSimulada
+
+
+@pytest.fixture(autouse=True)
+def nao_carregar_env_local(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Mantém os testes de seleção da fonte independentes do `.env` de quem os roda."""
+    monkeypatch.setattr(configuracao, "_carregar_env_local", lambda: None)
 
 
 def test_fonte_ana_exige_credencial(monkeypatch: pytest.MonkeyPatch) -> None:
