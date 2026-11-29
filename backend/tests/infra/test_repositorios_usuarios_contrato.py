@@ -78,8 +78,9 @@ def test_alterar_usuario_lido_nao_altera_o_salvo(repos: Repositorios) -> None:
 
 def test_email_repetido_em_outra_conta_e_recusado(repos: Repositorios) -> None:
     repos.usuarios.salvar(usuario("ana@exemplo.com"))
+    outra_ana = usuario("ANA@exemplo.com", nome="Outra Ana")
     with pytest.raises(EmailJaCadastrado):
-        repos.usuarios.salvar(usuario("ANA@exemplo.com", nome="Outra Ana"))
+        repos.usuarios.salvar(outra_ana)
 
 
 def test_trocar_para_email_de_outra_conta_e_recusado(repos: Repositorios) -> None:
@@ -113,8 +114,9 @@ def test_local_ida_e_volta_com_localizacao(repos: Repositorios) -> None:
 
 
 def test_local_de_usuario_inexistente_e_recusado(repos: Repositorios) -> None:
+    sem_dono = local(usuario())
     with pytest.raises(UsuarioNaoEncontrado):
-        repos.locais.salvar(local(usuario()))
+        repos.locais.salvar(sem_dono)
 
 
 def test_locais_do_usuario_em_ordem_de_criacao_e_isolados(repos: Repositorios) -> None:

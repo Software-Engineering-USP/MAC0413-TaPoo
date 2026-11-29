@@ -31,11 +31,39 @@ def test_nome_invalido(nome: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "email", ["", "ana", "ana@", "@exemplo.com", "ana@exemplo", "a na@exemplo.com", "a@b@c.com"]
+    "email",
+    [
+        "",
+        "ana",
+        "ana@",
+        "@exemplo.com",
+        "ana@exemplo",
+        "a na@exemplo.com",
+        "ana@exemplo\t.com",
+        "a@b@c.com",
+        "ana@.com",
+        "ana@exemplo.",
+        "ana@exemplo..com",
+    ],
 )
 def test_email_invalido(email: str) -> None:
     with pytest.raises(DadoInvalido, match="email"):
         Usuario("Ana", email)
+
+
+def test_email_com_subdominio_e_mais_no_local_e_aceito() -> None:
+    assert Usuario("Ana", "ana+tapoo@mail.exemplo.com.br").email == "ana+tapoo@mail.exemplo.com.br"
+
+
+def test_validacao_de_email_e_rapida_mesmo_com_entrada_patologica() -> None:
+    """A expressão regular antiga fazia backtracking em entradas como esta."""
+    from time import perf_counter
+
+    from app.dominio.usuario import formato_de_email_valido
+
+    inicio = perf_counter()
+    assert not formato_de_email_valido("a@" + "a" * 50_000 + "!")
+    assert perf_counter() - inicio < 0.5
 
 
 def test_email_longo_demais() -> None:

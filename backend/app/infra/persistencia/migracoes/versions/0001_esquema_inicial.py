@@ -29,6 +29,7 @@ def _data_hora() -> sa.DateTime:
 GRANDEZA = ("CHUVA", "NIVEL", "VAZAO")
 ORIGEM = ("TELEMETRICA", "CONVENCIONAL", "SATELITE")
 SEVERIDADE = ("NORMAL", "ATENCAO", "ALERTA", "EMERGENCIA")
+CODIGO_ESTACAO = "estacoes.codigo"
 
 
 def upgrade() -> None:
@@ -63,7 +64,7 @@ def upgrade() -> None:
         ),
         sa.Column("status_fonte", sa.String(length=50), nullable=True),
         sa.Column("atualizado_na_fonte_em", _data_hora(), nullable=True),
-        sa.ForeignKeyConstraint(["codigo_estacao"], ["estacoes.codigo"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["codigo_estacao"], [CODIGO_ESTACAO], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("codigo_estacao", "grandeza", "data_hora_utc", "origem"),
     )
 
@@ -79,7 +80,7 @@ def upgrade() -> None:
         sa.Column("gatilho_grandeza", _enum(*GRANDEZA, nome="grandeza"), nullable=True),
         sa.Column("gatilho_data_hora_utc", _data_hora(), nullable=True),
         sa.Column("gatilho_origem", _enum(*ORIGEM, nome="origemdado"), nullable=True),
-        sa.ForeignKeyConstraint(["codigo_estacao"], ["estacoes.codigo"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["codigo_estacao"], [CODIGO_ESTACAO], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
     )
     op.create_index("ix_alertas_estacao_status", "alertas", ["codigo_estacao", "status"])
@@ -95,7 +96,7 @@ def upgrade() -> None:
         sa.Column("gatilho_data_hora_utc", _data_hora(), nullable=True),
         sa.Column("gatilho_origem", _enum(*ORIGEM, nome="origemdado"), nullable=True),
         sa.ForeignKeyConstraint(["alerta_id"], ["alertas.id"], ondelete="CASCADE"),
-        sa.ForeignKeyConstraint(["codigo_estacao"], ["estacoes.codigo"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["codigo_estacao"], [CODIGO_ESTACAO], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("alerta_id", "posicao"),
     )
 
