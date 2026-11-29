@@ -8,6 +8,7 @@ import {
 import MapView from "./components/MapView";
 import MobileNavigation from "./components/MobileNavigation";
 import Sidebar from "./components/Sidebar";
+import useNotificacoes from "./hooks/useNotificacoes";
 import useSituacaoLocais from "./hooks/useSituacaoLocais";
 import { loadSavedPlaces } from "./mapData";
 
@@ -27,7 +28,9 @@ export default function App() {
   const [savedPlaces, setSavedPlaces] = useState(loadSavedPlaces);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedStation, setSelectedStation] = useState(null);
+  const [searchSlot, setSearchSlot] = useState(null);
   const situacoes = useSituacaoLocais(savedPlaces);
+  const notificacoes = useNotificacoes(savedPlaces, situacoes);
   const location = useLocation();
   const navigate = useNavigate();
   const isInfoSheetOpen = location.pathname === "/informacoes";
@@ -226,6 +229,8 @@ export default function App() {
           mapRef.current?.flyTo(place.center, place.zoom)
         }
         onRequestRemovePlace={setPlaceToRemove}
+        onSearchSlot={setSearchSlot}
+        notificacoes={notificacoes}
       >
         <Outlet
           context={{
@@ -251,6 +256,7 @@ export default function App() {
         onSearch={searchSavedPlaces}
         onSelectStation={setSelectedStation}
         onOpenStation={(codigo) => navigate(`/estacoes/${codigo}`)}
+        searchSlot={searchSlot}
       />
       <MobileNavigation
         isInfoSheetOpen={isInfoSheetOpen}

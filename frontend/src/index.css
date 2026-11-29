@@ -68,6 +68,20 @@ body {
   color: #0f172a;
 }
 
+.only-mobile {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .only-desktop {
+    display: none;
+  }
+
+  .only-mobile {
+    display: inline;
+  }
+}
+
 .station-back-button {
   justify-self: start;
   border: 0;
@@ -420,8 +434,75 @@ body {
 }
 
 .app-main {
-  position: static;
+  position: relative;
   z-index: auto;
+  /* Contém os z-index do Leaflet e dos controles do mapa (400+), para que os
+     diálogos (z-50) e o desfoque deles fiquem por cima de tudo. */
+  isolation: isolate;
+}
+
+.sidebar-search-slot:empty {
+  display: none;
+}
+
+.sidebar-search-slot {
+  margin: 1rem 1.25rem 0;
+}
+
+.map-search-controls.map-search-controls-sidebar {
+  position: static;
+  width: auto;
+}
+
+.map-search-controls-sidebar .map-state-filter,
+.map-search-controls-sidebar .map-search-form input {
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.05);
+}
+
+.map-search-controls-sidebar .map-state-filter {
+  border: 1px solid #e2e8f0;
+}
+
+.map-search-feedback-success {
+  border-color: #bae6fd;
+  background: #f0f9ff;
+  color: #075985;
+}
+
+.alert-area-legend {
+  position: absolute;
+  bottom: 1.5rem;
+  left: 1rem;
+  z-index: 400;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+  max-width: calc(100% - 2rem);
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  padding: 0.45rem 0.7rem;
+  background: rgb(255 255 255 / 0.92);
+  box-shadow: 0 1px 5px rgb(15 23 42 / 0.12);
+  color: #334155;
+  font-size: 0.7rem;
+}
+
+.alert-area-legend-title {
+  font-weight: 700;
+}
+
+.alert-area-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.alert-area-legend-swatch {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 9999px;
+  opacity: 0.75;
 }
 
 .app-sidebar {
@@ -451,7 +532,7 @@ body {
 .saved-places-track {
   position: relative;
   width: auto;
-  margin: 8rem 1.25rem 0;
+  margin: 1rem 1.25rem 0;
   padding: 1rem;
   border: 1px solid #e2e8f0;
   border-radius: 1rem;
@@ -715,6 +796,13 @@ body {
   .map-search-controls > * {
     margin-right: 0.75rem;
     margin-left: 0.75rem;
+  }
+
+  /* Acima da barra de navegação inferior, que cobre o pé do mapa. */
+  .alert-area-legend {
+    bottom: calc(5.5rem + env(safe-area-inset-bottom));
+    left: 0.75rem;
+    max-width: calc(100% - 1.5rem);
   }
 
   .app-sidebar > .saved-places-track {

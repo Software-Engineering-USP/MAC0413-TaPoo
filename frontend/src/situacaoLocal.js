@@ -2,7 +2,10 @@
 
 export const RAIO_LOCAL_KM = 10;
 
-const ORDEM_SEVERIDADE = ["NORMAL", "ATENCAO", "ALERTA", "EMERGENCIA"];
+/** De quanto em quanto tempo o mapa e os locais salvos voltam a consultar a API. */
+export const INTERVALO_ATUALIZACAO_MS = 5 * 60 * 1000;
+
+export const ORDEM_SEVERIDADE = ["NORMAL", "ATENCAO", "ALERTA", "EMERGENCIA"];
 
 export function chaveLocal(place) {
   return place.center.join(",");

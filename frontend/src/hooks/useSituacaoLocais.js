@@ -1,11 +1,26 @@
 import { useEffect, useState } from "react";
 import { listarEstacoesProximas } from "../api/cliente";
-import { RAIO_LOCAL_KM, chaveLocal, resumirSituacao } from "../situacaoLocal";
+import {
+  INTERVALO_ATUALIZACAO_MS,
+  RAIO_LOCAL_KM,
+  chaveLocal,
+  resumirSituacao,
+} from "../situacaoLocal";
 
 /** Situação de cada local salvo, indexada por `chaveLocal(place)`. */
 export default function useSituacaoLocais(places) {
   const [situacoes, setSituacoes] = useState({});
   const chaves = [...new Set(places.map(chaveLocal))].join("|");
+  const [rodada, setRodada] = useState(0);
+
+  // Reconsulta periodicamente, para a situação (e as notificações) acompanharem a API.
+  useEffect(() => {
+    const intervalo = window.setInterval(
+      () => setRodada((atual) => atual + 1),
+      INTERVALO_ATUALIZACAO_MS,
+    );
+    return () => window.clearInterval(intervalo);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -42,7 +57,7 @@ export default function useSituacaoLocais(places) {
     });
 
     return () => controller.abort();
-  }, [chaves]);
+  }, [chaves, rodada]);
 
   return situacoes;
 }
