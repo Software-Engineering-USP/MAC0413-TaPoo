@@ -20,7 +20,8 @@ def test_alertas_ativos_ordenados_por_severidade(client: TestClient) -> None:
 def test_alertas_trazem_rotulo_da_severidade(client: TestClient) -> None:
     rotulos = [a["severidade_rotulo"] for a in client.get("/alertas").json()]
     assert set(rotulos) == {"Emergência", "Alerta", "Atenção"}
-    assert rotulos[0] == "Emergência" and rotulos[-1] == "Atenção"
+    assert rotulos[0] == "Emergência"
+    assert rotulos[-1] == "Atenção"
 
 
 def test_historico_de_alertas_da_estacao(client: TestClient) -> None:

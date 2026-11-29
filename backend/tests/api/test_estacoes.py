@@ -229,7 +229,9 @@ def test_busca_por_nome_municipio_ou_rio(client: TestClient) -> None:
     assert codigos("SÃO paulo") == [90000001, 90000006]
     assert codigos("petropolis") == [90000004]
     assert codigos("velhas") == [90000003]
-    assert 90000001 in codigos("rio") and 90000003 in codigos("rio")
+    com_rio = codigos("rio")
+    assert 90000001 in com_rio
+    assert 90000003 in com_rio
     assert codigos("inexistente") == []
 
 
