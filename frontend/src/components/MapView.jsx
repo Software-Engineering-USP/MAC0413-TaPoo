@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
-import { listarEstacoes, usaApiReal } from "../api/cliente";
+import {
+  listarEstacoes,
+  listarEstacoesProximas,
+  usaApiReal,
+} from "../api/cliente";
 import { rivers } from "../mapData";
 import {
   chaveLocal,
@@ -14,6 +18,8 @@ const stationSeverities = {
   ALERTA: { abbreviation: "AL", className: "alerta" },
   EMERGENCIA: { abbreviation: "E", className: "emergencia" },
 };
+
+const RAIO_BUSCA_PROXIMA_KM = 5;
 
 const stateOptions = [
   ["AC", "Acre"],
@@ -70,7 +76,7 @@ function stationCoordinates(station) {
   return invalidCoordinates ? null : [latitude, longitude];
 }
 
-function stationMarker(station, onOpenStation) {
+function stationMarker(station, onOpenStation, onSelectStation) {
   const coordinates = stationCoordinates(station);
   if (!coordinates) return null;
 
@@ -107,7 +113,9 @@ function stationMarker(station, onOpenStation) {
     icon: stationIcon(station.severidade),
     title: `${name} — ${severity}`,
     alt: `${name}, severidade ${severity}`,
-  }).bindPopup(popup);
+  })
+    .bindPopup(popup)
+    .on("click", () => onSelectStation?.(station));
 }
 
 function stationSearchSummary(
@@ -131,6 +139,18 @@ function stationSearchSummary(
     return `${shown} estação(ões) exibida(s) em ${uf}; ${withoutCoordinates} sem coordenadas válidas.`;
   }
   return `${shown} estação(ões) encontrada(s) em ${uf}. Selecione um marcador para ver os detalhes.`;
+}
+
+function nearbySearchMessage(stationCount, stationCountLabel) {
+  if (stationCount === 0) {
+    return `Nenhuma esta\u00e7\u00e3o encontrada em at\u00e9 ${RAIO_BUSCA_PROXIMA_KM} km da sua localiza\u00e7\u00e3o.`;
+  }
+
+  const stationLabel =
+    stationCount === 1
+      ? "esta\u00e7\u00e3o encontrada"
+      : "esta\u00e7\u00f5es encontradas";
+  return `${stationCountLabel} ${stationLabel} em at\u00e9 ${RAIO_BUSCA_PROXIMA_KM} km da sua localiza\u00e7\u00e3o.`;
 }
 
 function savedPlaceIcon(situacao) {
@@ -163,8 +183,8 @@ export default function MapView({
   searchQuery,
   onSearchChange,
   onSearch,
-  onMyLocation,
   onOpenStation,
+  onSelectStation,
 }) {
   const mapContainerRef = useRef(null);
   const stationLayerRef = useRef(null);
@@ -174,6 +194,7 @@ export default function MapView({
     message: "",
     state: "empty",
   });
+  const [isLocating, setIsLocating] = useState(false);
   const searchIndicator =
     searchStatus.message &&
     {
@@ -248,8 +269,10 @@ export default function MapView({
   const handleSearch = async (event) => {
     event.preventDefault();
     stationRequestRef.current?.abort();
+    setIsLocating(false);
 
     const query = searchQuery.trim();
+    onSelectStation?.(null);
     const normalizedQuery = query.toLocaleLowerCase("pt-BR");
     const matchingPlaces =
       query.length >= 2
@@ -313,7 +336,7 @@ export default function MapView({
 
       layer.clearLayers();
       stationsToShow.forEach((station) => {
-        const marker = stationMarker(station, onOpenStation);
+        const marker = stationMarker(station, onOpenStation, onSelectStation);
         if (marker) layer.addLayer(marker);
       });
 
@@ -342,10 +365,129 @@ export default function MapView({
     }
   };
 
+  const handleNearbySearch = () => {
+    stationRequestRef.current?.abort();
+    onSelectStation?.(null);
+    setIsLocating(false);
+    searchInputRef.current?.setCustomValidity("");
+    onSearchChange("");
+
+    if (!navigator.geolocation) {
+      setSearchStatus({
+        message: "Este navegador não oferece suporte à localização.",
+        state: "error",
+      });
+      return;
+    }
+
+    const request = new AbortController();
+    stationRequestRef.current = request;
+    setIsLocating(true);
+    setSearchStatus({
+      message: "Obtendo sua localização…",
+      state: "loading",
+    });
+    stationLayerRef.current?.clearLayers();
+
+    navigator.geolocation.getCurrentPosition(
+      async ({ coords }) => {
+        if (request.signal.aborted) return;
+
+        setSearchStatus({
+          message: `Buscando estações em até ${RAIO_BUSCA_PROXIMA_KM} km…`,
+          state: "loading",
+        });
+
+        try {
+          const stations = await listarEstacoesProximas({
+            lat: coords.latitude,
+            lon: coords.longitude,
+            raioKm: RAIO_BUSCA_PROXIMA_KM,
+            signal: request.signal,
+          });
+          if (request.signal.aborted) return;
+
+          const layer = stationLayerRef.current;
+          const map = mapRef.current;
+          if (!layer || !map) return;
+
+          const locationMarker = L.circleMarker(
+            [coords.latitude, coords.longitude],
+            {
+              radius: 8,
+              color: "#ffffff",
+              weight: 3,
+              fillColor: "#0284c7",
+              fillOpacity: 1,
+            },
+          ).bindPopup("Sua localização");
+          layer.addLayer(locationMarker);
+
+          let stationCount = 0;
+          stations.forEach((station) => {
+            const marker = stationMarker(
+              station,
+              onOpenStation,
+              onSelectStation,
+            );
+            if (marker) {
+              stationCount += 1;
+              marker.bindTooltip(`${station.distancia_km} km`, {
+                direction: "top",
+                offset: [0, -14],
+              });
+              layer.addLayer(marker);
+            }
+          });
+
+          const bounds = layer.getBounds();
+          if (bounds.isValid()) {
+            map.fitBounds(bounds, { padding: [40, 40], maxZoom: 12 });
+          }
+
+          const stationCountLabel = new Intl.NumberFormat("pt-BR").format(
+            stationCount,
+          );
+          setSearchStatus({
+            message: nearbySearchMessage(stationCount, stationCountLabel),
+            state: stationCount === 0 ? "empty" : "success",
+          });
+          searchInputRef.current?.blur();
+        } catch (error) {
+          if (error.name === "AbortError") return;
+          setSearchStatus({
+            message: `Não foi possível carregar as estações próximas: ${error.message}`,
+            state: "error",
+          });
+        } finally {
+          if (!request.signal.aborted) setIsLocating(false);
+        }
+      },
+      (error) => {
+        if (request.signal.aborted) return;
+
+        const messages = {
+          1: "Permita o acesso à localização para encontrar estações próximas.",
+          2: "Não foi possível determinar sua localização. Tente novamente.",
+          3: "A localização demorou demais. Tente novamente.",
+        };
+        setSearchStatus({
+          message:
+            messages[error.code] || "Não foi possível obter sua localização.",
+          state: "error",
+        });
+        setIsLocating(false);
+      },
+      { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 },
+    );
+  };
+
   const handleUfChange = (event) => {
     const uf = event.target.value;
     setSelectedUf(uf);
     stationRequestRef.current?.abort();
+    onSelectStation?.(null);
+    setIsLocating(false);
     stationLayerRef.current?.clearLayers();
     searchInputRef.current?.setCustomValidity("");
     onSearchChange("");
@@ -441,11 +583,18 @@ export default function MapView({
           />
           <button
             type="button"
-            onClick={onMyLocation}
-            className="absolute right-20 rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-sky-700"
-            title="Minha localização"
+            onClick={handleNearbySearch}
+            disabled={isLocating}
+            className="absolute right-20 rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-sky-700 disabled:cursor-wait disabled:opacity-60"
+            title="Encontrar estações perto de mim"
+            aria-label="Encontrar estações perto de mim"
           >
-            <i className="fa-solid fa-location-arrow text-xs"></i>
+            <i
+              className={`fa-solid ${
+                isLocating ? "fa-spinner fa-spin" : "fa-location-arrow"
+              } text-xs`}
+              aria-hidden="true"
+            />
           </button>
           <button
             type="submit"
@@ -474,7 +623,7 @@ export default function MapView({
         ref={mapContainerRef}
         className="interactive-map"
         role="application"
-        aria-label="Mapa interativo de risco de inundação"
+        aria-label="Mapa interativo de estações hidrológicas e locais salvos"
       />
     </main>
   );
