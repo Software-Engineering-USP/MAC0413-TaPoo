@@ -1,0 +1,145 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+async function importarCliente({ mocks = false, apiUrl = "https://api.test/" } = {}) {
+  vi.resetModules();
+  vi.stubEnv("VITE_USAR_MOCKS", String(mocks));
+  vi.stubEnv("VITE_API_URL", apiUrl);
+  return import("./cliente");
+}
+
+function respostaJson(body, status = 200) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    json: vi.fn().mockResolvedValue(body),
+  };
+}
+
+describe("cliente HTTP da API", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("monta consultas com URL limpa, parâmetros opcionais e codificação", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(respostaJson([]));
+    vi.stubGlobal("fetch", fetchMock);
+    const api = await importarCliente({ apiUrl: "https://api.test///" });
+
+    await api.listarEstacoes({ texto: "  tiete  ", uf: "SP" });
+    const [url, options] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe(
+      "https://api.test/estacoes?q=tiete&uf=SP&apenas_telemetricas=false",
+    );
+    expect(options.signal).toBeUndefined();
+    expect(api.usaApiReal).toBe(true);
+  });
+
+  it("usa a origem atual quando VITE_API_URL é relativa", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(respostaJson({ status: "ok" })));
+    const api = await importarCliente({ apiUrl: "/api" });
+    await api.verificarSaude();
+    const [url, options] = fetch.mock.calls[0];
+    expect(String(url)).toBe(`${window.location.origin}/api/health`);
+    expect(options).toEqual({ signal: undefined });
+  });
+
+  it.each([
+    [{ detail: "Credenciais inválidas" }, "Credenciais inválidas"],
+    [{ detail: [{ msg: "UF inválida" }, { msg: "Nome inválido" }] }, "UF inválida Nome inválido"],
+    [null, "A API retornou um erro (HTTP 503)."],
+  ])("converte erros HTTP em ApiError %#", async (body, message) => {
+    const response = {
+      ok: false,
+      status: 503,
+      json: vi.fn().mockResolvedValue(body),
+    };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
+    const { listarAlertasAtivos, ApiError } = await importarCliente();
+
+    await expect(listarAlertasAtivos()).rejects.toMatchObject({
+      name: "ApiError",
+      status: 503,
+      message,
+    });
+    expect(ApiError).toBeDefined();
+  });
+
+  it("usa mensagem HTTP se a resposta de erro não contiver JSON", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 500,
+        json: vi.fn().mockRejectedValue(new Error("bad json")),
+      }),
+    );
+    const { obterEstacao } = await importarCliente();
+    await expect(obterEstacao(42)).rejects.toMatchObject({
+      message: "A API retornou um erro (HTTP 500).",
+    });
+  });
+
+  it("chama os endpoints de estação, medições, município, alertas e chuva mensal", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(respostaJson({ ok: true }));
+    vi.stubGlobal("fetch", fetchMock);
+    const api = await importarCliente();
+    const signal = new AbortController().signal;
+
+    await api.verificarSaude({ signal });
+    await api.obterMetadados({ signal });
+    await api.listarEstacoesProximas({ lat: -23.5, lon: -46.6, raioKm: 5 });
+    await api.obterEstacao("123");
+    await api.obterLimitesEstacao("123");
+    await api.obterChuvaMensal("123");
+    await api.listarMedicoesEstacao("123", {
+      grandeza: "NIVEL",
+      inicio: "2026-01-01",
+      fim: "2026-01-02",
+    });
+    await api.obterSituacaoMunicipio("SP", "São Paulo");
+    await api.listarAlertasAtivos();
+    await api.listarHistoricoAlertasEstacao("123", { limite: 10 });
+
+    const urls = fetchMock.mock.calls.map(([url]) => String(url));
+    expect(urls).toEqual([
+      "https://api.test/health",
+      "https://api.test/metadados",
+      "https://api.test/estacoes/proximas?lat=-23.5&lon=-46.6&raio_km=5",
+      "https://api.test/estacoes/123",
+      "https://api.test/estacoes/123/limites",
+      "https://api.test/estacoes/123/chuva-mensal",
+      "https://api.test/estacoes/123/medicoes?grandeza=NIVEL&inicio=2026-01-01&fim=2026-01-02",
+      "https://api.test/municipios/SP/S%C3%A3o%20Paulo/situacao",
+      "https://api.test/alertas",
+      "https://api.test/estacoes/123/alertas?limite=10",
+    ]);
+    expect(fetchMock.mock.calls[0][1].signal).toBe(signal);
+  });
+
+  it("encaminha chamadas para os mocks quando a flag está ligada", async () => {
+    const api = await importarCliente({ mocks: true });
+    expect(api.usaApiReal).toBe(false);
+    await expect(api.verificarSaude()).resolves.toEqual({ status: "ok" });
+    await expect(api.listarEstacoes({ texto: "tiete" })).resolves.toHaveLength(
+      1,
+    );
+    await expect(api.obterEstacao(90000001)).resolves.toMatchObject({
+      codigo: 90000001,
+    });
+    await expect(api.obterLimitesEstacao(90000001)).resolves.toHaveLength(1);
+    await expect(api.obterChuvaMensal(90000001)).resolves.toMatchObject({
+      classificacao: "ACIMA",
+    });
+    await expect(
+      api.listarMedicoesEstacao(90000001, { grandeza: "NIVEL" }),
+    ).resolves.toMatchObject({ grandeza: "NIVEL" });
+    await expect(api.obterSituacaoMunicipio("SP", "São Paulo")).resolves.toMatchObject({
+      uf: "SP",
+    });
+    await expect(api.listarAlertasAtivos()).resolves.toHaveLength(2);
+    await expect(api.listarHistoricoAlertasEstacao(90000001)).resolves.toHaveLength(
+      1,
+    );
+  });
+});
