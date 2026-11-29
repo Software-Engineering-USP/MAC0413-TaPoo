@@ -14,10 +14,12 @@ from app.aplicacao.erros import EmailJaCadastrado, UsuarioNaoEncontrado
 from app.aplicacao.filtros import FiltroEstacoes
 from app.aplicacao.portas import (
     AlertaRepositorio,
+    CredencialRepositorio,
     EstacaoRepositorio,
     LocalSalvoRepositorio,
     MedicaoRepositorio,
     RegraRepositorio,
+    SessaoRepositorio,
     UsuarioRepositorio,
 )
 from app.dominio.alerta import Alerta, RegraAlerta
@@ -26,6 +28,7 @@ from app.dominio.estacao import Estacao
 from app.dominio.local_salvo import LocalSalvo
 from app.dominio.medicao import Medicao, SerieTemporal
 from app.dominio.periodo import Periodo
+from app.dominio.sessao import Sessao
 from app.dominio.usuario import Usuario, normalizar_email
 
 ChaveMedicao = tuple[int, Grandeza, datetime, OrigemDado]
@@ -185,3 +188,49 @@ class LocalSalvoRepositorioMemoria(LocalSalvoRepositorio):
     def _remover_do_usuario(self, usuario_id: UUID) -> None:
         for local in [x for x in self._por_id.values() if x.usuario_id == usuario_id]:
             del self._por_id[local.id]
+
+
+class CredencialRepositorioMemoria(CredencialRepositorio):
+    def __init__(self, usuarios: UsuarioRepositorioMemoria) -> None:
+        self._usuarios = usuarios
+        self._por_usuario: dict[UUID, str] = {}
+        usuarios.ao_remover(lambda usuario_id: self._por_usuario.pop(usuario_id, None))
+
+    def salvar(self, usuario_id: UUID, senha_hash: str) -> None:
+        if not self._usuarios.existe(usuario_id):
+            raise UsuarioNaoEncontrado(usuario_id)
+        self._por_usuario[usuario_id] = senha_hash
+
+    def hash_da_senha(self, usuario_id: UUID) -> str | None:
+        return self._por_usuario.get(usuario_id)
+
+
+class SessaoRepositorioMemoria(SessaoRepositorio):
+    def __init__(self, usuarios: UsuarioRepositorioMemoria) -> None:
+        self._usuarios = usuarios
+        self._por_id: dict[UUID, Sessao] = {}
+        usuarios.ao_remover(self.remover_do_usuario)
+
+    def salvar(self, sessao: Sessao) -> None:
+        if not self._usuarios.existe(sessao.usuario_id):
+            raise UsuarioNaoEncontrado(sessao.usuario_id)
+        self._por_id[sessao.id] = deepcopy(sessao)
+
+    def por_token_hash(self, token_hash: str) -> Sessao | None:
+        sessao = next((s for s in self._por_id.values() if s.token_hash == token_hash), None)
+        return deepcopy(sessao)
+
+    def remover(self, sessao_id: UUID) -> bool:
+        return self._por_id.pop(sessao_id, None) is not None
+
+    def remover_do_usuario(self, usuario_id: UUID) -> int:
+        return self._remover_onde(lambda s: s.usuario_id == usuario_id)
+
+    def remover_expiradas(self, agora: datetime) -> int:
+        return self._remover_onde(lambda s: s.expirada(agora))
+
+    def _remover_onde(self, criterio: Callable[[Sessao], bool]) -> int:
+        removidas = [s.id for s in self._por_id.values() if criterio(s)]
+        for sessao_id in removidas:
+            del self._por_id[sessao_id]
+        return len(removidas)

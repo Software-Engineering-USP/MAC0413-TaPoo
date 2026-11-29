@@ -121,3 +121,21 @@ def test_intervalo_coleta_rejeita_valores_invalidos(monkeypatch, tmp_path, valor
 
     with pytest.raises(RuntimeError, match="COLETA_INTERVALO_MINUTOS"):
         configuracao.intervalo_coleta()
+
+
+def test_duracao_sessao_padrao_e_valor(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(configuracao, "_ARQUIVO_ENV", tmp_path / "ausente")
+    monkeypatch.delenv("SESSAO_DIAS", raising=False)
+    assert configuracao.duracao_sessao() == timedelta(days=30)
+
+    monkeypatch.setenv("SESSAO_DIAS", "0.5")
+    assert configuracao.duracao_sessao() == timedelta(hours=12)
+
+
+@pytest.mark.parametrize("valor", ["invalido", "0", "-1", "nan", "inf"])
+def test_duracao_sessao_rejeita_valores_invalidos(monkeypatch, tmp_path, valor) -> None:
+    monkeypatch.setattr(configuracao, "_ARQUIVO_ENV", tmp_path / "ausente")
+    monkeypatch.setenv("SESSAO_DIAS", valor)
+
+    with pytest.raises(RuntimeError, match="SESSAO_DIAS"):
+        configuracao.duracao_sessao()

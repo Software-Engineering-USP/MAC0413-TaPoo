@@ -31,13 +31,28 @@ def test_origem_desconhecida_nao_recebe_cabecalho(cliente_cors: TestClient) -> N
     assert "access-control-allow-origin" not in resposta.headers
 
 
-def test_preflight_libera_apenas_get(cliente_cors: TestClient) -> None:
+def test_preflight_libera_os_metodos_da_api(cliente_cors: TestClient) -> None:
     def preflight(metodo: str) -> int:
         cabecalhos = {"Origin": FRONT, "Access-Control-Request-Method": metodo}
-        return cliente_cors.options("/estacoes", headers=cabecalhos).status_code
+        return cliente_cors.options("/auth/login", headers=cabecalhos).status_code
 
-    assert preflight("GET") == 200
-    assert preflight("POST") == 400
+    for metodo in ("GET", "POST", "PUT", "PATCH", "DELETE"):
+        assert preflight(metodo) == 200
+    assert preflight("TRACE") == 400
+
+
+def test_preflight_libera_o_cabecalho_de_autorizacao(cliente_cors: TestClient) -> None:
+    cabecalhos = {
+        "Origin": FRONT,
+        "Access-Control-Request-Method": "GET",
+        "Access-Control-Request-Headers": "authorization, content-type",
+    }
+    resposta = cliente_cors.options("/auth/me", headers=cabecalhos)
+    assert resposta.status_code == 200
+    permitidos = resposta.headers["access-control-allow-headers"].lower()
+    assert "authorization" in permitidos and "content-type" in permitidos
+    # Sem cookies: a sessão vai no cabeçalho, então a API não libera credenciais.
+    assert "access-control-allow-credentials" not in resposta.headers
 
 
 def test_origens_padrao_sem_variavel(monkeypatch: pytest.MonkeyPatch) -> None:

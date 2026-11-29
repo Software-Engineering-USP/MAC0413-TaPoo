@@ -178,3 +178,24 @@ class LocalSalvoModelo(Base):
     rotulo: Mapped[str] = mapped_column(String(40))
     raio_km: Mapped[float] = mapped_column(Float)
     criado_em: Mapped[datetime] = mapped_column(DataHoraUtc())
+
+
+class CredencialModelo(Base):
+    """Hash da senha, numa tabela à parte de `usuarios` (docs/decisoes.md, decisão 5)."""
+
+    __tablename__ = "credenciais"
+
+    usuario_id: Mapped[UUID] = mapped_column(_cascata("usuarios.id"), primary_key=True)
+    senha_hash: Mapped[str] = mapped_column(String(255))
+
+
+class SessaoModelo(Base):
+    __tablename__ = "sessoes"
+    __table_args__ = (UniqueConstraint("token_hash", name="uq_sessoes_token_hash"),)
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    usuario_id: Mapped[UUID] = mapped_column(_cascata("usuarios.id"), index=True)
+    # SHA-256 em hexadecimal: 64 caracteres.
+    token_hash: Mapped[str] = mapped_column(String(64))
+    criada_em: Mapped[datetime] = mapped_column(DataHoraUtc())
+    expira_em: Mapped[datetime] = mapped_column(DataHoraUtc(), index=True)

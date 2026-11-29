@@ -6,7 +6,10 @@ entrada trazem também `"erros"`, com a lista detalhada do FastAPI.
 
 | Exceção                 | Status |
 |-------------------------|--------|
+| `NaoAutenticado`        | 401    |
+| `ContaSuspensa`         | 403    |
 | `RecursoNaoEncontrado`  | 404    |
+| `Conflito`              | 409    |
 | `ErroAplicacao` (demais)| 400    |
 | `DadoInvalido`          | 422    |
 | `RequestValidationError`| 422    |
@@ -18,7 +21,13 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from app.aplicacao.erros import ErroAplicacao, RecursoNaoEncontrado
+from app.aplicacao.erros import (
+    Conflito,
+    ContaSuspensa,
+    ErroAplicacao,
+    NaoAutenticado,
+    RecursoNaoEncontrado,
+)
 from app.dominio.erros import DadoInvalido, FonteIndisponivel
 
 # Sugestão ao cliente de quando tentar de novo após a fonte externa falhar.
@@ -31,6 +40,21 @@ def _resposta(status_code: int, detalhe: str, **extra: object) -> JSONResponse:
 
 def _nao_encontrado(_: Request, erro: Exception) -> JSONResponse:
     return _resposta(status.HTTP_404_NOT_FOUND, str(erro))
+
+
+def _nao_autenticado(_: Request, erro: Exception) -> JSONResponse:
+    resposta = _resposta(status.HTTP_401_UNAUTHORIZED, str(erro))
+    # RFC 6750: o 401 diz ao cliente qual esquema de autenticação usar.
+    resposta.headers["WWW-Authenticate"] = "Bearer"
+    return resposta
+
+
+def _conta_suspensa(_: Request, erro: Exception) -> JSONResponse:
+    return _resposta(status.HTTP_403_FORBIDDEN, str(erro))
+
+
+def _conflito(_: Request, erro: Exception) -> JSONResponse:
+    return _resposta(status.HTTP_409_CONFLICT, str(erro))
 
 
 def _erro_aplicacao(_: Request, erro: Exception) -> JSONResponse:
@@ -59,6 +83,9 @@ def registrar_handlers(app: FastAPI) -> None:
     # O Starlette escolhe o handler pela classe mais específica (MRO), então
     # RecursoNaoEncontrado vence ErroAplicacao mesmo sendo subclasse dela.
     app.add_exception_handler(RecursoNaoEncontrado, _nao_encontrado)
+    app.add_exception_handler(NaoAutenticado, _nao_autenticado)
+    app.add_exception_handler(ContaSuspensa, _conta_suspensa)
+    app.add_exception_handler(Conflito, _conflito)
     app.add_exception_handler(ErroAplicacao, _erro_aplicacao)
     app.add_exception_handler(DadoInvalido, _dado_invalido)
     app.add_exception_handler(RequestValidationError, _validacao)
