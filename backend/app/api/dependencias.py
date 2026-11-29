@@ -101,8 +101,8 @@ def criar_repositorios(
 ) -> Repositorios:
     """Escolhe repositórios por `REPO=memoria|sql` e `DATABASE_URL` no caso SQL.
 
-    `regras` são as regras de alerta iniciais, que vêm da fonte (`regras_iniciais`):
-    as de exemplo só fazem sentido com a fonte simulada.
+    O container fornece `regras` da fonte selecionada; sem valor explícito, respeita
+    `REGRAS_ARQUIVO` quando configurado.
     """
     if regras is None:
         arquivo = arquivo_regras()
