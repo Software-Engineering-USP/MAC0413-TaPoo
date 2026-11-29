@@ -32,7 +32,7 @@ function gravarJson(chave, valor) {
 
 /**
  * Notificações do navegador quando um local salvo passa a ter uma estação em
- * Alerta ou Emergência num raio de 10 km, ou quando a situação dele piora.
+ * Alerta ou Emergência num raio de `RAIO_LOCAL_KM` (5 km), ou quando a situação dele piora.
  *
  * Funcionam enquanto a página está aberta (mesmo em segundo plano): a situação é
  * reconsultada periodicamente por `useSituacaoLocais`. Não há push com a aba fechada.
