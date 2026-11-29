@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-async function importarCliente({ mocks = false, apiUrl = "https://api.test/" } = {}) {
+async function importarCliente({
+  mocks = false,
+  apiUrl = "https://api.test/",
+} = {}) {
   vi.resetModules();
   vi.stubEnv("VITE_USAR_MOCKS", String(mocks));
   vi.stubEnv("VITE_API_URL", apiUrl);
@@ -36,7 +39,10 @@ describe("cliente HTTP da API", () => {
   });
 
   it("usa a origem atual quando VITE_API_URL é relativa", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(respostaJson({ status: "ok" })));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(respostaJson({ status: "ok" })),
+    );
     const api = await importarCliente({ apiUrl: "/api" });
     await api.verificarSaude();
     const [url, options] = fetch.mock.calls[0];
@@ -46,7 +52,10 @@ describe("cliente HTTP da API", () => {
 
   it.each([
     [{ detail: "Credenciais inválidas" }, "Credenciais inválidas"],
-    [{ detail: [{ msg: "UF inválida" }, { msg: "Nome inválido" }] }, "UF inválida Nome inválido"],
+    [
+      { detail: [{ msg: "UF inválida" }, { msg: "Nome inválido" }] },
+      "UF inválida Nome inválido",
+    ],
     [null, "A API retornou um erro (HTTP 503)."],
   ])("converte erros HTTP em ApiError %#", async (body, message) => {
     const response = {
@@ -134,12 +143,14 @@ describe("cliente HTTP da API", () => {
     await expect(
       api.listarMedicoesEstacao(90000001, { grandeza: "NIVEL" }),
     ).resolves.toMatchObject({ grandeza: "NIVEL" });
-    await expect(api.obterSituacaoMunicipio("SP", "São Paulo")).resolves.toMatchObject({
+    await expect(
+      api.obterSituacaoMunicipio("SP", "São Paulo"),
+    ).resolves.toMatchObject({
       uf: "SP",
     });
     await expect(api.listarAlertasAtivos()).resolves.toHaveLength(2);
-    await expect(api.listarHistoricoAlertasEstacao(90000001)).resolves.toHaveLength(
-      1,
-    );
+    await expect(
+      api.listarHistoricoAlertasEstacao(90000001),
+    ).resolves.toHaveLength(1);
   });
 });

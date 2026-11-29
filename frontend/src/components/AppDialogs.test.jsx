@@ -1,10 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  AboutDialog,
-  ConfirmDialog,
-  SavePlaceDialog,
-} from "./AppDialogs";
+import { AboutDialog, ConfirmDialog, SavePlaceDialog } from "./AppDialogs";
 
 const obterMetadados = vi.fn();
 
@@ -66,15 +62,28 @@ describe("diálogos da aplicação", () => {
     const onConfirm = vi.fn();
     const onClose = vi.fn();
     const { rerender } = render(
-      <ConfirmDialog open message="Remover Casa?" onConfirm={onConfirm} onClose={onClose} />,
+      <ConfirmDialog
+        open
+        message="Remover Casa?"
+        onConfirm={onConfirm}
+        onClose={onClose}
+      />,
     );
-    expect(screen.getByRole("alertdialog")).toHaveAttribute("aria-modal", "true");
+    expect(screen.getByRole("alertdialog")).toHaveAttribute(
+      "aria-modal",
+      "true",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Remover" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(onConfirm).toHaveBeenCalledOnce();
     expect(onClose).toHaveBeenCalledOnce();
     rerender(
-      <ConfirmDialog open={false} message="Remover Casa?" onConfirm={onConfirm} onClose={onClose} />,
+      <ConfirmDialog
+        open={false}
+        message="Remover Casa?"
+        onConfirm={onConfirm}
+        onClose={onClose}
+      />,
     );
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
@@ -96,7 +105,9 @@ describe("diálogos da aplicação", () => {
     );
     render(<AboutDialog open onClose={vi.fn()} />);
     await waitFor(() =>
-      expect(screen.getByText(/Não foi possível confirmar a origem/)).toBeInTheDocument(),
+      expect(
+        screen.getByText(/Não foi possível confirmar a origem/),
+      ).toBeInTheDocument(),
     );
   });
 });

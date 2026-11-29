@@ -22,12 +22,12 @@ describe("dados do mapa e locais salvos", () => {
     expect(isValidPlace({ name: "Casa", center: [-23.5], zoom: 14 })).toBe(
       false,
     );
-    expect(
-      isValidPlace({ name: "Casa", center: [-23.5, "x"], zoom: 14 }),
-    ).toBe(false);
-    expect(isValidPlace({ name: "Casa", center: [-23.5, -46.6], zoom: NaN })).toBe(
+    expect(isValidPlace({ name: "Casa", center: [-23.5, "x"], zoom: 14 })).toBe(
       false,
     );
+    expect(
+      isValidPlace({ name: "Casa", center: [-23.5, -46.6], zoom: NaN }),
+    ).toBe(false);
   });
 
   it("usa os locais padrão quando ainda não há dados salvos", () => {

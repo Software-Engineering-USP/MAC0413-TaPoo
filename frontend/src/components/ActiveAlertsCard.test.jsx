@@ -64,9 +64,9 @@ describe("ActiveAlertsCard", () => {
 
     listarAlertasAtivos.mockRejectedValueOnce(new Error("API indisponível"));
     renderCard();
-    expect(
-      await screen.findByRole("alert"),
-    ).toHaveTextContent("API indisponível");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "API indisponível",
+    );
   });
 
   it("limita a cinco alertas e exibe a quantidade restante", async () => {

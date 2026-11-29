@@ -6,11 +6,20 @@ import App from "./App";
 vi.mock("./hooks/useSituacaoLocais", () => ({ default: () => ({}) }));
 vi.mock("./components/Sidebar", () => ({
   default: ({ children, onOpenAbout }) => (
-    <aside><button onClick={onOpenAbout}>Sobre</button>{children}</aside>
+    <aside>
+      <button onClick={onOpenAbout}>Sobre</button>
+      {children}
+    </aside>
   ),
 }));
 vi.mock("./components/MapView", () => ({
-  default: ({ mapRef, mapViewRef, onSearchChange, onSearch, onOpenStation }) => {
+  default: ({
+    mapRef,
+    mapViewRef,
+    onSearchChange,
+    onSearch,
+    onOpenStation,
+  }) => {
     mapRef.current = {
       getCenter: () => ({ lat: -23.5, lng: -46.6 }),
       getZoom: () => 14,
@@ -27,20 +36,32 @@ vi.mock("./components/MapView", () => ({
   },
 }));
 vi.mock("./components/MobileNavigation", () => ({
-  default: ({ onCloseSheet }) => <button onClick={onCloseSheet}>Fechar painel</button>,
+  default: ({ onCloseSheet }) => (
+    <button onClick={onCloseSheet}>Fechar painel</button>
+  ),
 }));
 vi.mock("./components/AppDialogs", () => ({
-  SavePlaceDialog: ({ open, onSubmit, onNameChange }) => open ? (
-    <form aria-label="salvar">
-      <button type="button" onClick={() => onNameChange("Casa")}>Definir nome</button>
-      <button type="button" onClick={() => onNameChange(" ")}>Definir nome vazio</button>
-      <button onClick={onSubmit}>Salvar local</button>
-    </form>
-  ) : null,
-  ConfirmDialog: ({ open, onConfirm, onClose }) => open ? (
-    <div><button onClick={onConfirm}>Confirmar remoção</button><button onClick={onClose}>Cancelar remoção</button></div>
-  ) : null,
-  AboutDialog: ({ open, onClose }) => open ? <button onClick={onClose}>Fechar sobre</button> : null,
+  SavePlaceDialog: ({ open, onSubmit, onNameChange }) =>
+    open ? (
+      <form aria-label="salvar">
+        <button type="button" onClick={() => onNameChange("Casa")}>
+          Definir nome
+        </button>
+        <button type="button" onClick={() => onNameChange(" ")}>
+          Definir nome vazio
+        </button>
+        <button onClick={onSubmit}>Salvar local</button>
+      </form>
+    ) : null,
+  ConfirmDialog: ({ open, onConfirm, onClose }) =>
+    open ? (
+      <div>
+        <button onClick={onConfirm}>Confirmar remoção</button>
+        <button onClick={onClose}>Cancelar remoção</button>
+      </div>
+    ) : null,
+  AboutDialog: ({ open, onClose }) =>
+    open ? <button onClick={onClose}>Fechar sobre</button> : null,
 }));
 
 function DashboardProbe() {
@@ -48,7 +69,9 @@ function DashboardProbe() {
   return (
     <div>
       <button onClick={context.onSavePlace}>Pedir para salvar</button>
-      <button onClick={() => context.onRequestRemovePlace(0)}>Pedir remoção</button>
+      <button onClick={() => context.onRequestRemovePlace(0)}>
+        Pedir remoção
+      </button>
       <button onClick={context.onCloseInfoSheet}>Fechar informações</button>
       <button onClick={() => context.onOpenStation(7)}>Ir para estação</button>
       <span>{context.selectedStation?.nome || "sem seleção"}</span>
@@ -79,9 +102,10 @@ describe("App shell", () => {
   });
 
   it("restaura locais salvos válidos e persiste alterações no armazenamento", async () => {
-    localStorage.setItem("aquaWatchSavedPlaces", JSON.stringify([
-      { name: "Praia", center: [-23.5, -46.6], zoom: 12 },
-    ]));
+    localStorage.setItem(
+      "aquaWatchSavedPlaces",
+      JSON.stringify([{ name: "Praia", center: [-23.5, -46.6], zoom: 12 }]),
+    );
     renderApp();
     fireEvent.click(screen.getByText("Pedir para salvar"));
     fireEvent.click(screen.getByText("Definir nome"));
@@ -89,7 +113,11 @@ describe("App shell", () => {
     await waitFor(() => {
       const places = JSON.parse(localStorage.getItem("aquaWatchSavedPlaces"));
       expect(places).toHaveLength(2);
-      expect(places[1]).toMatchObject({ name: "Casa", center: [-23.5, -46.6], zoom: 14 });
+      expect(places[1]).toMatchObject({
+        name: "Casa",
+        center: [-23.5, -46.6],
+        zoom: 14,
+      });
     });
   });
 
@@ -98,7 +126,11 @@ describe("App shell", () => {
     localStorage.setItem("aquaWatchSavedPlaces", "{");
     renderApp();
     expect(screen.getByText("sem seleção")).toBeInTheDocument();
-    await waitFor(() => expect(JSON.parse(localStorage.getItem("aquaWatchSavedPlaces"))).toHaveLength(4));
+    await waitFor(() =>
+      expect(
+        JSON.parse(localStorage.getItem("aquaWatchSavedPlaces")),
+      ).toHaveLength(4),
+    );
   });
 
   it("navega para estação e fecha a aba com substituição da rota", () => {

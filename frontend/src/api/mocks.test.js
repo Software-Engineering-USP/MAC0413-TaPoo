@@ -23,9 +23,9 @@ describe("API simulada", () => {
 
     const controller = new AbortController();
     controller.abort();
-    await expect(mockHealth({ signal: controller.signal })).rejects.toMatchObject(
-      { name: "AbortError" },
-    );
+    await expect(
+      mockHealth({ signal: controller.signal }),
+    ).rejects.toMatchObject({ name: "AbortError" });
   });
 
   it("filtra as estações por texto normalizado, UF, tipo e telemetria", async () => {

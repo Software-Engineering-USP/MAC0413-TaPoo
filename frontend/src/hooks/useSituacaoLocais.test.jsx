@@ -54,9 +54,12 @@ describe("useSituacaoLocais", () => {
     listarEstacoesProximas.mockResolvedValue([]);
     const first = { name: "A", center: [1, 2], zoom: 10 };
     const second = { name: "B", center: [3, 4], zoom: 10 };
-    const { result, rerender } = renderHook(({ places }) => useSituacaoLocais(places), {
-      initialProps: { places: [first, second] },
-    });
+    const { result, rerender } = renderHook(
+      ({ places }) => useSituacaoLocais(places),
+      {
+        initialProps: { places: [first, second] },
+      },
+    );
     await waitFor(() => expect(Object.keys(result.current)).toHaveLength(2));
     rerender({ places: [second] });
     await waitFor(() => expect(Object.keys(result.current)).toEqual(["3,4"]));

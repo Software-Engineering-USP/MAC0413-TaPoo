@@ -47,15 +47,34 @@ describe("StationDetailRoute", () => {
     useOutletContext.mockReturnValue({ onCloseInfoSheet: vi.fn() });
     api.obterEstacao.mockResolvedValue(station);
     api.obterLimitesEstacao.mockResolvedValue([
-      { grandeza: "NIVEL", tipo: "COTA", descricao: "Cotas do rio", unidade: "cm", atencao: 300, alerta: 400, emergencia: 500 },
+      {
+        grandeza: "NIVEL",
+        tipo: "COTA",
+        descricao: "Cotas do rio",
+        unidade: "cm",
+        atencao: 300,
+        alerta: 400,
+        emergencia: 500,
+      },
     ]);
     api.obterMetadados.mockResolvedValue({ origem_dados: "real" });
     api.listarMedicoesEstacao.mockResolvedValue({
       grandeza_rotulo: "Nível",
       unidade: "cm",
       medicoes: [
-        { valor: 310, data_hora_utc: "2026-01-01T10:00:00Z", consistencia: "CONSISTIDO", origem: "ANA", status_fonte: "OK" },
-        { valor: 420, data_hora_utc: "2026-01-01T11:00:00Z", atualizado_na_fonte_em: "2026-01-01T11:05:00Z", consistencia: "BRUTO" },
+        {
+          valor: 310,
+          data_hora_utc: "2026-01-01T10:00:00Z",
+          consistencia: "CONSISTIDO",
+          origem: "ANA",
+          status_fonte: "OK",
+        },
+        {
+          valor: 420,
+          data_hora_utc: "2026-01-01T11:00:00Z",
+          atualizado_na_fonte_em: "2026-01-01T11:05:00Z",
+          consistencia: "BRUTO",
+        },
       ],
     });
   });
@@ -65,16 +84,24 @@ describe("StationDetailRoute", () => {
     const closeSheet = vi.fn();
     useOutletContext.mockReturnValue({ onCloseInfoSheet: closeSheet });
     setup();
-    expect(screen.getByText("Carregando dados da estação...")).toBeInTheDocument();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Estação não encontrada");
+    expect(
+      screen.getByText("Carregando dados da estação..."),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Estação não encontrada",
+    );
     fireEvent.click(screen.getByRole("button", { name: /Voltar/ }));
     expect(closeSheet).toHaveBeenCalled();
   });
 
   it("apresenta dados, alerta, gráfico, limites e filtros de período/grandeza", async () => {
     setup();
-    expect(await screen.findByRole("heading", { name: "Rio de Teste" })).toBeInTheDocument();
-    expect(screen.getByText("Nível acima da cota de atenção.")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Rio de Teste" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Nível acima da cota de atenção."),
+    ).toBeInTheDocument();
     expect(screen.getByText("Subida rápida")).toBeInTheDocument();
     await waitFor(() => expect(api.listarMedicoesEstacao).toHaveBeenCalled());
     expect(document.querySelector(".station-chart-wrap")).toBeInTheDocument();
@@ -83,37 +110,79 @@ describe("StationDetailRoute", () => {
     expect(screen.getByText("Chuva mensal da estação 123")).toBeInTheDocument();
     expect(screen.getByText(/Dados reais/)).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Período"), { target: { value: "168" } });
-    await waitFor(() => expect(api.listarMedicoesEstacao).toHaveBeenLastCalledWith("123", expect.objectContaining({ grandeza: "NIVEL" })));
-    fireEvent.change(screen.getByLabelText("Grandeza"), { target: { value: "CHUVA" } });
-    await waitFor(() => expect(api.listarMedicoesEstacao).toHaveBeenLastCalledWith("123", expect.objectContaining({ grandeza: "CHUVA" })));
+    fireEvent.change(screen.getByLabelText("Período"), {
+      target: { value: "168" },
+    });
+    await waitFor(() =>
+      expect(api.listarMedicoesEstacao).toHaveBeenLastCalledWith(
+        "123",
+        expect.objectContaining({ grandeza: "NIVEL" }),
+      ),
+    );
+    fireEvent.change(screen.getByLabelText("Grandeza"), {
+      target: { value: "CHUVA" },
+    });
+    await waitFor(() =>
+      expect(api.listarMedicoesEstacao).toHaveBeenLastCalledWith(
+        "123",
+        expect.objectContaining({ grandeza: "CHUVA" }),
+      ),
+    );
   });
 
   it("trata limites indisponíveis, erro nas medições e estação sem dados", async () => {
-    api.obterLimitesEstacao.mockRejectedValueOnce(new Error("limites indisponíveis"));
-    api.listarMedicoesEstacao.mockRejectedValueOnce(new Error("medição indisponível"));
+    api.obterLimitesEstacao.mockRejectedValueOnce(
+      new Error("limites indisponíveis"),
+    );
+    api.listarMedicoesEstacao.mockRejectedValueOnce(
+      new Error("medição indisponível"),
+    );
     const { unmount: unmountFirst } = setup();
     expect(await screen.findByText("medição indisponível")).toBeInTheDocument();
-    expect(screen.getByText("Não foi possível carregar os limites desta estação.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Não foi possível carregar os limites desta estação."),
+    ).toBeInTheDocument();
     unmountFirst();
 
-    api.obterEstacao.mockResolvedValueOnce({ ...station, grandezas: [], alerta: null, tipo: "PLUVIOMETRICA", severidade: "DESCONHECIDA" });
+    api.obterEstacao.mockResolvedValueOnce({
+      ...station,
+      grandezas: [],
+      alerta: null,
+      tipo: "PLUVIOMETRICA",
+      severidade: "DESCONHECIDA",
+    });
     api.obterLimitesEstacao.mockResolvedValueOnce([]);
     api.listarMedicoesEstacao.mockClear();
     const { unmount } = setup();
-    expect(await screen.findByText("Nenhuma medição ou regra disponível.")).toBeInTheDocument();
-    expect(screen.getByText("Nenhum alerta ativo para esta estação.")).toBeInTheDocument();
-    expect(screen.queryByText("Chuva mensal da estação 123")).not.toBeInTheDocument();
+    expect(
+      await screen.findByText("Nenhuma medição ou regra disponível."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Nenhum alerta ativo para esta estação."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Chuva mensal da estação 123"),
+    ).not.toBeInTheDocument();
     unmount();
   });
 
   it("renderiza série vazia, limites ausentes e origem simulada", async () => {
-    api.obterEstacao.mockResolvedValueOnce({ ...station, alerta: null, grandezas: ["VAZAO"] });
+    api.obterEstacao.mockResolvedValueOnce({
+      ...station,
+      alerta: null,
+      grandezas: ["VAZAO"],
+    });
     api.obterLimitesEstacao.mockResolvedValueOnce([]);
     api.obterMetadados.mockResolvedValue({ origem_dados: "simulado" });
-    api.listarMedicoesEstacao.mockResolvedValueOnce({ grandeza_rotulo: "Vazão", unidade: "m³/s", medicoes: [] });
+    api.listarMedicoesEstacao.mockResolvedValueOnce({
+      grandeza_rotulo: "Vazão",
+      unidade: "m³/s",
+      medicoes: [],
+    });
     setup();
-    expect(await screen.findByText("Não há medições neste período.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Não há medições neste período."),
+    ).toBeInTheDocument();
     expect(screen.getByText(/não há limites cadastrados/i)).toBeInTheDocument();
     expect(screen.getAllByText(/dados simulados/i)).toHaveLength(2);
     expect(screen.getByText(/demonstração/i)).toBeInTheDocument();

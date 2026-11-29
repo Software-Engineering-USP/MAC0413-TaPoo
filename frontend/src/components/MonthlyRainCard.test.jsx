@@ -47,7 +47,9 @@ describe("MonthlyRainCard", () => {
       referencia: reference,
     });
     render(<MonthlyRainCard codigo={123} />);
-    expect(await screen.findByText(/não retornou leituras de chuva/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/não retornou leituras de chuva/),
+    ).toBeInTheDocument();
     expect(screen.queryByText("Abaixo do normal")).not.toBeInTheDocument();
   });
 
@@ -61,7 +63,9 @@ describe("MonthlyRainCard", () => {
       referencia: reference,
     });
     const { unmount } = render(<MonthlyRainCard codigo={1} />);
-    expect(await screen.findByText(/fonte está indisponível/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/fonte está indisponível/),
+    ).toBeInTheDocument();
     unmount();
 
     obterChuvaMensal.mockResolvedValueOnce({

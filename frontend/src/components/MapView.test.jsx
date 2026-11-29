@@ -2,8 +2,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import MapView from "./MapView";
 
-const { layer, map, mapFactory, featureGroup, marker, circleMarker } = vi.hoisted(
-  () => {
+const { layer, map, mapFactory, featureGroup, marker, circleMarker } =
+  vi.hoisted(() => {
     const layer = {
       layers: [],
       addTo: vi.fn(() => layer),
@@ -37,8 +37,7 @@ const { layer, map, mapFactory, featureGroup, marker, circleMarker } = vi.hoiste
       marker: vi.fn(() => chainable()),
       circleMarker: vi.fn(() => chainable()),
     };
-  },
-);
+  });
 
 vi.mock("leaflet", () => ({
   default: {
@@ -110,15 +109,23 @@ describe("MapView", () => {
   it("pede ao usuário uma consulta com pelo menos dois caracteres", () => {
     setup();
     fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
-    expect(screen.getByText("Informe ao menos 2 caracteres para pesquisar.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Informe ao menos 2 caracteres para pesquisar."),
+    ).toBeInTheDocument();
   });
 
   it("consulta estações por texto/UF e trata lista vazia e falha da API", async () => {
     const { props, rerender } = setup({ searchQuery: "Tietê" });
     listarEstacoes.mockResolvedValueOnce([]);
     fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
-    await waitFor(() => expect(listarEstacoes).toHaveBeenCalledWith(expect.objectContaining({ texto: "Tietê", uf: "SP" })));
-    expect(await screen.findByText("Nenhuma estação encontrada.")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(listarEstacoes).toHaveBeenCalledWith(
+        expect.objectContaining({ texto: "Tietê", uf: "SP" }),
+      ),
+    );
+    expect(
+      await screen.findByText("Nenhuma estação encontrada."),
+    ).toBeInTheDocument();
 
     listarEstacoes.mockRejectedValueOnce(new Error("serviço fora do ar"));
     rerender(<MapView {...props} searchQuery="Pinheiros" />);
@@ -147,19 +154,41 @@ describe("MapView", () => {
 
   it("trata falta de geolocalização e erros de permissão", async () => {
     setup();
-    fireEvent.click(screen.getByRole("button", { name: "Encontrar estações perto de mim" }));
-    expect(screen.getByText(/não oferece suporte à localização/)).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Encontrar estações perto de mim" }),
+    );
+    expect(
+      screen.getByText(/não oferece suporte à localização/),
+    ).toBeInTheDocument();
 
     vi.stubGlobal("navigator", {
       ...navigator,
-      geolocation: { getCurrentPosition: (_success, failure) => failure({ code: 1 }) },
+      geolocation: {
+        getCurrentPosition: (_success, failure) => failure({ code: 1 }),
+      },
     });
-    const { rerender } = render(<MapView {...{
-      mapRef: { current: map }, mapViewRef: { current: null }, savedPlaces: [], situacoes: {},
-      searchInputRef: { current: null }, searchQuery: "", onSearchChange: vi.fn(), onSearch: vi.fn(),
-    }} />);
-    fireEvent.click(screen.getAllByRole("button", { name: "Encontrar estações perto de mim" }).at(-1));
-    expect(screen.getByText(/Permita o acesso à localização/)).toBeInTheDocument();
+    const { rerender } = render(
+      <MapView
+        {...{
+          mapRef: { current: map },
+          mapViewRef: { current: null },
+          savedPlaces: [],
+          situacoes: {},
+          searchInputRef: { current: null },
+          searchQuery: "",
+          onSearchChange: vi.fn(),
+          onSearch: vi.fn(),
+        }}
+      />,
+    );
+    fireEvent.click(
+      screen
+        .getAllByRole("button", { name: "Encontrar estações perto de mim" })
+        .at(-1),
+    );
+    expect(
+      screen.getByText(/Permita o acesso à localização/),
+    ).toBeInTheDocument();
     rerender(<></>);
   });
 
@@ -167,27 +196,50 @@ describe("MapView", () => {
     vi.stubGlobal("navigator", {
       ...navigator,
       geolocation: {
-        getCurrentPosition: (success) => success({ coords: { latitude: -23.5, longitude: -46.6 } }),
+        getCurrentPosition: (success) =>
+          success({ coords: { latitude: -23.5, longitude: -46.6 } }),
       },
     });
     setup();
     listarEstacoesProximas.mockResolvedValueOnce([
-      { codigo: 1, nome: "Perto", latitude: -23.51, longitude: -46.61, distancia_km: 1.2 },
-      { codigo: 2, nome: "Inválida", latitude: 0, longitude: 0, distancia_km: 2 },
+      {
+        codigo: 1,
+        nome: "Perto",
+        latitude: -23.51,
+        longitude: -46.61,
+        distancia_km: 1.2,
+      },
+      {
+        codigo: 2,
+        nome: "Inválida",
+        latitude: 0,
+        longitude: 0,
+        distancia_km: 2,
+      },
     ]);
-    fireEvent.click(screen.getByRole("button", { name: "Encontrar estações perto de mim" }));
-    await waitFor(() => expect(listarEstacoesProximas).toHaveBeenCalledWith(expect.objectContaining({ raioKm: 5 })));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Encontrar estações perto de mim" }),
+    );
+    await waitFor(() =>
+      expect(listarEstacoesProximas).toHaveBeenCalledWith(
+        expect.objectContaining({ raioKm: 5 }),
+      ),
+    );
     expect(layer.addLayer).toHaveBeenCalledTimes(2);
     expect(circleMarker).toHaveBeenCalledOnce();
 
     listarEstacoesProximas.mockRejectedValueOnce(new Error("ANA indisponível"));
-    fireEvent.click(screen.getByRole("button", { name: "Encontrar estações perto de mim" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Encontrar estações perto de mim" }),
+    );
     expect(await screen.findByText(/ANA indisponível/)).toBeInTheDocument();
   });
 
   it("renderiza rótulos escapados para locais salvos", () => {
     setup({
-      savedPlaces: [{ name: "<script>alert(1)</script>", center: [-23.5, -46.6] }],
+      savedPlaces: [
+        { name: "<script>alert(1)</script>", center: [-23.5, -46.6] },
+      ],
       situacoes: {},
     });
     expect(marker).toHaveBeenCalled();

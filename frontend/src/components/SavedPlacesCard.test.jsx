@@ -32,7 +32,9 @@ describe("SavedPlacesCard", () => {
     expect(screen.getByText(/Alerta · 2 esta/)).toBeInTheDocument();
     fireEvent.click(screen.getByText("Casa").closest("button"));
     fireEvent.click(
-      screen.getByRole("button", { name: "Remover Trabalho dos locais salvos" }),
+      screen.getByRole("button", {
+        name: "Remover Trabalho dos locais salvos",
+      }),
     );
     expect(onSelect).toHaveBeenCalledWith(places[0]);
     expect(onRemove).toHaveBeenCalledWith(1);
@@ -63,9 +65,9 @@ describe("SavedPlacesCard", () => {
         onRemove={vi.fn()}
       />,
     );
-    expect(screen.getByRole("region", { name: "Meus Locais Salvos" })).toHaveClass(
-      "saved-places-panel",
-    );
+    expect(
+      screen.getByRole("region", { name: "Meus Locais Salvos" }),
+    ).toHaveClass("saved-places-panel");
     expect(screen.getByText("Salve um local")).toBeInTheDocument();
   });
 });

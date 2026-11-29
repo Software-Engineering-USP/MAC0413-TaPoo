@@ -49,12 +49,8 @@ describe("situação dos locais salvos", () => {
         estacoes: 1,
       }),
     ).toBe(`Normal · 1 estação em ${RAIO_LOCAL_KM} km`);
-    expect(descreverSituacao({ estado: "erro" })).toBe(
-      "Situação indisponível",
-    );
-    expect(descreverSituacao(undefined)).toBe(
-      "Consultando estações próximas…",
-    );
+    expect(descreverSituacao({ estado: "erro" })).toBe("Situação indisponível");
+    expect(descreverSituacao(undefined)).toBe("Consultando estações próximas…");
     expect(classeSituacao({ estado: "erro" })).toBe("erro");
     expect(classeSituacao(undefined)).toBe("carregando");
   });

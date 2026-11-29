@@ -10,10 +10,7 @@ export default defineConfig({
       provider: "v8",
       reporter: ["text", "html", "lcov"],
       include: ["src/**/*.{js,jsx}"],
-      exclude: [
-        "src/test/**",
-        "src/**/*.test.{js,jsx}",
-      ],
+      exclude: ["src/test/**", "src/**/*.test.{js,jsx}"],
       thresholds: {
         lines: 80,
         functions: 80,
