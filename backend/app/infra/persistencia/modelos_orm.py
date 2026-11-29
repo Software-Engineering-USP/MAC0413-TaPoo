@@ -26,6 +26,7 @@ from sqlalchemy.engine import Dialect
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from app.dominio.enums import (
+    CanalNotificacao,
     Grandeza,
     NivelConsistencia,
     OrigemDado,
@@ -200,3 +201,16 @@ class SessaoModelo(Base):
     token_hash: Mapped[str] = mapped_column(String(64))
     criada_em: Mapped[datetime] = mapped_column(DataHoraUtc())
     expira_em: Mapped[datetime] = mapped_column(DataHoraUtc(), index=True)
+
+
+class PreferenciaModelo(Base):
+    __tablename__ = "preferencias_notificacao"
+    __table_args__ = (
+        UniqueConstraint("usuario_id", "canal", name="uq_preferencias_usuario_canal"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    usuario_id: Mapped[UUID] = mapped_column(_cascata(_ID_USUARIO))
+    canal: Mapped[CanalNotificacao] = mapped_column(_enum(CanalNotificacao))
+    ativa: Mapped[bool] = mapped_column(Boolean)
+    severidade_minima: Mapped[Severidade] = mapped_column(_enum(Severidade))

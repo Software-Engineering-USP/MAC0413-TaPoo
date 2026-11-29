@@ -18,16 +18,18 @@ from app.aplicacao.portas import (
     EstacaoRepositorio,
     LocalSalvoRepositorio,
     MedicaoRepositorio,
+    PreferenciaRepositorio,
     RegraRepositorio,
     SessaoRepositorio,
     UsuarioRepositorio,
 )
 from app.dominio.alerta import Alerta, RegraAlerta
-from app.dominio.enums import Grandeza, OrigemDado
+from app.dominio.enums import CanalNotificacao, Grandeza, OrigemDado
 from app.dominio.estacao import Estacao
 from app.dominio.local_salvo import LocalSalvo
 from app.dominio.medicao import Medicao, SerieTemporal
 from app.dominio.periodo import Periodo
+from app.dominio.preferencia import PreferenciaDeNotificacao
 from app.dominio.sessao import Sessao
 from app.dominio.usuario import Usuario, normalizar_email
 
@@ -239,3 +241,36 @@ class SessaoRepositorioMemoria(SessaoRepositorio):
         for sessao_id in removidas:
             del self._por_id[sessao_id]
         return len(removidas)
+
+
+class PreferenciaRepositorioMemoria(PreferenciaRepositorio):
+    def __init__(self, usuarios: UsuarioRepositorioMemoria) -> None:
+        self._usuarios = usuarios
+        self._por_chave: dict[tuple[UUID, CanalNotificacao], PreferenciaDeNotificacao] = {}
+        usuarios.ao_remover(self._remover_do_usuario)
+
+    def salvar(self, preferencia: PreferenciaDeNotificacao) -> None:
+        if not self._usuarios.existe(preferencia.usuario_id):
+            raise UsuarioNaoEncontrado(preferencia.usuario_id)
+        chave = (preferencia.usuario_id, preferencia.canal)
+        anterior = self._por_chave.get(chave)
+        guardada = deepcopy(preferencia)
+        if anterior is not None:
+            guardada.id = anterior.id  # o par (usuário, canal) é a identidade
+        self._por_chave[chave] = guardada
+
+    def do_usuario(self, usuario_id: UUID) -> list[PreferenciaDeNotificacao]:
+        return [
+            deepcopy(self._por_chave[(usuario_id, canal)])
+            for canal in CanalNotificacao
+            if (usuario_id, canal) in self._por_chave
+        ]
+
+    def do_canal(
+        self, usuario_id: UUID, canal: CanalNotificacao
+    ) -> PreferenciaDeNotificacao | None:
+        return deepcopy(self._por_chave.get((usuario_id, canal)))
+
+    def _remover_do_usuario(self, usuario_id: UUID) -> None:
+        for chave in [c for c in self._por_chave if c[0] == usuario_id]:
+            del self._por_chave[chave]

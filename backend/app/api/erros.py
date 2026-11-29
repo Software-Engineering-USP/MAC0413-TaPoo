@@ -12,6 +12,7 @@ entrada trazem também `"erros"`, com a lista detalhada do FastAPI.
 | `Conflito`              | 409    |
 | `ErroAplicacao` (demais)| 400    |
 | `DadoInvalido`          | 422    |
+| `LimiteDeLocaisAtingido`| 422    |
 | `RequestValidationError`| 422    |
 | `FonteIndisponivel`     | 503    |
 """
@@ -25,6 +26,7 @@ from app.aplicacao.erros import (
     Conflito,
     ContaSuspensa,
     ErroAplicacao,
+    LimiteDeLocaisAtingido,
     NaoAutenticado,
     RecursoNaoEncontrado,
 )
@@ -88,5 +90,6 @@ def registrar_handlers(app: FastAPI) -> None:
     app.add_exception_handler(Conflito, _conflito)
     app.add_exception_handler(ErroAplicacao, _erro_aplicacao)
     app.add_exception_handler(DadoInvalido, _dado_invalido)
+    app.add_exception_handler(LimiteDeLocaisAtingido, _dado_invalido)
     app.add_exception_handler(RequestValidationError, _validacao)
     app.add_exception_handler(FonteIndisponivel, _fonte_indisponivel)

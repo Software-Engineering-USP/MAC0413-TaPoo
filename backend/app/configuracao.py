@@ -101,3 +101,16 @@ def duracao_sessao() -> timedelta:
     if not math.isfinite(dias) or dias <= 0:
         raise RuntimeError("SESSAO_DIAS precisa ser um número maior que zero.")
     return timedelta(days=dias)
+
+
+def limite_de_locais() -> int:
+    """Quantos locais cada conta pode salvar (`LOCAIS_POR_USUARIO`, padrão 20)."""
+    _carregar_env_local()
+    valor = os.getenv("LOCAIS_POR_USUARIO", "20").strip()
+    try:
+        limite = int(valor)
+    except ValueError as erro:
+        raise RuntimeError("LOCAIS_POR_USUARIO precisa ser um número inteiro.") from erro
+    if limite <= 0:
+        raise RuntimeError("LOCAIS_POR_USUARIO precisa ser maior que zero.")
+    return limite
