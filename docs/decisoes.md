@@ -38,3 +38,47 @@ Registro curto das decisões de modelagem do backend: o contexto, a decisão tom
 - (+) O contrato da API e as colunas do banco não mudaram: `EstacaoOut` e `SituacaoMunicipioOut` continuam expondo `uf` e `municipio` como texto, e `EstacaoModelo` continua com as colunas `uf` e `municipio`.
 - (−) Na ANA, um registro sem `UF_Estacao` recebe a UF consultada (`FonteAna._carregar_estacoes_uf`). Na busca por código, um registro sem UF passa a ser inválido.
 - Quando houver código IBGE, `Municipio` pode ganhar o campo `codigo_ibge` e virar entidade sem mudar quem o usa.
+
+## 3. `Localizacao` como entidade separada de `LocalSalvo`
+
+**Contexto.** O diagrama 2 de `docs/class-diagrams.md` liga `LocalSalvo` a uma `Localizacao` com identidade própria (`LocalSalvo "*" --> "1" Localizacao`). A alternativa mais simples seria guardar latitude e longitude como colunas do próprio local, num value object como `Coordenada`.
+
+**Decisão.** Seguimos o diagrama. `Localizacao` (`backend/app/dominio/local_salvo.py`) tem `id`, uma `Coordenada` e um `nome_local` opcional, e fica na tabela `localizacoes`. `LocalSalvo` guarda o dono (`usuario_id`), o rótulo, o raio e a localização. Os repositórios tratam os dois como um agregado: `LocalSalvoRepositorio.salvar` grava o local e a localização na mesma transação, e remover ou mover um local apaga a localização que ficou sem uso.
+
+**Por quê.**
+- **O ponto pode ganhar dados próprios.** O nome do lugar (vindo de geocodificação, como o `ProvedorOpenStreetMap` do diagrama 3) e, mais tarde, o município do ponto pertencem à localização, não ao rótulo que a pessoa escolheu.
+- **O modelo documentado continua valendo.** O relatório e os diagramas descrevem a mesma estrutura que está no código.
+
+**Consequências.**
+- (+) `LocalSalvo` continua simples, e a validação do ponto fica em `Coordenada`, a mesma das estações.
+- (−) Uma tabela e um JOIN a mais, e a limpeza das localizações órfãs fica nos repositórios: a chave `locais_salvos.localizacao_id` não usa cascata.
+- Hoje cada local cria a sua localização. Compartilhar uma localização entre locais (por exemplo, a de um município) não exige mudar o esquema.
+
+## 4. Migrações com Alembic
+
+**Contexto.** As tabelas eram criadas por `Base.metadata.create_all` ao subir a aplicação. Isso cria tabelas novas mas não altera as que já existem, e o banco de produção no Render já tem dados. As contas de usuário (#200) exigem migrações para que o esquema possa evoluir.
+
+**Decisão.** As migrações ficam em `backend/app/infra/persistencia/migracoes/versions`. `BancoDeDados.migrar()` aplica as pendentes ao subir com `REPO=sql`, no lugar do `create_all`:
+- A revisão `0001` é o esquema que o `create_all` criava (estações, medições, alertas, fatores).
+- Um banco que tem as tabelas mas não tem `alembic_version` foi criado antes das migrações. Ele ganha as tabelas base que faltarem e é marcado na `0001` sem recriar nada.
+- A revisão `0002` cria `usuarios`, `localizacoes` e `locais_salvos`.
+
+Uma revisão nova sai de `uv run alembic revision --autogenerate -m "..."`, rodado a partir de `backend/`. O teste `tests/infra/test_migracoes.py` falha se os modelos e as migrações divergirem.
+
+**Consequências.**
+- (+) Mudanças de esquema chegam ao Postgres de produção sem passos manuais.
+- (+) O teste compara o esquema migrado com os modelos no SQLite e, no CI, no Postgres.
+- (−) Toda mudança em `modelos_orm.py` precisa de uma revisão nova. Mudar só o modelo faz o teste falhar.
+- As migrações não importam código da aplicação: os enums aparecem como listas de valores. Assim, uma revisão antiga continua válida quando o código muda.
+
+## 5. Email normalizado e senha fora de `Usuario`
+
+**Contexto.** O email identifica a conta no login. A senha e a sessão são da autenticação (#202), que ainda não existe.
+
+**Decisão.** `Usuario` normaliza o email ao ser criado (sem espaços nas pontas, `casefold`), e os repositórios buscam pelo email normalizado. A unicidade vale entre contas: `salvar` lança `EmailJaCadastrado`, e no SQL a restrição `uq_usuarios_email` resolve dois cadastros simultâneos. A validação de formato é simples de propósito, porque quem confirma o endereço é o envio de email. A entidade não guarda senha nem hash.
+
+**Consequências.**
+- (+) `Ana@Exemplo.com` e `ana@exemplo.com` são a mesma conta em qualquer repositório.
+- (+) A autenticação pode guardar as credenciais na sua própria tabela, sem mudar `Usuario` nem quem o usa.
+- (−) Endereços que diferem só em maiúsculas na parte local, permitidos pela RFC 5321 mas raros na prática, viram o mesmo endereço.
+

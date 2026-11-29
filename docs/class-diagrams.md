@@ -94,9 +94,11 @@ classDiagram
     EventoDeRisco "1" --> "0..*" Alerta : pode gerar
 ```
 
-## 2. Com contas de usuário
+## 2. Contas de usuário e locais salvos
 
-Acrescente esta parte se as pessoas puderem se cadastrar, salvar locais e receber alertas. Os usuários apenas **consultam** os dados: não enviam relatos nem alteram informações — todos os dados de risco vêm das fontes oficiais importadas.
+As pessoas podem criar uma conta para salvar locais e, numa etapa seguinte, receber alertas sobre eles. Os usuários apenas **consultam** os dados: não enviam relatos nem alteram informações. Todos os dados de risco vêm das fontes oficiais importadas. O mapa continua público para quem não tem conta (#200).
+
+`Usuario`, `LocalSalvo` e `Localizacao` estão implementados em `backend/app/dominio/usuario.py` e `backend/app/dominio/local_salvo.py`, com os repositórios `UsuarioRepositorio` e `LocalSalvoRepositorio` (#201). A senha e a sessão ficam com a autenticação (#202). `PreferenciaDeNotificacao` está planejada para as notificações personalizadas (#207, #208).
 
 ```mermaid
 classDiagram
@@ -106,13 +108,23 @@ classDiagram
       +String email
       +DateTime criadoEm
       +StatusUsuario status
+      +ativo() Boolean
+      +suspender()
+      +reativar()
     }
     class LocalSalvo {
       +UUID id
+      +UUID usuarioId
       +String rotulo
       +Decimal raioKm
+      +DateTime criadoEm
+      +renomear(rotulo)
+      +alterarRaio(raioKm)
+      +mover(localizacao)
+      +contem(coordenada) Boolean
     }
     class PreferenciaDeNotificacao {
+      <<planejada>>
       +UUID id
       +Boolean ativa
       +Severidade severidadeMinima
@@ -120,8 +132,7 @@ classDiagram
     }
     class Localizacao {
       +UUID id
-      +Decimal latitude
-      +Decimal longitude
+      +Coordenada coordenada
       +String nomeLocal
     }
     class StatusUsuario {
@@ -135,6 +146,12 @@ classDiagram
     Usuario "1" *-- "0..*" PreferenciaDeNotificacao : configura
     Usuario --> StatusUsuario
 ```
+
+Regras que o domínio garante:
+
+- O email é guardado normalizado (sem espaços nas pontas, em minúsculas) e é único entre as contas.
+- O rótulo de um local tem de 1 a 40 caracteres. O raio vai de mais de 0 até 50 km, e o padrão é 10 km, o mesmo que o frontend usa hoje.
+- Remover um usuário remove os locais dele. Remover ou mover um local remove a `Localizacao` que nenhum outro local usa.
 
 ## 3. Aplicação e integração com APIs externas
 
@@ -202,7 +219,7 @@ classDiagram
 
 ## Ponto de partida sugerido
 
-Para uma primeira entrega de diagrama de classes, combine o diagrama 1 com as fronteiras de integração do diagrama 3. Inclua o diagrama 2 apenas se contas de usuário fizerem parte dos requisitos planejados. Mantenha `EventoDeRisco` genérico e crie subclasses apenas para riscos com dados realmente diferentes; leituras de chuva, por exemplo, podem ser observações em vez de eventos independentes, dependendo da API.
+Para uma primeira entrega de diagrama de classes, combine o diagrama 1 com as fronteiras de integração do diagrama 3 e o diagrama 2 de contas de usuário. Mantenha `EventoDeRisco` genérico e crie subclasses apenas para riscos com dados realmente diferentes; leituras de chuva, por exemplo, podem ser observações em vez de eventos independentes, dependendo da API.
 
 ### Notas de modelagem
 

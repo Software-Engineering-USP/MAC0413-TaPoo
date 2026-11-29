@@ -151,12 +151,26 @@ Modeling decisions (why `Estacao` uses `TipoEstacao` instead of subclasses, and 
 
 `app/infra/persistencia/modelos_orm.py` maps the tables and `repositorios_sql.py`
 implements the same ports as the in-memory repositories (`EstacaoRepositorioSql`,
-`MedicaoRepositorioSql`, `AlertaRepositorioSql`). Measurements are upserted by their
-natural key `(codigo_estacao, grandeza, data_hora_utc, origem)`, and dates are stored
-in UTC. Tables are created on startup if missing; there are no migrations yet. Alert
-rules still come from `regras_de_exemplo()` in memory until the seed (#67).
+`MedicaoRepositorioSql`, `AlertaRepositorioSql`, `UsuarioRepositorioSql`,
+`LocalSalvoRepositorioSql`). Measurements are upserted by their natural key
+`(codigo_estacao, grandeza, data_hora_utc, origem)`, and dates are stored in UTC.
+Alert rules still come from `regras_de_exemplo()` in memory until the seed (#67).
 
-The repository contract tests (`tests/infra/test_repositorios_contrato.py`) run
+The schema is managed by Alembic migrations in
+`app/infra/persistencia/migracoes/versions`. Pending migrations are applied on startup;
+databases created before migrations existed are adopted at revision `0001` without
+losing data (see `docs/decisoes.md`, decision 4). After changing `modelos_orm.py`,
+create a revision from `backend/` and commit it with the model change:
+
+```bash
+uv run alembic revision --autogenerate -m "short description"
+uv run alembic upgrade head   # optional: apply it to DATABASE_URL by hand
+```
+
+`tests/infra/test_migracoes.py` fails if the models and the migrations diverge.
+
+The repository contract tests (`tests/infra/test_repositorios_contrato.py` and
+`tests/infra/test_repositorios_usuarios_contrato.py`) run
 against memory and SQLite, and also against PostgreSQL when `TEST_DATABASE_URL` is
 set, as in CI:
 
