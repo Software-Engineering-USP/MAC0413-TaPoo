@@ -100,3 +100,10 @@ _ROTULOS_SEVERIDADE = {
 class StatusAlerta(StrEnum):
     ATIVO = "ATIVO"
     ENCERRADO = "ENCERRADO"
+
+
+class StatusUsuario(StrEnum):
+    """Situação da conta (docs/class-diagrams.md, diagrama 2)."""
+
+    ATIVO = "ATIVO"
+    SUSPENSO = "SUSPENSO"
