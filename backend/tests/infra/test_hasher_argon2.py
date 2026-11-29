@@ -1,8 +1,9 @@
 from app.infra.seguranca.argon2 import HasherArgon2
+from tests.seguranca import hasher_rapido
 
 
 def test_gerar_e_verificar() -> None:
-    hasher = HasherArgon2.rapido_para_testes()
+    hasher = hasher_rapido()
     senha_hash = hasher.gerar("senha-secreta")
     assert senha_hash.startswith("$argon2id$")
     assert "senha-secreta" not in senha_hash
@@ -11,18 +12,18 @@ def test_gerar_e_verificar() -> None:
 
 
 def test_mesma_senha_gera_hashes_diferentes() -> None:
-    hasher = HasherArgon2.rapido_para_testes()
+    hasher = hasher_rapido()
     assert hasher.gerar("senha-secreta") != hasher.gerar("senha-secreta")
 
 
 def test_hash_ilegivel_nao_lanca() -> None:
-    hasher = HasherArgon2.rapido_para_testes()
+    hasher = hasher_rapido()
     assert not hasher.verificar("nao-e-um-hash", "senha")
     assert hasher.precisa_atualizar("nao-e-um-hash")
 
 
 def test_hash_com_parametros_fracos_precisa_atualizar() -> None:
-    fraco = HasherArgon2.rapido_para_testes().gerar("senha-secreta")
+    fraco = hasher_rapido().gerar("senha-secreta")
     padrao = HasherArgon2()
     assert padrao.precisa_atualizar(fraco)
     assert padrao.verificar(fraco, "senha-secreta")

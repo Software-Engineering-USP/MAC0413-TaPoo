@@ -77,8 +77,8 @@ class Autenticacao:
 
     def entrar(self, email: str, senha: str) -> SessaoAberta:
         usuario = self._usuarios.por_email(email)
-        senha_hash = self._credenciais.hash_da_senha(usuario.id) if usuario else None
-        if senha_hash is None:
+        senha_hash = None if usuario is None else self._credenciais.hash_da_senha(usuario.id)
+        if usuario is None or senha_hash is None:
             # Confere a senha mesmo assim, para o login levar o mesmo tempo nos dois casos
             # e não revelar quais emails têm conta.
             self._hasher.verificar(self._hash_sem_conta(), senha)

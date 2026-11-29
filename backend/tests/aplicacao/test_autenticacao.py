@@ -12,7 +12,7 @@ from app.aplicacao.erros import (
 )
 from app.aplicacao.portas import HasherDeSenha
 from app.dominio.erros import DadoInvalido
-from app.infra.seguranca.argon2 import HasherArgon2
+from tests.seguranca import hasher_rapido
 
 T0 = datetime(2026, 1, 1, 12, tzinfo=UTC)
 SENHA = "senha-secreta"
@@ -30,7 +30,7 @@ class HasherContador(HasherDeSenha):
     """Registra as chamadas, para conferir que o login sem conta também verifica a senha."""
 
     def __init__(self, precisa_atualizar: bool = False) -> None:
-        self._real = HasherArgon2.rapido_para_testes()
+        self._real = hasher_rapido()
         self._precisa_atualizar = precisa_atualizar
         self.verificacoes = 0
         self.gerados = 0
@@ -62,7 +62,7 @@ def servico(repos: Repositorios, relogio: Relogio, hasher: HasherDeSenha | None 
         repos.usuarios,
         repos.credenciais,
         repos.sessoes,
-        hasher or HasherArgon2.rapido_para_testes(),
+        hasher or hasher_rapido(),
         duracao_sessao=timedelta(days=7),
         relogio=relogio,
     )
@@ -156,7 +156,7 @@ def test_login_atualiza_hash_com_parametros_antigos(repos, relogio) -> None:
     assert hasher.gerados == 1
     novo = repos.credenciais.hash_da_senha(usuario.id)
     assert novo != antigo
-    assert HasherArgon2.rapido_para_testes().verificar(novo, SENHA)
+    assert hasher_rapido().verificar(novo, SENHA)
 
 
 def test_token_desconhecido_e_invalido(repos, relogio) -> None:
@@ -206,6 +206,6 @@ def test_duracao_da_sessao_precisa_ser_positiva(repos) -> None:
             repos.usuarios,
             repos.credenciais,
             repos.sessoes,
-            HasherArgon2.rapido_para_testes(),
+            hasher_rapido(),
             duracao_sessao=timedelta(0),
         )

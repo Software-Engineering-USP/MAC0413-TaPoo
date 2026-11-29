@@ -9,16 +9,13 @@ from app.aplicacao.portas import HasherDeSenha
 class HasherArgon2(HasherDeSenha):
     """Usa os parâmetros padrão do `argon2-cffi` (RFC 9106, perfil de baixa memória).
 
-    Os testes passam parâmetros mínimos para rodar rápido; um hash gerado com eles é
-    marcado por `precisa_atualizar` quando a aplicação usa os parâmetros padrão.
+    Os testes injetam um `PasswordHasher` com parâmetros mínimos para rodar rápido
+    (`tests/seguranca.py`); um hash gerado com eles é marcado por `precisa_atualizar`
+    quando a aplicação usa os parâmetros padrão.
     """
 
     def __init__(self, hasher: PasswordHasher | None = None) -> None:
         self._hasher = hasher or PasswordHasher()
-
-    @classmethod
-    def rapido_para_testes(cls) -> "HasherArgon2":
-        return cls(PasswordHasher(time_cost=1, memory_cost=8, parallelism=1))
 
     def gerar(self, senha: str) -> str:
         return self._hasher.hash(senha)

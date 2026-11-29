@@ -7,9 +7,9 @@ from fastapi.testclient import TestClient
 from app.api.dependencias import Repositorios, criar_repositorios, executar_ciclo, montar_container
 from app.aplicacao.erros import SessaoInvalida
 from app.infra.fontes.fake import FonteFake
-from app.infra.seguranca.argon2 import HasherArgon2
 from app.main import create_app
 from tests.api.conftest import AGORA
+from tests.seguranca import hasher_rapido
 
 CONTA = {"nome": "Ana Souza", "email": "ana@exemplo.com", "senha": "senha-secreta"}
 LOGIN = {"email": "ana@exemplo.com", "senha": "senha-secreta"}
@@ -27,7 +27,7 @@ def cliente(repos: Repositorios) -> Iterator[TestClient]:
             FonteFake(AGORA),
             relogio=lambda: AGORA,
             repositorios=repos,
-            hasher=HasherArgon2.rapido_para_testes(),
+            hasher=hasher_rapido(),
             duracao_da_sessao=timedelta(days=30),
         ),
         intervalo=lambda: None,
@@ -139,7 +139,7 @@ def test_ciclo_de_coleta_apaga_sessoes_vencidas() -> None:
     container = montar_container(
         FonteFake(AGORA),
         relogio=lambda: agora[0],
-        hasher=HasherArgon2.rapido_para_testes(),
+        hasher=hasher_rapido(),
         duracao_da_sessao=timedelta(days=1),
     )
     aberta = container.autenticacao.cadastrar("Ana", "ana@exemplo.com", "senha-secreta")

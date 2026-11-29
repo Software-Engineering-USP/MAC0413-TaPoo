@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
+from argon2 import PasswordHasher
 from fastapi.testclient import TestClient
 
 from app.api.dependencias import criar_repositorios, montar_container
@@ -167,7 +168,8 @@ def _cliente() -> TestClient:
             fonte,
             relogio=lambda: AGORA,
             repositorios=repositorios,
-            hasher=HasherArgon2.rapido_para_testes(),
+            # Parâmetros mínimos só para gerar os exemplos rápido; não guardam senha real.
+            hasher=HasherArgon2(PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)),
             duracao_da_sessao=DURACAO_PADRAO_SESSAO,
         )
 
