@@ -11,7 +11,8 @@ def test_situacao_de_municipio_em_alerta(client: TestClient) -> None:
     assert resposta.status_code == 200
     corpo = resposta.json()
     assert (corpo["uf"], corpo["municipio"], corpo["severidade"]) == ("SP", "São Paulo", "ALERTA")
-    [estacao] = corpo["estacoes"]
+    estacao, *_ = corpo["estacoes"]  # da mais grave para a menos grave
+    assert [e["codigo"] for e in corpo["estacoes"]] == [90000001, 90000006]
     assert estacao["codigo"] == 90000001
     assert estacao["alerta"]["severidade"] == "ALERTA"
 
@@ -44,4 +45,4 @@ def test_situacao_sincroniza_uf_quando_carga_inicial_foi_adiada() -> None:
     assert resposta.status_code == 200
     corpo = resposta.json()
     assert (corpo["uf"], corpo["municipio"]) == ("SP", "São Paulo")
-    assert [e["codigo"] for e in corpo["estacoes"]] == [90000001]
+    assert [e["codigo"] for e in corpo["estacoes"]] == [90000001, 90000006]

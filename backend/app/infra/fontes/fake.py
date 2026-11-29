@@ -10,6 +10,11 @@ montadas para cobrir cenários de alerta:
 - 90000003 (MG, fluviométrica): rio estável, NORMAL;
 - 90000004 (RJ, pluviométrica): chuva forte nas últimas 24 h, EMERGENCIA;
 - 90000005 (MG, pluviométrica convencional): não telemétrica, sem coleta automática.
+
+As demais (90000006 a 90000020, em `ESTACOES_EXTRAS`) espalham o mapa por mais
+estados e cobrem todas as faixas: cada fluviométrica tem nível estável dentro de uma
+faixa da cota 300/400/500 cm, e cada pluviométrica uma chuva constante nas últimas
+24 h dentro de uma faixa do limite 30/50/80 mm.
 """
 
 from collections.abc import Callable
@@ -39,12 +44,154 @@ CODIGO_ESTACAO_CAMPINAS = 90000002
 CODIGO_ESTACAO_VELHAS = 90000003
 CODIGO_ESTACAO_PETROPOLIS = 90000004
 CODIGO_ESTACAO_OURO_PRETO = 90000005
+
+# Estações extras: (código, nome, tipo, lat, lon, uf, município, rio, severidade esperada).
+# A severidade escolhe o perfil das medições; as regras de alerta são as de sempre.
+ESTACOES_EXTRAS = (
+    (
+        90000006,
+        "Rio Pinheiros - Butantã (exemplo)",
+        "F",
+        -23.565,
+        -46.705,
+        "SP",
+        "São Paulo",
+        "Rio Pinheiros",
+        "ATENCAO",
+    ),
+    (
+        90000007,
+        "Ribeirão Jaguaré (exemplo)",
+        "F",
+        -23.556,
+        -46.742,
+        "SP",
+        "Osasco",
+        "Ribeirão Jaguaré",
+        "EMERGENCIA",
+    ),
+    (90000008, "Santos (exemplo)", "P", -23.96, -46.33, "SP", "Santos", None, "ATENCAO"),
+    (
+        90000009,
+        "Ribeirão Preto (exemplo)",
+        "P",
+        -21.18,
+        -47.81,
+        "SP",
+        "Ribeirão Preto",
+        None,
+        "NORMAL",
+    ),
+    (
+        90000010,
+        "Paraíba do Sul - São José dos Campos (exemplo)",
+        "F",
+        -23.18,
+        -45.88,
+        "SP",
+        "São José dos Campos",
+        "Rio Paraíba do Sul",
+        "NORMAL",
+    ),
+    (
+        90000011,
+        "Jacarepaguá - Rio de Janeiro (exemplo)",
+        "P",
+        -22.96,
+        -43.37,
+        "RJ",
+        "Rio de Janeiro",
+        None,
+        "ALERTA",
+    ),
+    (
+        90000012,
+        "Nova Friburgo (exemplo)",
+        "P",
+        -22.28,
+        -42.53,
+        "RJ",
+        "Nova Friburgo",
+        None,
+        "ATENCAO",
+    ),
+    (
+        90000013,
+        "Rio Paraibuna - Juiz de Fora (exemplo)",
+        "F",
+        -21.76,
+        -43.35,
+        "MG",
+        "Juiz de Fora",
+        "Rio Paraibuna",
+        "ALERTA",
+    ),
+    (
+        90000014,
+        "Lago Guaíba - Porto Alegre (exemplo)",
+        "F",
+        -30.03,
+        -51.23,
+        "RS",
+        "Porto Alegre",
+        "Lago Guaíba",
+        "EMERGENCIA",
+    ),
+    (
+        90000015,
+        "Caxias do Sul (exemplo)",
+        "P",
+        -29.17,
+        -51.18,
+        "RS",
+        "Caxias do Sul",
+        None,
+        "NORMAL",
+    ),
+    (
+        90000016,
+        "Rio Itajaí-Açu - Blumenau (exemplo)",
+        "F",
+        -26.92,
+        -49.07,
+        "SC",
+        "Blumenau",
+        "Rio Itajaí-Açu",
+        "ALERTA",
+    ),
+    (
+        90000017,
+        "Rio Capibaribe - Recife (exemplo)",
+        "F",
+        -8.05,
+        -34.90,
+        "PE",
+        "Recife",
+        "Rio Capibaribe",
+        "ATENCAO",
+    ),
+    (90000018, "Salvador (exemplo)", "P", -12.97, -38.50, "BA", "Salvador", None, "NORMAL"),
+    (
+        90000019,
+        "Rio Negro - Manaus (exemplo)",
+        "F",
+        -3.14,
+        -60.02,
+        "AM",
+        "Manaus",
+        "Rio Negro",
+        "ATENCAO",
+    ),
+    (90000020, "Curitiba (exemplo)", "P", -25.43, -49.27, "PR", "Curitiba", None, "NORMAL"),
+)
+
 CODIGOS_ESTACOES_SIMULADAS = (
     CODIGO_ESTACAO_TIETE,
     CODIGO_ESTACAO_CAMPINAS,
     CODIGO_ESTACAO_VELHAS,
     CODIGO_ESTACAO_PETROPOLIS,
     CODIGO_ESTACAO_OURO_PRETO,
+    *(extra[0] for extra in ESTACOES_EXTRAS),
 )
 
 # Perfis: função de "horas antes de agora" -> valor.
@@ -69,6 +216,19 @@ def _chuva_forte_recente(h: float) -> float:
 
 def _sem_chuva(h: float) -> float:
     return 0.0
+
+
+def _nivel_estavel_em(base_cm: float) -> Perfil:
+    return lambda h: base_cm + 4.0 * sin(h / 5)
+
+
+def _chuva_constante(mm_por_hora: float) -> Perfil:
+    return lambda h: mm_por_hora if h < 24 else 0.0
+
+
+# Valores no meio de cada faixa das regras extras (cota 300/400/500 cm, chuva 30/50/80 mm).
+NIVEL_POR_SEVERIDADE = {"NORMAL": 200.0, "ATENCAO": 340.0, "ALERTA": 440.0, "EMERGENCIA": 540.0}
+CHUVA_POR_SEVERIDADE = {"NORMAL": 0.3, "ATENCAO": 1.6, "ALERTA": 2.6, "EMERGENCIA": 4.0}
 
 
 def _vazao_de(nivel: Perfil) -> Perfil:
@@ -160,7 +320,17 @@ def _estacoes_e_perfis() -> list[tuple[Estacao, dict[type[Medicao], Perfil]]]:
             ),
             {MedicaoChuva: _sem_chuva},
         ),
+        *(_extra(*dados, estacao) for dados in ESTACOES_EXTRAS),
     ]
+
+
+def _extra(codigo, nome, tipo, lat, lon, uf, municipio, rio, severidade, estacao):
+    if tipo == "F":
+        nivel = _nivel_estavel_em(NIVEL_POR_SEVERIDADE[severidade])
+        e = estacao(codigo, nome, TipoEstacao.FLUVIOMETRICA, lat, lon, uf, municipio, rio=rio)
+        return e, {MedicaoNivel: nivel, MedicaoVazao: _vazao_de(nivel), MedicaoChuva: _chuva_fraca}
+    e = estacao(codigo, nome, TipoEstacao.PLUVIOMETRICA, lat, lon, uf, municipio)
+    return e, {MedicaoChuva: _chuva_constante(CHUVA_POR_SEVERIDADE[severidade])}
 
 
 def regras_de_exemplo() -> list[RegraAlerta]:
@@ -188,7 +358,22 @@ def regras_de_exemplo() -> list[RegraAlerta]:
             limite_alto_mm=50,
             limite_extremo_mm=80,
         ),
+        *(_regra_extra(codigo, tipo) for codigo, _, tipo, *_ in ESTACOES_EXTRAS),
     ]
+
+
+def _regra_extra(codigo: int, tipo: str) -> RegraAlerta:
+    if tipo == "F":
+        return RegraCotaReferencia(
+            codigo, cota_atencao_cm=300, cota_alerta_cm=400, cota_inundacao_cm=500
+        )
+    return RegraChuvaAcumulada(
+        codigo,
+        janela=timedelta(hours=24),
+        limite_moderado_mm=30,
+        limite_alto_mm=50,
+        limite_extremo_mm=80,
+    )
 
 
 class FonteFake(FonteDadosHidrologicos):

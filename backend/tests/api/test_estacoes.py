@@ -58,15 +58,15 @@ def test_listar_todas(client: TestClient) -> None:
     resposta = client.get("/estacoes")
     assert resposta.status_code == 200
     corpo = resposta.json()
-    assert len(corpo) == 5
+    assert len(corpo) == 20
     assert set(corpo[0]) >= {"codigo", "nome", "tipo", "latitude", "longitude", "grandezas"}
 
 
 def test_listar_com_filtros(client: TestClient) -> None:
     codigos = [e["codigo"] for e in client.get("/estacoes?uf=mg").json()]
-    assert codigos == [90000003, 90000005]
+    assert codigos == [90000003, 90000005, 90000013]
     filtradas = client.get("/estacoes?uf=MG&apenas_telemetricas=true").json()
-    assert [e["codigo"] for e in filtradas] == [90000003]
+    assert [e["codigo"] for e in filtradas] == [90000003, 90000013]
     fluvio = client.get("/estacoes?tipo=FLUVIOMETRICA").json()
     assert {e["tipo"] for e in fluvio} == {"FLUVIOMETRICA"}
 
@@ -93,9 +93,24 @@ def test_listar_traz_situacao_de_cada_estacao(client: TestClient) -> None:
         90000003: "NORMAL",
         90000004: "EMERGENCIA",
         90000005: "NORMAL",
+        90000006: "ATENCAO",
+        90000007: "EMERGENCIA",
+        90000008: "ATENCAO",
+        90000009: "NORMAL",
+        90000010: "NORMAL",
+        90000011: "ALERTA",
+        90000012: "ATENCAO",
+        90000013: "ALERTA",
+        90000014: "EMERGENCIA",
+        90000015: "NORMAL",
+        90000016: "ALERTA",
+        90000017: "ATENCAO",
+        90000018: "NORMAL",
+        90000019: "ATENCAO",
+        90000020: "NORMAL",
     }
-    sem_alerta = client.get("/estacoes?uf=MG").json()
-    assert all(e["alerta"] is None for e in sem_alerta)
+    normais = client.get("/estacoes?uf=MG").json()
+    assert all(e["alerta"] is None for e in normais if e["severidade"] == "NORMAL")
 
 
 def test_acesso_direto_sincroniza_estacao_ainda_nao_carregada() -> None:
@@ -145,13 +160,22 @@ def test_estacao_inexistente(client: TestClient) -> None:
 
 
 def test_estacoes_proximas(client: TestClient) -> None:
-    # Centro de São Paulo: Tietê a poucos km, Campinas a ~85 km.
+    # Centro de São Paulo: Tietê, Pinheiros e Jaguaré a poucos km; Santos, Campinas e
+    # São José dos Campos entre 50 e 100 km.
     perto = client.get("/estacoes/proximas?lat=-23.55&lon=-46.63").json()
-    assert [e["codigo"] for e in perto] == [90000001]
+    assert [e["codigo"] for e in perto] == [90000001, 90000006, 90000007]
     longe = client.get("/estacoes/proximas?lat=-23.55&lon=-46.63&raio_km=100").json()
-    assert [e["codigo"] for e in longe] == [90000001, 90000002]
-    assert longe[0]["distancia_km"] < longe[1]["distancia_km"]
-    assert [e["severidade"] for e in longe] == ["ALERTA", "NORMAL"]
+    assert [e["codigo"] for e in longe] == [
+        90000001,
+        90000006,
+        90000007,
+        90000008,
+        90000002,
+        90000010,
+    ]
+    distancias = [e["distancia_km"] for e in longe]
+    assert distancias == sorted(distancias)
+    assert [e["severidade"] for e in longe[:3]] == ["ALERTA", "ATENCAO", "EMERGENCIA"]
 
 
 def test_estacoes_proximas_valida_parametros(client: TestClient) -> None:
@@ -202,15 +226,16 @@ def test_busca_por_nome_municipio_ou_rio(client: TestClient) -> None:
         return [e["codigo"] for e in resposta.json()]
 
     assert codigos("tiete") == [90000001]
-    assert codigos("SÃO paulo") == [90000001]
+    assert codigos("SÃO paulo") == [90000001, 90000006]
     assert codigos("petropolis") == [90000004]
-    assert codigos("rio") == [90000001, 90000003]
+    assert codigos("velhas") == [90000003]
+    assert 90000001 in codigos("rio") and 90000003 in codigos("rio")
     assert codigos("inexistente") == []
 
 
 def test_busca_combina_com_uf_e_traz_situacao(client: TestClient) -> None:
     corpo = client.get("/estacoes", params={"q": "exemplo", "uf": "MG"}).json()
-    assert [e["codigo"] for e in corpo] == [90000003, 90000005]
+    assert [e["codigo"] for e in corpo] == [90000003, 90000005, 90000013]
     assert all("severidade" in e for e in corpo)
 
 

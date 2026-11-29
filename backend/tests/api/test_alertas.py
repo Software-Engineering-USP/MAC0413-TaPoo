@@ -3,17 +3,24 @@ from fastapi.testclient import TestClient
 
 def test_alertas_ativos_ordenados_por_severidade(client: TestClient) -> None:
     corpo = client.get("/alertas").json()
-    assert [(a["codigo_estacao"], a["severidade"]) for a in corpo] == [
+    assert [(a["codigo_estacao"], a["severidade"]) for a in corpo][:4] == [
         (90000004, "EMERGENCIA"),
+        (90000007, "EMERGENCIA"),
+        (90000014, "EMERGENCIA"),
         (90000001, "ALERTA"),
     ]
+    ordem = ["EMERGENCIA", "ALERTA", "ATENCAO"]
+    indices = [ordem.index(a["severidade"]) for a in corpo]
+    assert indices == sorted(indices)
+    assert len(corpo) == 12
     assert all(a["status"] == "ATIVO" and a["encerrado_em"] is None for a in corpo)
     assert "Chuva acumulada" in corpo[0]["mensagem"]
 
 
 def test_alertas_trazem_rotulo_da_severidade(client: TestClient) -> None:
     rotulos = [a["severidade_rotulo"] for a in client.get("/alertas").json()]
-    assert rotulos == ["Emergência", "Alerta"]
+    assert set(rotulos) == {"Emergência", "Alerta", "Atenção"}
+    assert rotulos[0] == "Emergência" and rotulos[-1] == "Atenção"
 
 
 def test_historico_de_alertas_da_estacao(client: TestClient) -> None:
