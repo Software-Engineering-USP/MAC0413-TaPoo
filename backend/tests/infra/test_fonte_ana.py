@@ -128,6 +128,34 @@ def test_lista_estacoes_por_uf_e_reutiliza_token(monkeypatch) -> None:
     assert parse_qs(urlparse(chamadas[1].full_url).query) == {"Unidade Federativa": ["RO"]}
 
 
+def test_fixture_real_de_inventario_ana_e_mapeavel() -> None:
+    resposta = carregar_fixture("inventario-real.json")
+    item = next(
+        item for item in FonteAna._itens(resposta) if str(item.get("codigoestacao")) == "15400000"
+    )
+
+    estacao = FonteAna._mapear_estacao(item)
+
+    assert resposta["status"] == "OK"
+    assert estacao.codigo == 15400000
+    assert estacao.uf == "RO"
+    assert estacao.telemetrica
+
+
+def test_fixture_real_de_medicoes_ana_mapeia_as_tres_grandezas() -> None:
+    resposta = carregar_fixture("medicoes-adotadas-reais.json")
+    medicoes = [
+        medicao
+        for item in FonteAna._itens(resposta)
+        for medicao in FonteAna._mapear_medicoes(15400000, item)
+    ]
+
+    assert resposta["status"] == "OK"
+    assert medicoes
+    assert {medicao.grandeza() for medicao in medicoes} == set(Grandeza)
+    assert all(medicao.codigo_estacao == 15400000 for medicao in medicoes)
+
+
 def test_listagem_nacional_falha_se_uma_uf_falhar_e_tenta_so_ela_de_novo(monkeypatch) -> None:
     """Inventário parcial faria a busca por raio dizer "nenhuma estação" (#176)."""
     autenticacoes = 0
