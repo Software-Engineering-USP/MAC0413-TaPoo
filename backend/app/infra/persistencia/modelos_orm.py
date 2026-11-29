@@ -1,4 +1,5 @@
-"""Modelos ORM: o formato das tabelas (docs/diagramas-de-classe-ana.md, seção 1).
+"""Modelos ORM: o formato das tabelas (docs/diagramas-de-classe-ana.md, seção 1, e
+docs/class-diagrams.md, diagrama 2).
 
 O domínio não conhece o SQLAlchemy. Os repositórios de `repositorios_sql.py` convertem
 entre estes modelos e as entidades.
@@ -18,6 +19,7 @@ from sqlalchemy import (
     String,
     Text,
     TypeDecorator,
+    UniqueConstraint,
     Uuid,
 )
 from sqlalchemy.engine import Dialect
@@ -29,6 +31,7 @@ from app.dominio.enums import (
     OrigemDado,
     Severidade,
     StatusAlerta,
+    StatusUsuario,
     TipoEstacao,
 )
 
@@ -125,9 +128,9 @@ class AlertaModelo(Base):
 class FatorAlertaModelo(Base):
     """Fatores de avaliação de um alerta, na ordem em que o domínio os guarda.
 
-    É uma tabela à parte, e não uma coluna em `alertas`, para que `create_all` a crie
-    também em bancos que já existem (ainda não há migrações). A medição de cada fator é
-    guardada pela chave natural, como a do alerta.
+    É uma tabela à parte, e não uma coluna em `alertas`: ela surgiu quando o esquema ainda
+    era criado só por `create_all`, sem migrações. A medição de cada fator é guardada pela
+    chave natural, como a do alerta.
     """
 
     __tablename__ = "fatores_alerta"
@@ -140,3 +143,38 @@ class FatorAlertaModelo(Base):
     gatilho_grandeza: Mapped[Grandeza | None] = mapped_column(_enum(Grandeza))
     gatilho_data_hora_utc: Mapped[datetime | None] = mapped_column(DataHoraUtc())
     gatilho_origem: Mapped[OrigemDado | None] = mapped_column(_enum(OrigemDado))
+
+
+class UsuarioModelo(Base):
+    __tablename__ = "usuarios"
+    __table_args__ = (UniqueConstraint("email", name="uq_usuarios_email"),)
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    nome: Mapped[str] = mapped_column(String(100))
+    email: Mapped[str] = mapped_column(String(254))
+    criado_em: Mapped[datetime] = mapped_column(DataHoraUtc())
+    status: Mapped[StatusUsuario] = mapped_column(_enum(StatusUsuario))
+
+
+class LocalizacaoModelo(Base):
+    """Ponto para onde um local salvo aponta. Apagada junto com o último local que a usa."""
+
+    __tablename__ = "localizacoes"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    latitude: Mapped[float] = mapped_column(Float)
+    longitude: Mapped[float] = mapped_column(Float)
+    nome_local: Mapped[str | None] = mapped_column(String(200))
+
+
+class LocalSalvoModelo(Base):
+    __tablename__ = "locais_salvos"
+    __table_args__ = (Index("ix_locais_salvos_usuario_criado", "usuario_id", "criado_em"),)
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    usuario_id: Mapped[UUID] = mapped_column(_cascata("usuarios.id"))
+    # Sem cascata: a localização só some depois que nenhum local aponta para ela.
+    localizacao_id: Mapped[UUID] = mapped_column(ForeignKey("localizacoes.id"), index=True)
+    rotulo: Mapped[str] = mapped_column(String(40))
+    raio_km: Mapped[float] = mapped_column(Float)
+    criado_em: Mapped[datetime] = mapped_column(DataHoraUtc())

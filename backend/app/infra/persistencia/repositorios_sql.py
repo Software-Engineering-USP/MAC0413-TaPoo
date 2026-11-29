@@ -8,31 +8,61 @@ agendador ao mesmo tempo.
 from collections.abc import Iterable, Iterator, Sequence
 from datetime import datetime
 from itertools import batched
+from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Engine, create_engine, delete, event, func, select, type_coerce
+from sqlalchemy import (
+    Engine,
+    Table,
+    create_engine,
+    delete,
+    event,
+    exists,
+    func,
+    inspect,
+    select,
+    type_coerce,
+)
 from sqlalchemy.dialects import postgresql, sqlite
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.aplicacao.erros import EmailJaCadastrado, UsuarioNaoEncontrado
 from app.aplicacao.filtros import FiltroEstacoes
-from app.aplicacao.portas import AlertaRepositorio, EstacaoRepositorio, MedicaoRepositorio
+from app.aplicacao.portas import (
+    AlertaRepositorio,
+    EstacaoRepositorio,
+    LocalSalvoRepositorio,
+    MedicaoRepositorio,
+    UsuarioRepositorio,
+)
 from app.dominio.alerta import Alerta, FatorAvaliacao
 from app.dominio.enums import Grandeza, StatusAlerta
 from app.dominio.estacao import Estacao
 from app.dominio.geografia import Coordenada
+from app.dominio.local_salvo import Localizacao, LocalSalvo
 from app.dominio.medicao import Medicao, SerieTemporal, classe_de_medicao
 from app.dominio.municipio import Municipio
 from app.dominio.periodo import Periodo
+from app.dominio.usuario import Usuario, normalizar_email
 from app.infra.persistencia.modelos_orm import (
     AlertaModelo,
     Base,
     DataHoraUtc,
     EstacaoModelo,
     FatorAlertaModelo,
+    LocalizacaoModelo,
+    LocalSalvoModelo,
     MedicaoModelo,
+    UsuarioModelo,
 )
+
+DIRETORIO_MIGRACOES = Path(__file__).with_name("migracoes")
+# Revisão que corresponde ao esquema criado por `create_all` antes das migrações.
+REVISAO_BASE = "0001"
+_TABELAS_BASE = ("estacoes", "medicoes", "alertas", "fatores_alerta")
 
 # Linhas por comando INSERT: fica abaixo do limite de parâmetros do SQLite e do Postgres.
 TAMANHO_LOTE = 500
@@ -72,11 +102,32 @@ class BancoDeDados:
         self.engine = criar_engine(url)
         self.sessoes = sessionmaker(self.engine, expire_on_commit=False)
 
-    def criar_tabelas(self) -> None:
-        Base.metadata.create_all(self.engine)
+    def migrar(self) -> None:
+        """Aplica as migrações pendentes do Alembic (`migracoes/versions`).
+
+        Bancos criados antes das migrações, por `create_all`, já têm as tabelas da revisão
+        base mas não a tabela `alembic_version`: eles ganham as tabelas base que faltarem
+        e são marcados na revisão base antes de seguir para as próximas.
+        """
+        from alembic import command
+        from alembic.config import Config
+
+        config = Config()
+        config.set_main_option("script_location", str(DIRETORIO_MIGRACOES))
+        with self.engine.begin() as conexao:
+            config.attributes["connection"] = conexao
+            tabelas = set(inspect(conexao).get_table_names())
+            if "alembic_version" not in tabelas and "estacoes" in tabelas:
+                base: list[Table] = [Base.metadata.tables[nome] for nome in _TABELAS_BASE]
+                Base.metadata.create_all(conexao, tables=base)
+                command.stamp(config, REVISAO_BASE)
+            command.upgrade(config, "head")
 
     def apagar_tabelas(self) -> None:
+        """Apaga todas as tabelas, inclusive o controle de versão do Alembic."""
         Base.metadata.drop_all(self.engine)
+        with self.engine.begin() as conexao:
+            conexao.exec_driver_sql("DROP TABLE IF EXISTS alembic_version")
 
 
 def _upsert(
@@ -366,3 +417,162 @@ def _ler_gatilho(
         ),
     )
     return MedicaoRepositorioSql.para_medicao(medicao) if medicao else None
+
+
+def _apagar_localizacoes_orfas(sessao: Session, ids: Iterable[UUID]) -> None:
+    """Apaga, entre as localizações informadas, as que nenhum local salvo usa mais."""
+    ids = tuple(ids)
+    if not ids:
+        return
+    em_uso = exists().where(LocalSalvoModelo.localizacao_id == LocalizacaoModelo.id)
+    sessao.execute(delete(LocalizacaoModelo).where(LocalizacaoModelo.id.in_(ids), ~em_uso))
+
+
+class UsuarioRepositorioSql(UsuarioRepositorio):
+    def __init__(self, banco: BancoDeDados) -> None:
+        self._sessoes = banco.sessoes
+
+    def salvar(self, usuario: Usuario) -> None:
+        try:
+            with self._sessoes.begin() as sessao:
+                conflito = sessao.scalar(
+                    select(UsuarioModelo.id).where(
+                        UsuarioModelo.email == usuario.email, UsuarioModelo.id != usuario.id
+                    )
+                )
+                if conflito is not None:
+                    raise EmailJaCadastrado(usuario.email)
+                sessao.merge(self._para_modelo(usuario))
+        except IntegrityError as erro:
+            # Dois cadastros simultâneos passam pela consulta; a restrição UNIQUE decide.
+            raise EmailJaCadastrado(usuario.email) from erro
+
+    def por_id(self, usuario_id: UUID) -> Usuario | None:
+        with self._sessoes() as sessao:
+            modelo = sessao.get(UsuarioModelo, usuario_id)
+            return self._para_usuario(modelo) if modelo is not None else None
+
+    def por_email(self, email: str) -> Usuario | None:
+        consulta = select(UsuarioModelo).where(UsuarioModelo.email == normalizar_email(email))
+        with self._sessoes() as sessao:
+            modelo = sessao.scalar(consulta)
+            return self._para_usuario(modelo) if modelo is not None else None
+
+    def remover(self, usuario_id: UUID) -> bool:
+        """Remove o usuário, os locais dele e as localizações que ficaram sem uso."""
+        with self._sessoes.begin() as sessao:
+            localizacoes = sessao.scalars(
+                select(LocalSalvoModelo.localizacao_id).where(
+                    LocalSalvoModelo.usuario_id == usuario_id
+                )
+            ).all()
+            # A chave estrangeira também apaga os locais (ON DELETE CASCADE), mas apagar
+            # aqui garante a ordem: primeiro os locais, depois as localizações órfãs.
+            sessao.execute(
+                delete(LocalSalvoModelo).where(LocalSalvoModelo.usuario_id == usuario_id)
+            )
+            resultado = sessao.execute(delete(UsuarioModelo).where(UsuarioModelo.id == usuario_id))
+            _apagar_localizacoes_orfas(sessao, localizacoes)
+            return bool(resultado.rowcount)
+
+    @staticmethod
+    def _para_modelo(usuario: Usuario) -> UsuarioModelo:
+        return UsuarioModelo(
+            id=usuario.id,
+            nome=usuario.nome,
+            email=usuario.email,
+            criado_em=usuario.criado_em,
+            status=usuario.status,
+        )
+
+    @staticmethod
+    def _para_usuario(modelo: UsuarioModelo) -> Usuario:
+        return Usuario(
+            modelo.nome,
+            modelo.email,
+            id=modelo.id,
+            criado_em=modelo.criado_em,
+            status=modelo.status,
+        )
+
+
+class LocalSalvoRepositorioSql(LocalSalvoRepositorio):
+    """Grava o local e a sua localização na mesma transação."""
+
+    def __init__(self, banco: BancoDeDados) -> None:
+        self._sessoes = banco.sessoes
+
+    def salvar(self, local: LocalSalvo) -> None:
+        with self._sessoes.begin() as sessao:
+            if sessao.get(UsuarioModelo, local.usuario_id) is None:
+                raise UsuarioNaoEncontrado(local.usuario_id)
+            anterior = sessao.get(LocalSalvoModelo, local.id)
+            localizacao_anterior = anterior.localizacao_id if anterior is not None else None
+            sessao.merge(self._para_modelo_localizacao(local.localizacao))
+            sessao.flush()
+            sessao.merge(self._para_modelo(local))
+            sessao.flush()
+            if localizacao_anterior not in (None, local.localizacao.id):
+                _apagar_localizacoes_orfas(sessao, [localizacao_anterior])
+
+    def por_id(self, local_id: UUID) -> LocalSalvo | None:
+        return next(iter(self._listar(LocalSalvoModelo.id == local_id)), None)
+
+    def do_usuario(self, usuario_id: UUID) -> list[LocalSalvo]:
+        return self._listar(LocalSalvoModelo.usuario_id == usuario_id)
+
+    def remover(self, local_id: UUID) -> bool:
+        with self._sessoes.begin() as sessao:
+            modelo = sessao.get(LocalSalvoModelo, local_id)
+            if modelo is None:
+                return False
+            localizacao_id = modelo.localizacao_id
+            sessao.delete(modelo)
+            sessao.flush()
+            _apagar_localizacoes_orfas(sessao, [localizacao_id])
+            return True
+
+    def _listar(self, criterio) -> list[LocalSalvo]:
+        consulta = (
+            select(LocalSalvoModelo, LocalizacaoModelo)
+            .join(LocalizacaoModelo, LocalSalvoModelo.localizacao_id == LocalizacaoModelo.id)
+            .where(criterio)
+            .order_by(LocalSalvoModelo.criado_em, LocalSalvoModelo.id)
+        )
+        with self._sessoes() as sessao:
+            return [self._para_local(local, loc) for local, loc in sessao.execute(consulta).all()]
+
+    @staticmethod
+    def _para_modelo(local: LocalSalvo) -> LocalSalvoModelo:
+        return LocalSalvoModelo(
+            id=local.id,
+            usuario_id=local.usuario_id,
+            localizacao_id=local.localizacao.id,
+            rotulo=local.rotulo,
+            raio_km=local.raio_km,
+            criado_em=local.criado_em,
+        )
+
+    @staticmethod
+    def _para_modelo_localizacao(localizacao: Localizacao) -> LocalizacaoModelo:
+        return LocalizacaoModelo(
+            id=localizacao.id,
+            latitude=localizacao.latitude,
+            longitude=localizacao.longitude,
+            nome_local=localizacao.nome_local,
+        )
+
+    @staticmethod
+    def _para_local(modelo: LocalSalvoModelo, localizacao: LocalizacaoModelo) -> LocalSalvo:
+        return LocalSalvo(
+            modelo.usuario_id,
+            modelo.rotulo,
+            Localizacao(
+                Coordenada(localizacao.latitude, localizacao.longitude),
+                localizacao.nome_local,
+                id=localizacao.id,
+            ),
+            raio_km=modelo.raio_km,
+            id=modelo.id,
+            criado_em=modelo.criado_em,
+        )

@@ -21,9 +21,11 @@ from app.aplicacao.portas import (
     EstacaoRepositorio,
     FonteDadosHidrologicos,
     FonteDePrevisao,
+    LocalSalvoRepositorio,
     MedicaoRepositorio,
     NormaisClimatologicas,
     RegraRepositorio,
+    UsuarioRepositorio,
 )
 from app.aplicacao.sincronizacao import SincronizarEstacoes
 from app.configuracao import (
@@ -43,15 +45,19 @@ from app.infra.fontes.openmeteo import FonteOpenMeteo
 from app.infra.memoria.repositorios import (
     AlertaRepositorioMemoria,
     EstacaoRepositorioMemoria,
+    LocalSalvoRepositorioMemoria,
     MedicaoRepositorioMemoria,
     RegraRepositorioMemoria,
+    UsuarioRepositorioMemoria,
 )
 from app.infra.normais.inmet import NormaisInmet
 from app.infra.persistencia.repositorios_sql import (
     AlertaRepositorioSql,
     BancoDeDados,
     EstacaoRepositorioSql,
+    LocalSalvoRepositorioSql,
     MedicaoRepositorioSql,
+    UsuarioRepositorioSql,
 )
 
 
@@ -72,6 +78,8 @@ class Repositorios:
     medicoes: MedicaoRepositorio
     alertas: AlertaRepositorio
     regras: RegraRepositorio
+    usuarios: UsuarioRepositorio
+    locais: LocalSalvoRepositorio
 
 
 def criar_fonte(relogio: Callable[[], datetime] = agora_utc) -> FonteDadosHidrologicos:
@@ -107,22 +115,27 @@ def criar_repositorios(
     """
     if (tipo or tipo_repositorio()) == "sql":
         return repositorios_sql(BancoDeDados(url or url_banco()), regras)
+    usuarios = UsuarioRepositorioMemoria()
     return Repositorios(
         EstacaoRepositorioMemoria(),
         MedicaoRepositorioMemoria(),
         AlertaRepositorioMemoria(),
         RegraRepositorioMemoria(regras),
+        usuarios,
+        LocalSalvoRepositorioMemoria(usuarios),
     )
 
 
 def repositorios_sql(banco: BancoDeDados, regras: Iterable[RegraAlerta] = ()) -> Repositorios:
-    """Repositórios SQL sobre `banco`, criando as tabelas que ainda não existem."""
-    banco.criar_tabelas()
+    """Repositórios SQL sobre `banco`, aplicando antes as migrações pendentes."""
+    banco.migrar()
     return Repositorios(
         EstacaoRepositorioSql(banco),
         MedicaoRepositorioSql(banco),
         AlertaRepositorioSql(banco),
         RegraRepositorioMemoria(regras),
+        UsuarioRepositorioSql(banco),
+        LocalSalvoRepositorioSql(banco),
     )
 
 
