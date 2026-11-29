@@ -423,16 +423,15 @@ export default function MapView({
           ).bindPopup("Sua localização");
           layer.addLayer(locationMarker);
 
-          const stationsWithCoordinates = stations.filter((station) =>
-            stationCoordinates(station),
-          );
-          stationsWithCoordinates.forEach((station) => {
+          let stationCount = 0;
+          stations.forEach((station) => {
             const marker = stationMarker(
               station,
               onOpenStation,
               onSelectStation,
             );
             if (marker) {
+              stationCount += 1;
               marker.bindTooltip(`${station.distancia_km} km`, {
                 direction: "top",
                 offset: [0, -14],
@@ -446,7 +445,6 @@ export default function MapView({
             map.fitBounds(bounds, { padding: [40, 40], maxZoom: 12 });
           }
 
-          const stationCount = layer.getLayers().length - 1;
           const stationCountLabel = new Intl.NumberFormat("pt-BR").format(
             stationCount,
           );
