@@ -30,10 +30,11 @@ def serie_nivel(*valores: float) -> SerieTemporal:
 
 
 def serie_chuva(mm_por_hora: float, horas: int) -> SerieTemporal:
+    """Uma leitura por hora, terminando em T0 (a avaliação usa `agora=T0`)."""
     return SerieTemporal(
         COD,
         Grandeza.CHUVA,
-        [MedicaoChuva(COD, T0 + timedelta(hours=i), mm_por_hora) for i in range(horas)],
+        [MedicaoChuva(COD, T0 - timedelta(hours=h), mm_por_hora) for h in range(horas)],
     )
 
 
@@ -135,7 +136,7 @@ def test_avaliacao_agrega_fatores_e_compoe_mensagem() -> None:
     avaliador = AvaliadorAlertas([COTA, CHUVA])
     series = {Grandeza.NIVEL: serie_nivel(450), Grandeza.CHUVA: serie_chuva(3, 24)}
 
-    resultado = avaliador.avaliar_regras(series)
+    resultado = avaliador.avaliar_regras(series, agora=T0)
 
     assert resultado.severidade is Severidade.ALERTA
     assert len(resultado.fatores) == 2
@@ -215,7 +216,7 @@ def test_avaliador_atualiza_fatores_sem_escalar_severidade() -> None:
         Grandeza.NIVEL: serie_nivel_alerta,
         Grandeza.CHUVA: serie_chuva(1.5, 24),
     }
-    resultado = avaliador.avaliar(series_com_chuva, ativo, T0 + timedelta(hours=1))
+    resultado = avaliador.avaliar(series_com_chuva, ativo, T0)
 
     assert resultado is ativo
     assert ativo.severidade is Severidade.ALERTA
@@ -290,3 +291,126 @@ def test_regra_chuva_previsao_usa_proximas_24_h_sem_serie_observada() -> None:
     assert alerta.severidade is Severidade.EMERGENCIA
     assert alerta.medicao_gatilho is None
     assert regra.descrever(alerta.severidade, contexto) == "Chuva prevista de 1200.0 mm em 24 h"
+
+
+# Leituras antigas e falta de dados (#188, #189)
+
+AGORA = T0 + timedelta(days=3)
+
+
+def _serie_chuva_ate(fim: datetime, mm_por_hora: float, horas: int) -> SerieTemporal:
+    return SerieTemporal(
+        COD,
+        Grandeza.CHUVA,
+        [MedicaoChuva(COD, fim - timedelta(hours=h), mm_por_hora) for h in range(horas)][::-1],
+    )
+
+
+def _serie_nivel_em(instante: datetime, valor: float) -> SerieTemporal:
+    return SerieTemporal(COD, Grandeza.NIVEL, [MedicaoNivel(COD, instante, valor)])
+
+
+def test_chuva_que_parou_de_ser_transmitida_ha_dias_nao_gera_alerta() -> None:
+    # 96 mm em 24 h, mas a última leitura tem 60 h: não descreve a situação de agora.
+    serie = _serie_chuva_ate(AGORA - timedelta(hours=60), 4.0, 24)
+
+    assert AvaliadorAlertas([CHUVA]).avaliar({Grandeza.CHUVA: serie}, None, AGORA) is None
+    contexto = ContextoAvaliacao({Grandeza.CHUVA: serie}, AGORA)
+    assert not CHUVA.possui_dados(contexto)
+
+
+def test_chuva_acumulada_conta_a_janela_que_termina_agora() -> None:
+    # 24 leituras de 4 mm terminando há 3 h: só 21 delas caem nas últimas 24 h.
+    serie = _serie_chuva_ate(AGORA - timedelta(hours=3), 4.0, 24)
+    contexto = ContextoAvaliacao({Grandeza.CHUVA: serie}, AGORA)
+
+    assert CHUVA.avaliar(contexto) is Severidade.EMERGENCIA
+    assert "84.0 mm" in CHUVA.descrever(Severidade.EMERGENCIA, contexto)
+
+
+def test_cota_com_leitura_antiga_fica_sem_dados() -> None:
+    antiga = _serie_nivel_em(AGORA - COTA.validade_leitura - timedelta(minutes=1), 520)
+    recente = _serie_nivel_em(AGORA - timedelta(hours=1), 520)
+
+    assert not COTA.possui_dados(ContextoAvaliacao({Grandeza.NIVEL: antiga}, AGORA))
+    assert COTA.avaliar(ContextoAvaliacao({Grandeza.NIVEL: recente}, AGORA)) is (
+        Severidade.EMERGENCIA
+    )
+
+
+def test_leitura_posterior_ao_relogio_do_servidor_continua_valendo() -> None:
+    serie = _serie_nivel_em(AGORA + timedelta(hours=2), 450)
+
+    assert COTA.avaliar(ContextoAvaliacao({Grandeza.NIVEL: serie}, AGORA)) is Severidade.ALERTA
+
+
+def test_leitura_no_limite_da_tolerancia_de_relogio_continua_valendo() -> None:
+    serie = _serie_nivel_em(AGORA + COTA.tolerancia_relogio, 450)
+
+    assert COTA.avaliar(ContextoAvaliacao({Grandeza.NIVEL: serie}, AGORA)) is Severidade.ALERTA
+
+
+def test_leitura_alem_da_tolerancia_de_relogio_e_ignorada() -> None:
+    adiantada = MedicaoNivel(COD, AGORA + COTA.tolerancia_relogio + timedelta(minutes=1), 520)
+    so_adiantada = SerieTemporal(COD, Grandeza.NIVEL, [adiantada])
+    com_atual = SerieTemporal(
+        COD, Grandeza.NIVEL, [MedicaoNivel(COD, AGORA - timedelta(hours=1), 100), adiantada]
+    )
+
+    assert not COTA.possui_dados(ContextoAvaliacao({Grandeza.NIVEL: so_adiantada}, AGORA))
+    contexto = ContextoAvaliacao({Grandeza.NIVEL: com_atual}, AGORA)
+    assert COTA.avaliar(contexto) is Severidade.NORMAL
+    assert COTA.medicao_gatilho(contexto).valor == 100
+
+
+def test_chuva_adiantada_alem_da_tolerancia_nao_entra_no_acumulado() -> None:
+    serie = _serie_chuva_ate(AGORA, 1.0, 24)
+    serie.adicionar(MedicaoChuva(COD, AGORA + timedelta(hours=10), 100.0))
+
+    assert CHUVA.avaliar(ContextoAvaliacao({Grandeza.CHUVA: serie}, AGORA)) is Severidade.NORMAL
+
+
+def test_estacao_que_para_de_transmitir_mantem_o_alerta_ativo() -> None:
+    ativo = Alerta(COD, Severidade.EMERGENCIA, "Rio acima da cota", emitido_em=AGORA)
+    sem_leitura = {Grandeza.NIVEL: SerieTemporal(COD, Grandeza.NIVEL, [])}
+    leitura_antiga = {Grandeza.NIVEL: _serie_nivel_em(AGORA - timedelta(hours=12), 520)}
+
+    for series in (sem_leitura, leitura_antiga):
+        assert AvaliadorAlertas([COTA]).avaliar(series, ativo, AGORA + timedelta(hours=1)) is None
+        assert ativo.ativo
+
+
+def test_alerta_so_encerra_quando_todas_as_regras_observadas_tem_dados() -> None:
+    ativo = Alerta(COD, Severidade.ALERTA, "Rio acima da cota", emitido_em=AGORA)
+    nivel_normal = _serie_nivel_em(AGORA, 100)
+    sem_chuva = SerieTemporal(COD, Grandeza.CHUVA, [])
+    avaliador = AvaliadorAlertas([COTA, CHUVA])
+
+    resultado = avaliador.avaliar_regras(
+        {Grandeza.NIVEL: nivel_normal, Grandeza.CHUVA: sem_chuva}, agora=AGORA
+    )
+    assert resultado.severidade is Severidade.NORMAL
+    assert resultado.regras_sem_dados == 1
+    assert (
+        avaliador.avaliar({Grandeza.NIVEL: nivel_normal, Grandeza.CHUVA: sem_chuva}, ativo, AGORA)
+        is None
+    )
+
+    chuva_fraca = _serie_chuva_ate(AGORA, 0.1, 24)
+    encerrado = avaliador.avaliar(
+        {Grandeza.NIVEL: nivel_normal, Grandeza.CHUVA: chuva_fraca}, ativo, AGORA
+    )
+    assert encerrado is ativo
+    assert ativo.status is StatusAlerta.ENCERRADO
+
+
+def test_falta_de_previsao_nao_impede_o_encerramento() -> None:
+    previsao = RegraChuvaPrevisao(COD, Coordenada(-23.5, -46.6), timedelta(hours=24), 30, 50, 80)
+    ativo = Alerta(COD, Severidade.ATENCAO, "Rio acima da cota", emitido_em=AGORA)
+
+    encerrado = AvaliadorAlertas([COTA, previsao]).avaliar(
+        {Grandeza.NIVEL: _serie_nivel_em(AGORA, 100)}, ativo, AGORA, previsoes_chuva=None
+    )
+
+    assert encerrado is ativo
+    assert ativo.status is StatusAlerta.ENCERRADO

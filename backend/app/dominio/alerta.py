@@ -19,6 +19,16 @@ from app.dominio.tempo import agora_utc, exigir_utc
 
 _ROTULO_ATENCAO = "atenção"
 
+# Idade máxima da última leitura para ela valer como estado atual da estação. A
+# telemetria da ANA transmite a cada 15 min a 1 h; sem leitura nesse prazo, a regra fica
+# "sem dados" em vez de avaliar uma situação que pode ter mudado.
+VALIDADE_LEITURA = timedelta(hours=6)
+
+# Quanto uma leitura pode estar à frente de `agora` e ainda valer. Cobre diferença de
+# relógio e o caso de um horário em UTC tratado como horário de Brasília (UTC-3). Uma
+# leitura mais adiantada que isso é tratada como erro da fonte e ignorada.
+TOLERANCIA_RELOGIO = timedelta(hours=3)
+
 
 @dataclass(frozen=True, slots=True)
 class ContextoAvaliacao:
@@ -49,6 +59,9 @@ class LimitesClassificacao:
 
 
 class RegraAlerta(ABC):
+    validade_leitura: timedelta = VALIDADE_LEITURA
+    tolerancia_relogio: timedelta = TOLERANCIA_RELOGIO
+
     def __init__(self, codigo_estacao: int, *, id: int | None = None, ativa: bool = True) -> None:
         self.id = id
         self.codigo_estacao = codigo_estacao
@@ -91,7 +104,33 @@ class RegraAlerta(ABC):
         if serie is None:
             raise DadoInvalido(f"série de {self.grandeza} ausente")
         self._validar_serie(serie)
+        if isinstance(entrada, ContextoAvaliacao):
+            return self._recente(serie, entrada.agora)
         return serie
+
+    def _janela_avaliacao(self) -> timedelta:
+        """Período antes de `agora` cujas leituras a regra considera."""
+        return self.validade_leitura
+
+    def _recente(self, serie: SerieTemporal, agora: datetime) -> SerieTemporal:
+        """Leituras da janela que termina em `agora`; vazia se a última for antiga demais.
+
+        Uma leitura posterior a `agora` até `tolerancia_relogio` (relógios ou fusos
+        diferentes entre a fonte e o servidor) não é descartada: a janela termina no que
+        vier por último. Leituras mais adiantadas que isso são ignoradas.
+        """
+        limite_futuro = agora + self.tolerancia_relogio
+        validas = [m for m in serie.medicoes if m.data_hora_utc <= limite_futuro]
+        if not validas or validas[-1].data_hora_utc < agora - self.validade_leitura:
+            return SerieTemporal(serie.codigo_estacao, serie.grandeza, [])
+        fim = max(agora, validas[-1].data_hora_utc)
+        inicio = fim - self._janela_avaliacao()
+        # Início aberto, como em `SerieTemporal.acumulado`: 24 h são (fim - 24 h, fim].
+        return SerieTemporal(
+            serie.codigo_estacao,
+            serie.grandeza,
+            [m for m in validas if inicio < m.data_hora_utc],
+        )
 
     def _validar_serie(self, serie: SerieTemporal) -> None:
         if serie.codigo_estacao != self.codigo_estacao or serie.grandeza != self.grandeza:
@@ -209,6 +248,9 @@ class RegraChuvaAcumulada(RegraAlerta):
     @property
     def grandeza(self) -> Grandeza:
         return Grandeza.CHUVA
+
+    def _janela_avaliacao(self) -> timedelta:
+        return self.janela
 
     def avaliar(self, entrada: SerieTemporal | ContextoAvaliacao) -> Severidade:
         serie = self._serie(entrada)
@@ -345,6 +387,9 @@ class AvaliacaoDeSituacao:
     """Resultado agregado; em empates, preserva a ordem original das regras."""
 
     fatores: tuple[FatorAvaliacao, ...] = ()
+    # Regras de série observada que não tinham leitura recente; com alguma, a avaliação
+    # não basta para dizer que a situação normalizou.
+    regras_sem_dados: int = 0
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -448,10 +493,14 @@ class AvaliadorAlertas:
         severidade = resultado.severidade
 
         if severidade is Severidade.NORMAL:
-            if ativo is not None and ativo.ativo:
-                ativo.encerrar(agora)
-                return ativo
-            return None
+            if ativo is None or not ativo.ativo:
+                return None
+            if resultado.regras_sem_dados:
+                # Estação sem leitura recente (pane, falta de energia, cheia que danificou
+                # o equipamento): manter o alerta em vez de declarar normalidade.
+                return None
+            ativo.encerrar(agora)
+            return ativo
 
         fator = resultado.fator_mais_grave
         if fator is None:
@@ -496,8 +545,12 @@ class AvaliadorAlertas:
             tuple(previsoes_chuva) if previsoes_chuva is not None else None,
         )
         fatores = []
+        sem_dados = 0
         for regra in self.regras:
             if not regra.possui_dados(contexto):
+                # A previsão é complementar: sem ela, as regras observadas ainda decidem.
+                if regra.usa_serie:
+                    sem_dados += 1
                 continue
             severidade = regra.avaliar(contexto)
             if severidade > Severidade.NORMAL:
@@ -509,4 +562,4 @@ class AvaliadorAlertas:
                         regra.medicao_gatilho(contexto),
                     )
                 )
-        return AvaliacaoDeSituacao(tuple(fatores))
+        return AvaliacaoDeSituacao(tuple(fatores), regras_sem_dados=sem_dados)
