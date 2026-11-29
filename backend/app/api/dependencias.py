@@ -97,13 +97,16 @@ def criar_fonte(relogio: Callable[[], datetime] = agora_utc) -> FonteDadosHidrol
 def criar_repositorios(
     tipo: str | None = None,
     url: str | None = None,
-    regras: Iterable[RegraAlerta] = (),
+    regras: Iterable[RegraAlerta] | None = None,
 ) -> Repositorios:
     """Escolhe repositórios por `REPO=memoria|sql` e `DATABASE_URL` no caso SQL.
 
     `regras` são as regras de alerta iniciais, que vêm da fonte (`regras_iniciais`):
     as de exemplo só fazem sentido com a fonte simulada.
     """
+    if regras is None:
+        arquivo = arquivo_regras()
+        regras = regras_de_exemplo(arquivo) if arquivo is not None else ()
     if (tipo or tipo_repositorio()) == "sql":
         return repositorios_sql(BancoDeDados(url or url_banco()), regras)
     return Repositorios(

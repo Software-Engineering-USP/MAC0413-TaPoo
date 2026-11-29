@@ -54,7 +54,9 @@ class LimitesClassificacao:
     unidade: str
     atencao: float
     alerta: float
-    emergencia: float
+    # `None` quando a regra não tem um limite de emergência (ex.: estação sem cota de
+    # inundação oficial); a regra então chega no máximo a ALERTA.
+    emergencia: float | None
     janela_horas: float | None = None
 
 
@@ -152,20 +154,29 @@ def _validar_crescente(*limites: float) -> None:
 
 
 class RegraCotaReferencia(RegraAlerta):
-    """Compara o nível mais recente com as cotas de atenção, alerta e inundação."""
+    """Compara o nível mais recente com as cotas de atenção, alerta e inundação.
+
+    A cota de inundação é opcional: muitas estações só têm cotas de atenção e alerta
+    publicadas (como as de permanência 10 % e 5 % dos boletins da Sala de Situação da
+    ANA). Sem ela, a regra não afirma inundação e chega no máximo a ALERTA.
+    """
 
     def __init__(
         self,
         codigo_estacao: int,
         cota_atencao_cm: float,
         cota_alerta_cm: float,
-        cota_inundacao_cm: float,
+        cota_inundacao_cm: float | None = None,
         *,
         id: int | None = None,
         ativa: bool = True,
     ) -> None:
         super().__init__(codigo_estacao, id=id, ativa=ativa)
-        _validar_crescente(cota_atencao_cm, cota_alerta_cm, cota_inundacao_cm)
+        _validar_crescente(
+            cota_atencao_cm,
+            cota_alerta_cm,
+            *(() if cota_inundacao_cm is None else (cota_inundacao_cm,)),
+        )
         self.cota_atencao_cm = cota_atencao_cm
         self.cota_alerta_cm = cota_alerta_cm
         self.cota_inundacao_cm = cota_inundacao_cm
@@ -179,14 +190,13 @@ class RegraCotaReferencia(RegraAlerta):
         ultimo = serie.ultimo()
         if ultimo is None:
             return Severidade.NORMAL
-        return _classificar(
-            ultimo.valor,
-            [
-                (self.cota_atencao_cm, Severidade.ATENCAO),
-                (self.cota_alerta_cm, Severidade.ALERTA),
-                (self.cota_inundacao_cm, Severidade.EMERGENCIA),
-            ],
-        )
+        limites = [
+            (self.cota_atencao_cm, Severidade.ATENCAO),
+            (self.cota_alerta_cm, Severidade.ALERTA),
+        ]
+        if self.cota_inundacao_cm is not None:
+            limites.append((self.cota_inundacao_cm, Severidade.EMERGENCIA))
+        return _classificar(ultimo.valor, limites)
 
     def limites(self) -> LimitesClassificacao:
         return LimitesClassificacao(
@@ -214,8 +224,9 @@ class RegraCotaReferencia(RegraAlerta):
         cotas = {
             Severidade.ATENCAO: (_ROTULO_ATENCAO, self.cota_atencao_cm),
             Severidade.ALERTA: ("alerta", self.cota_alerta_cm),
-            Severidade.EMERGENCIA: ("inundação", self.cota_inundacao_cm),
         }
+        if self.cota_inundacao_cm is not None:
+            cotas[Severidade.EMERGENCIA] = ("inundação", self.cota_inundacao_cm)
         nome_cota, valor_cota = cotas[severidade]
         return (
             f"Rio acima da cota de {nome_cota} ({ultimo.valor:.0f} cm, limite {valor_cota:.0f} cm)"

@@ -684,7 +684,7 @@ Valores: `CHUVA`, `NIVEL`, `VAZAO`.
 | `janela_horas` | `number` \| `null` | sim |
 | `atencao` | `number` | sim |
 | `alerta` | `number` | sim |
-| `emergencia` | `number` | sim |
+| `emergencia` | `number` \| `null` | sim |
 
 <a id="medicaoout"></a>
 
