@@ -50,7 +50,8 @@ def test_preflight_libera_o_cabecalho_de_autorizacao(cliente_cors: TestClient) -
     resposta = cliente_cors.options("/auth/me", headers=cabecalhos)
     assert resposta.status_code == 200
     permitidos = resposta.headers["access-control-allow-headers"].lower()
-    assert "authorization" in permitidos and "content-type" in permitidos
+    assert "authorization" in permitidos
+    assert "content-type" in permitidos
     # Sem cookies: a sessão vai no cabeçalho, então a API não libera credenciais.
     assert "access-control-allow-credentials" not in resposta.headers
 

@@ -13,7 +13,9 @@ def test_gerar_e_verificar() -> None:
 
 def test_mesma_senha_gera_hashes_diferentes() -> None:
     hasher = hasher_rapido()
-    assert hasher.gerar("senha-secreta") != hasher.gerar("senha-secreta")
+    primeiro = hasher.gerar("senha-secreta")
+    segundo = hasher.gerar("senha-secreta")
+    assert primeiro != segundo
 
 
 def test_hash_ilegivel_nao_lanca() -> None:

@@ -35,8 +35,9 @@ def test_credencial_ida_e_volta_e_troca(repos: Repositorios) -> None:
 
 
 def test_credencial_de_usuario_inexistente_e_recusada(repos: Repositorios) -> None:
+    inexistente = uuid4()
     with pytest.raises(UsuarioNaoEncontrado):
-        repos.credenciais.salvar(uuid4(), "hash")
+        repos.credenciais.salvar(inexistente, "hash")
 
 
 def test_remover_usuario_remove_a_credencial(repos: Repositorios) -> None:
@@ -58,8 +59,9 @@ def test_sessao_ida_e_volta_pelo_hash(repos: Repositorios) -> None:
 
 
 def test_sessao_de_usuario_inexistente_e_recusada(repos: Repositorios) -> None:
+    sem_dono = Sessao(uuid4(), "h", T0, T0 + timedelta(days=1))
     with pytest.raises(UsuarioNaoEncontrado):
-        repos.sessoes.salvar(Sessao(uuid4(), "h", T0, T0 + timedelta(days=1)))
+        repos.sessoes.salvar(sem_dono)
 
 
 def test_remover_sessao(repos: Repositorios) -> None:

@@ -76,7 +76,8 @@ def test_cadastro_cria_usuario_credencial_e_sessao(repos, relogio) -> None:
     assert aberta.expira_em == T0 + timedelta(days=7)
     assert repos.usuarios.por_email("ana@exemplo.com") == aberta.usuario
     senha_hash = repos.credenciais.hash_da_senha(aberta.usuario.id)
-    assert senha_hash is not None and SENHA not in senha_hash
+    assert senha_hash is not None
+    assert SENHA not in senha_hash
     # O banco guarda só o hash do token.
     assert repos.sessoes.por_token_hash(aberta.token) is None
     assert repos.sessoes.por_token_hash(hash_do_token(aberta.token)) is not None
@@ -90,8 +91,9 @@ def test_cadastro_com_email_repetido_e_recusado(repos, relogio) -> None:
 
 
 def test_cadastro_com_senha_curta_nao_cria_nada(repos, relogio) -> None:
+    autenticacao = servico(repos, relogio)
     with pytest.raises(DadoInvalido, match="senha"):
-        servico(repos, relogio).cadastrar("Ana", "ana@exemplo.com", "curta")
+        autenticacao.cadastrar("Ana", "ana@exemplo.com", "curta")
     assert repos.usuarios.por_email("ana@exemplo.com") is None
 
 
@@ -114,8 +116,9 @@ def test_login_com_senha_errada(repos, relogio) -> None:
 
 def test_login_sem_conta_da_o_mesmo_erro_e_tambem_confere_a_senha(repos, relogio) -> None:
     hasher = HasherContador()
+    contando = servico(repos, relogio, hasher)
     with pytest.raises(CredenciaisInvalidas) as sem_conta:
-        servico(repos, relogio, hasher).entrar("ninguem@exemplo.com", SENHA)
+        contando.entrar("ninguem@exemplo.com", SENHA)
     assert hasher.verificacoes == 1
 
     autenticacao = servico(repos, relogio)
@@ -160,8 +163,9 @@ def test_login_atualiza_hash_com_parametros_antigos(repos, relogio) -> None:
 
 
 def test_token_desconhecido_e_invalido(repos, relogio) -> None:
+    autenticacao = servico(repos, relogio)
     with pytest.raises(SessaoInvalida):
-        servico(repos, relogio).usuario_da_sessao("qualquer-coisa")
+        autenticacao.usuario_da_sessao("qualquer-coisa")
 
 
 def test_sessao_expirada_e_invalida_e_apagada(repos, relogio) -> None:
@@ -201,11 +205,7 @@ def test_limpar_sessoes_expiradas(repos, relogio) -> None:
 
 
 def test_duracao_da_sessao_precisa_ser_positiva(repos) -> None:
+    hasher = hasher_rapido()
+    zero = timedelta(0)
     with pytest.raises(ValueError, match="duração"):
-        Autenticacao(
-            repos.usuarios,
-            repos.credenciais,
-            repos.sessoes,
-            hasher_rapido(),
-            duracao_sessao=timedelta(0),
-        )
+        Autenticacao(repos.usuarios, repos.credenciais, repos.sessoes, hasher, duracao_sessao=zero)

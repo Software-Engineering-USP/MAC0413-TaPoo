@@ -44,10 +44,22 @@ def test_sessao_precisa_expirar_depois_de_criada() -> None:
         Sessao(uuid4(), "abc", T0, T0)
 
 
-def test_sessao_exige_hash_e_datas_com_fuso() -> None:
+DONO = uuid4()
+AMANHA = T0 + timedelta(days=1)
+SEM_FUSO = datetime(2026, 1, 1)
+
+
+def test_sessao_exige_hash() -> None:
     with pytest.raises(DadoInvalido, match="hash"):
-        Sessao(uuid4(), "", T0, T0 + timedelta(days=1))
+        Sessao(DONO, "", T0, AMANHA)
+
+
+def test_sessao_exige_criada_em_com_fuso() -> None:
     with pytest.raises(DadoInvalido, match="criada_em"):
-        Sessao(uuid4(), "abc", datetime(2026, 1, 1), T0 + timedelta(days=1))
+        Sessao(DONO, "abc", SEM_FUSO, AMANHA)
+
+
+def test_expirada_exige_agora_com_fuso() -> None:
+    sessao = Sessao(DONO, "abc", T0, AMANHA)
     with pytest.raises(DadoInvalido, match="agora"):
-        Sessao(uuid4(), "abc", T0, T0 + timedelta(days=1)).expirada(datetime(2026, 1, 2))
+        sessao.expirada(SEM_FUSO)
