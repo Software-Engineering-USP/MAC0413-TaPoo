@@ -583,8 +583,9 @@ export default function MapView({
       controller = new AbortController();
       const { signal } = controller;
       try {
-        const alerts = (await listarAlertasAtivos({ signal }))
-          .filter((alert) => alertAreaColors[alert.severidade])
+        const alerts = (await listarAlertasAtivos({ signal })).filter(
+          (alert) => alertAreaColors[alert.severidade],
+        );
         const areas = await Promise.all(
           alerts.map(async (alert) => {
             const codigo = alert.codigo_estacao;
