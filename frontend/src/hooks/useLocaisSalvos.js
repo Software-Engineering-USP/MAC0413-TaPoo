@@ -283,7 +283,13 @@ export default function useLocaisSalvos({ token, conta }) {
   }, [usuarioId]);
 
   return {
-    places: logado ? locaisConta : locaisNavegador,
+    // Até carregar a conta atual, nunca reaproveita em tela os locais mantidos
+    // no estado da conta anterior (inclusive se a nova consulta falhar).
+    places: logado
+      ? carregadaPara === usuarioId
+        ? locaisConta
+        : []
+      : locaisNavegador,
     modo: logado ? "conta" : "navegador",
     estado,
     erro,
