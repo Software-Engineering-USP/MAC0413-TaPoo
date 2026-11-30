@@ -13,10 +13,12 @@ import {
   mockEntrar,
   mockListActiveAlerts,
   mockListNearbyStations,
+  mockListNotificationPreferences,
   mockListStationAlertHistory,
   mockListStationMeasurements,
   mockListStations,
   mockObterConta,
+  mockSaveNotificationPreference,
 } from "./mocks";
 import { ApiError } from "./erros";
 
@@ -267,5 +269,71 @@ describe("API simulada", () => {
     await expect(mockEncerrarSessao("token-salvo")).rejects.toMatchObject({
       status: 401,
     });
+  });
+});
+
+describe("preferências de notificação simuladas", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  it("começa desligada e persiste o que for salvo no navegador", async () => {
+    await expect(mockListNotificationPreferences()).resolves.toEqual([
+      expect.objectContaining({ canal: "EMAIL", ativa: false }),
+    ]);
+    await expect(
+      mockSaveNotificationPreference("EMAIL", {
+        ativa: true,
+        severidade_minima: "ATENCAO",
+      }),
+    ).resolves.toEqual({
+      canal: "EMAIL",
+      ativa: true,
+      severidade_minima: "ATENCAO",
+      severidade_minima_rotulo: "Atenção",
+    });
+    await expect(mockListNotificationPreferences()).resolves.toEqual([
+      expect.objectContaining({ ativa: true, severidade_minima: "ATENCAO" }),
+    ]);
+  });
+
+  it("ignora armazenamento corrompido ou de outro canal", async () => {
+    localStorage.setItem("aquaWatchNotificationPreferences", "{");
+    await expect(mockListNotificationPreferences()).resolves.toEqual([
+      expect.objectContaining({ ativa: false }),
+    ]);
+    localStorage.setItem(
+      "aquaWatchNotificationPreferences",
+      JSON.stringify({ canal: "SMS", ativa: true }),
+    );
+    await expect(mockListNotificationPreferences()).resolves.toEqual([
+      expect.objectContaining({ canal: "EMAIL", ativa: false }),
+    ]);
+  });
+
+  it.each([
+    ["SMS", { ativa: true, severidade_minima: "ALERTA" }],
+    ["EMAIL", { ativa: true, severidade_minima: "NORMAL" }],
+    ["EMAIL", { ativa: "sim", severidade_minima: "ALERTA" }],
+  ])("recusa preferência inválida %#", async (canal, preferencia) => {
+    await expect(
+      mockSaveNotificationPreference(canal, preferencia),
+    ).rejects.toMatchObject({ status: 422 });
+  });
+
+  it("avisa quando o navegador não deixa salvar", async () => {
+    const setItem = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new Error("cheio");
+      });
+    await expect(
+      mockSaveNotificationPreference("EMAIL", {
+        ativa: false,
+        severidade_minima: "ALERTA",
+      }),
+    ).rejects.toBeInstanceOf(ApiError);
+    setItem.mockRestore();
   });
 });

@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usaApiReal } from "../api/cliente";
+import NotificationSettings from "./NotificationSettings";
+
+const SECOES_DA_CONTA = [
+  ["conta", "Conta"],
+  ["notificacoes", "Notificações"],
+];
 
 function tituloDoDialogo(account, sessionNeedsRecovery) {
   if (account) return "Sua conta";
@@ -9,6 +15,9 @@ function tituloDoDialogo(account, sessionNeedsRecovery) {
 
 function AccountDetails({
   account,
+  token,
+  section,
+  setSection,
   statusMessage,
   focusRef,
   onClose,
@@ -20,28 +29,63 @@ function AccountDetails({
         <p className="font-semibold text-slate-800">{account.nome}</p>
         <p className="mt-1 text-sm text-slate-600">{account.email}</p>
       </div>
+      <fieldset className="grid grid-cols-2 rounded-xl bg-slate-100 p-1 text-sm">
+        <legend className="sr-only">Seções da conta</legend>
+        {SECOES_DA_CONTA.map(([value, label]) => {
+          const selected = section === value;
+          const buttonClass = selected
+            ? "rounded-lg bg-white px-3 py-2 font-semibold text-sky-800 shadow-sm"
+            : "rounded-lg px-3 py-2 font-semibold text-slate-700 hover:text-slate-900";
+
+          return (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setSection(value)}
+              className={buttonClass}
+              aria-pressed={selected}
+            >
+              {label}
+            </button>
+          );
+        })}
+      </fieldset>
       {statusMessage && (
         <output className="block text-xs leading-relaxed text-slate-700">
           {statusMessage}
         </output>
       )}
-      <div className="flex justify-between gap-3">
-        <button
-          type="button"
-          ref={focusRef}
-          onClick={() => void onSignOut()}
-          className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-        >
-          Sair da conta
-        </button>
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded-xl bg-sky-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-800"
-        >
-          Concluir
-        </button>
-      </div>
+      {section === "notificacoes" ? (
+        <NotificationSettings token={token} email={account.email} />
+      ) : (
+        <AccountActions
+          focusRef={focusRef}
+          onClose={onClose}
+          onSignOut={onSignOut}
+        />
+      )}
+    </div>
+  );
+}
+
+function AccountActions({ focusRef, onClose, onSignOut }) {
+  return (
+    <div className="flex justify-between gap-3">
+      <button
+        type="button"
+        ref={focusRef}
+        onClick={() => void onSignOut()}
+        className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+      >
+        Sair da conta
+      </button>
+      <button
+        type="button"
+        onClick={onClose}
+        className="rounded-xl bg-sky-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-800"
+      >
+        Concluir
+      </button>
     </div>
   );
 }
@@ -213,6 +257,9 @@ function AccountAccessForm({
 
 function AccountDialogContent({
   account,
+  token,
+  section,
+  setSection,
   sessionNeedsRecovery,
   statusMessage,
   sessionStatus,
@@ -226,6 +273,9 @@ function AccountDialogContent({
     return (
       <AccountDetails
         account={account}
+        token={token}
+        section={section}
+        setSection={setSection}
         statusMessage={statusMessage}
         focusRef={focusRef}
         onClose={onClose}
@@ -262,6 +312,7 @@ export default function AccountDialog({
 }) {
   const focusRef = useRef(null);
   const titleRef = useRef(null);
+  const [section, setSection] = useState("conta");
   const [mode, setMode] = useState("entrar");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -276,6 +327,7 @@ export default function AccountDialog({
   const close = useCallback(() => {
     setPassword("");
     setError("");
+    setSection("conta");
     onClose();
   }, [onClose]);
 
@@ -355,6 +407,9 @@ export default function AccountDialog({
 
         <AccountDialogContent
           account={account}
+          token={token}
+          section={section}
+          setSection={setSection}
           sessionNeedsRecovery={sessionNeedsRecovery}
           statusMessage={statusMessage}
           sessionStatus={sessionStatus}

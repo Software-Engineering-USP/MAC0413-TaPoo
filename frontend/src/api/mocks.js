@@ -516,3 +516,67 @@ export function mockEncerrarSessao(token) {
     return null;
   });
 }
+
+const NOTIFICATION_PREFERENCES_KEY = "aquaWatchNotificationPreferences";
+const DEFAULT_EMAIL_PREFERENCE = {
+  canal: "EMAIL",
+  ativa: false,
+  severidade_minima: "ALERTA",
+  severidade_minima_rotulo: "Alerta",
+};
+const NOTIFICATION_SEVERITIES = {
+  ATENCAO: "Atenção",
+  ALERTA: "Alerta",
+  EMERGENCIA: "Emergência",
+};
+
+function readNotificationPreference() {
+  try {
+    const saved = localStorage.getItem(NOTIFICATION_PREFERENCES_KEY);
+    if (saved) {
+      const preference = JSON.parse(saved);
+      if (preference?.canal === "EMAIL") return preference;
+    }
+  } catch {
+    // Mantém a preferência padrão se o armazenamento local estiver indisponível.
+  }
+  return DEFAULT_EMAIL_PREFERENCE;
+}
+
+/** GET /me/notificacoes — preferência local para desenvolvimento sem API. */
+export function mockListNotificationPreferences({ signal } = {}) {
+  return mockResult(signal, () => [readNotificationPreference()]);
+}
+
+/** PUT /me/notificacoes/{canal} — persiste a preferência simulada no navegador. */
+export function mockSaveNotificationPreference(
+  canal,
+  { ativa, severidade_minima },
+  { signal } = {},
+) {
+  return mockResult(signal, () => {
+    const rotulo = NOTIFICATION_SEVERITIES[severidade_minima];
+    if (canal !== "EMAIL" || !rotulo || typeof ativa !== "boolean") {
+      throw validationError("Preferência de notificação inválida.");
+    }
+
+    const preference = {
+      canal,
+      ativa,
+      severidade_minima,
+      severidade_minima_rotulo: rotulo,
+    };
+    try {
+      localStorage.setItem(
+        NOTIFICATION_PREFERENCES_KEY,
+        JSON.stringify(preference),
+      );
+    } catch {
+      throw new ApiError(
+        "Não foi possível salvar a preferência neste navegador.",
+        500,
+      );
+    }
+    return preference;
+  });
+}
