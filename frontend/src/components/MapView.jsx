@@ -204,17 +204,22 @@ function stationMarker(station, onOpenStation, onSelectStation) {
     .on("click", () => onSelectStation?.(station));
 }
 
+const numberFormat = new Intl.NumberFormat("pt-BR");
+
+function countStations(count, singular, plural) {
+  return `${numberFormat.format(count)} ${count === 1 ? singular : plural}`;
+}
+
 function stationSearchSummary(total, shown, uf) {
   if (total === 0) return "Nenhuma estação encontrada.";
-  const withoutCoordinates = total - shown;
   if (shown === 0) {
-    return `Foram encontradas ${total} estações, mas nenhuma tem coordenadas válidas para exibir.`;
+    return `${countStations(total, "estação encontrada", "estações encontradas")}, mas nenhuma tem coordenadas válidas para exibir.`;
   }
-  const count = new Intl.NumberFormat("pt-BR").format(shown);
+  const withoutCoordinates = total - shown;
   if (withoutCoordinates > 0) {
-    return `${count} estação(ões) exibida(s) em ${uf}; ${withoutCoordinates} sem coordenadas válidas.`;
+    return `${countStations(shown, "estação exibida", "estações exibidas")} em ${uf}; ${numberFormat.format(withoutCoordinates)} sem coordenadas válidas.`;
   }
-  return `${count} estação(ões) encontrada(s) em ${uf}. Selecione um marcador para ver os detalhes.`;
+  return `${countStations(shown, "estação encontrada", "estações encontradas")} em ${uf}. Selecione um marcador para ver os detalhes.`;
 }
 
 function nearbySearchMessage(stationCount, stationCountLabel) {
