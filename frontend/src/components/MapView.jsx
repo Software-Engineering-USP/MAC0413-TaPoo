@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import L from "leaflet";
+import "leaflet.markercluster";
 import {
   listarAlertasAtivos,
   listarEstacoes,
@@ -25,6 +26,8 @@ const stationSeverities = {
 };
 
 const RAIO_BUSCA_PROXIMA_KM = 5;
+
+const ORDEM_SEVERIDADE = ["NORMAL", "ATENCAO", "ALERTA", "EMERGENCIA"];
 
 // Cores das áreas sob alerta; as mesmas dos marcadores de estação.
 const alertAreaColors = {
@@ -114,6 +117,29 @@ function stationIcon(severity) {
   });
 }
 
+// O grupo herda a cor da estação mais grave entre as agrupadas, para um
+// alerta não sumir dentro de um cluster de estações normais.
+function clusterIcon(cluster) {
+  const severity = cluster
+    .getAllChildMarkers()
+    .map((marker) => marker.options.severity)
+    .reduce(
+      (worst, current) =>
+        ORDEM_SEVERIDADE.indexOf(current) > ORDEM_SEVERIDADE.indexOf(worst)
+          ? current
+          : worst,
+      "NORMAL",
+    );
+  const style = stationSeverities[severity] || stationSeverities.NORMAL;
+  const count = cluster.getChildCount();
+  const size = count < 10 ? 34 : count < 100 ? 40 : 46;
+  return L.divIcon({
+    className: `station-marker station-cluster station-marker-${style.className}`,
+    html: `<span>${count}</span>`,
+    iconSize: [size, size],
+  });
+}
+
 function stationCoordinates(station) {
   const latitude = Number(station.latitude);
   const longitude = Number(station.longitude);
@@ -164,6 +190,7 @@ function stationMarker(station, onOpenStation, onSelectStation) {
 
   return L.marker(coordinates, {
     icon: stationIcon(station.severidade),
+    severity: station.severidade,
     title: `${name} — ${severity}`,
     alt: `${name}, severidade ${severity}`,
   })
@@ -171,27 +198,17 @@ function stationMarker(station, onOpenStation, onSelectStation) {
     .on("click", () => onSelectStation?.(station));
 }
 
-function stationSearchSummary(
-  total,
-  withCoordinates,
-  withoutCoordinates,
-  shown,
-  uf,
-) {
+function stationSearchSummary(total, shown, uf) {
   if (total === 0) return "Nenhuma estação encontrada.";
-  if (withCoordinates === 0) {
+  const withoutCoordinates = total - shown;
+  if (shown === 0) {
     return `Foram encontradas ${total} estações, mas nenhuma tem coordenadas válidas para exibir.`;
   }
-  if (withCoordinates > shown && withoutCoordinates > 0) {
-    return `Exibindo ${shown} de ${withCoordinates} estações com coordenadas válidas em ${uf}; ${withoutCoordinates} sem coordenadas válidas.`;
-  }
-  if (withCoordinates > shown) {
-    return `Exibindo ${shown} de ${withCoordinates} estações com coordenadas válidas em ${uf}. Refine a busca para ver outras.`;
-  }
+  const count = new Intl.NumberFormat("pt-BR").format(shown);
   if (withoutCoordinates > 0) {
-    return `${shown} estação(ões) exibida(s) em ${uf}; ${withoutCoordinates} sem coordenadas válidas.`;
+    return `${count} estação(ões) exibida(s) em ${uf}; ${withoutCoordinates} sem coordenadas válidas.`;
   }
-  return `${shown} estação(ões) encontrada(s) em ${uf}. Selecione um marcador para ver os detalhes.`;
+  return `${count} estação(ões) encontrada(s) em ${uf}. Selecione um marcador para ver os detalhes.`;
 }
 
 function nearbySearchMessage(stationCount, stationCountLabel) {
@@ -242,6 +259,7 @@ export default function MapView({
 }) {
   const mapContainerRef = useRef(null);
   const stationLayerRef = useRef(null);
+  const locationLayerRef = useRef(null);
   const alertAreaLayerRef = useRef(null);
   const isDesktop = useIsDesktop();
   const searchInSidebar = isDesktop && Boolean(searchSlot);
@@ -292,7 +310,15 @@ export default function MapView({
 
     const riverLayer = L.layerGroup().addTo(mapInstance);
     alertAreaLayerRef.current = L.layerGroup().addTo(mapInstance);
-    stationLayerRef.current = L.featureGroup().addTo(mapInstance);
+    stationLayerRef.current = L.markerClusterGroup({
+      chunkedLoading: true,
+      showCoverageOnHover: false,
+      spiderfyOnMaxZoom: true,
+      disableClusteringAtZoom: 13,
+      maxClusterRadius: 50,
+      iconCreateFunction: clusterIcon,
+    }).addTo(mapInstance);
+    locationLayerRef.current = L.layerGroup().addTo(mapInstance);
 
     rivers.forEach((river) => {
       L.polyline(river.coordinates, {
@@ -319,6 +345,7 @@ export default function MapView({
       window.removeEventListener("resize", syncScrollWheelZoom);
       stationRequestRef.current?.abort();
       stationLayerRef.current = null;
+      locationLayerRef.current = null;
       alertAreaLayerRef.current = null;
       mapRef.current = null;
       mapInstance.remove();
@@ -345,29 +372,17 @@ export default function MapView({
       });
       if (request.signal.aborted) return;
 
-      const stationsWithCoordinates = stations.filter((station) =>
-        stationCoordinates(station),
-      );
-      const stationsWithoutCoordinates =
-        stations.length - stationsWithCoordinates.length;
-      const stationsToShow =
-        stationsWithCoordinates.length > 100
-          ? Array.from(
-              { length: 100 },
-              (_, index) =>
-                stationsWithCoordinates[
-                  Math.floor((index * stationsWithCoordinates.length) / 100)
-                ],
-            )
-          : stationsWithCoordinates;
       const layer = stationLayerRef.current;
       if (!layer) return;
 
+      const markers = stations
+        .map((station) =>
+          stationMarker(station, onOpenStation, onSelectStation),
+        )
+        .filter(Boolean);
       layer.clearLayers();
-      stationsToShow.forEach((station) => {
-        const marker = stationMarker(station, onOpenStation, onSelectStation);
-        if (marker) layer.addLayer(marker);
-      });
+      locationLayerRef.current?.clearLayers();
+      layer.addLayers(markers);
 
       const bounds = layer.getBounds();
       if (bounds.isValid()) {
@@ -375,14 +390,8 @@ export default function MapView({
       }
 
       setSearchStatus({
-        message: stationSearchSummary(
-          stations.length,
-          stationsWithCoordinates.length,
-          stationsWithoutCoordinates,
-          layer.getLayers().length,
-          uf,
-        ),
-        state: layer.getLayers().length > 0 ? "success" : "empty",
+        message: stationSearchSummary(stations.length, markers.length, uf),
+        state: markers.length > 0 ? "success" : "empty",
       });
       if (query) searchInputRef.current?.blur();
     } catch (error) {
@@ -467,6 +476,7 @@ export default function MapView({
       state: "loading",
     });
     stationLayerRef.current?.clearLayers();
+    locationLayerRef.current?.clearLayers();
 
     navigator.geolocation.getCurrentPosition(
       async ({ coords }) => {
@@ -487,8 +497,9 @@ export default function MapView({
           if (request.signal.aborted) return;
 
           const layer = stationLayerRef.current;
+          const locationLayer = locationLayerRef.current;
           const map = mapRef.current;
-          if (!layer || !map) return;
+          if (!layer || !locationLayer || !map) return;
 
           const locationMarker = L.circleMarker(
             [coords.latitude, coords.longitude],
@@ -500,9 +511,9 @@ export default function MapView({
               fillOpacity: 1,
             },
           ).bindPopup("Sua localização");
-          layer.addLayer(locationMarker);
+          locationLayer.addLayer(locationMarker);
 
-          let stationCount = 0;
+          const markers = [];
           stations.forEach((station) => {
             const marker = stationMarker(
               station,
@@ -510,16 +521,18 @@ export default function MapView({
               onSelectStation,
             );
             if (marker) {
-              stationCount += 1;
+              markers.push(marker);
               marker.bindTooltip(`${station.distancia_km} km`, {
                 direction: "top",
                 offset: [0, -14],
               });
-              layer.addLayer(marker);
             }
           });
+          layer.addLayers(markers);
+          const stationCount = markers.length;
 
           const bounds = layer.getBounds();
+          bounds.extend(locationMarker.getLatLng());
           if (bounds.isValid()) {
             map.fitBounds(bounds, { padding: [40, 40], maxZoom: 12 });
           }
@@ -568,6 +581,7 @@ export default function MapView({
     onSelectStation?.(null);
     setIsLocating(false);
     stationLayerRef.current?.clearLayers();
+    locationLayerRef.current?.clearLayers();
     searchInputRef.current?.setCustomValidity("");
     onSearchChange("");
   };
