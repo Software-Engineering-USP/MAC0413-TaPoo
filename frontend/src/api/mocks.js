@@ -350,8 +350,16 @@ export function mockGetMunicipalitySituation(uf, nome, { signal } = {}) {
   });
 }
 
-export function mockListActiveAlerts({ signal } = {}) {
-  return mockResult(signal, () => mockAlerts);
+export function mockListActiveAlerts({ uf, signal } = {}) {
+  return mockResult(signal, () => {
+    if (!uf) return mockAlerts;
+    const daUf = new Set(
+      mockStations
+        .filter((station) => station.uf === uf.toUpperCase())
+        .map((station) => station.codigo),
+    );
+    return mockAlerts.filter((alert) => daUf.has(alert.codigo_estacao));
+  });
 }
 
 export function mockListStationAlertHistory(

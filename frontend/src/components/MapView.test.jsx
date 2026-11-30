@@ -119,6 +119,8 @@ function setup(props = {}) {
     onSearch: vi.fn(),
     onOpenStation: vi.fn(),
     onSelectStation: vi.fn(),
+    selectedUf: "SP",
+    onUfChange: vi.fn(),
   };
   const view = render(<MapView {...defaults} {...props} />);
   return { ...view, props: { ...defaults, ...props } };
@@ -200,6 +202,28 @@ describe("MapView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
     await waitFor(() => expect(marker).toHaveBeenCalledOnce());
     expect(map.fitBounds).toHaveBeenCalledOnce();
+  });
+
+  it("avisa a troca de UF e recarrega as estações da UF recebida", async () => {
+    listarEstacoes.mockResolvedValue([]);
+    const { props, rerender } = setup();
+    await waitFor(() =>
+      expect(listarEstacoes).toHaveBeenCalledWith(
+        expect.objectContaining({ uf: "SP" }),
+      ),
+    );
+    fireEvent.change(screen.getByLabelText("Estado das estações"), {
+      target: { value: "RJ" },
+    });
+    expect(props.onUfChange).toHaveBeenCalledWith("RJ");
+
+    rerender(<MapView {...props} selectedUf="RJ" />);
+    expect(screen.getByLabelText("Estado das estações")).toHaveValue("RJ");
+    await waitFor(() =>
+      expect(listarEstacoes).toHaveBeenLastCalledWith(
+        expect.objectContaining({ uf: "RJ" }),
+      ),
+    );
   });
 
   it("limpa os marcadores quando o estado muda", () => {

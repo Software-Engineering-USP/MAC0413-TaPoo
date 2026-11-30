@@ -168,10 +168,10 @@ export function obterSituacaoMunicipio(uf, nome, { signal } = {}) {
 }
 
 /** GET /alertas */
-export function listarAlertasAtivos({ signal } = {}) {
+export function listarAlertasAtivos({ uf, signal } = {}) {
   return usaApiReal
-    ? getJson("/alertas", { signal })
-    : mockListActiveAlerts({ signal });
+    ? getJson("/alertas", { params: { uf }, signal })
+    : mockListActiveAlerts({ uf, signal });
 }
 
 /** GET /estacoes/{codigo}/alertas?limite= */

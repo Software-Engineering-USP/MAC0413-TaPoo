@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { listarAlertasAtivos } from "../api/cliente";
+import { descreverUf } from "../ufs";
 
 const LIMITE_EXIBIDO = 5;
 
@@ -33,13 +34,14 @@ function ordenarAlertas(alertas) {
   );
 }
 
-export default function ActiveAlertsCard() {
+export default function ActiveAlertsCard({ uf }) {
   const [estado, setEstado] = useState({ status: "carregando", alertas: [] });
 
   useEffect(() => {
     const controller = new AbortController();
+    setEstado({ status: "carregando", alertas: [] });
 
-    listarAlertasAtivos({ signal: controller.signal })
+    listarAlertasAtivos({ uf, signal: controller.signal })
       .then((alertas) => {
         if (!controller.signal.aborted) {
           setEstado({ status: "ok", alertas: ordenarAlertas(alertas) });
@@ -52,7 +54,7 @@ export default function ActiveAlertsCard() {
       });
 
     return () => controller.abort();
-  }, []);
+  }, [uf]);
 
   const { status, alertas } = estado;
   const exibidos = alertas.slice(0, LIMITE_EXIBIDO);
@@ -78,8 +80,9 @@ export default function ActiveAlertsCard() {
         )}
       </div>
       <p className="-mt-1 mb-3 text-[11px] leading-relaxed text-slate-500">
-        Todas as estações telemétricas acompanhadas pelo sistema, de qualquer
-        estado — não depende da UF selecionada no mapa.
+        {uf
+          ? `Estações monitoradas em ${descreverUf(uf)}, o estado selecionado no mapa.`
+          : "Todas as estações monitoradas pelo sistema."}
       </p>
 
       {status === "carregando" && (
@@ -100,7 +103,9 @@ export default function ActiveAlertsCard() {
 
       {status === "ok" && alertas.length === 0 && (
         <p className="text-xs text-slate-600">
-          Nenhum alerta ativo nas estações monitoradas agora.
+          {uf
+            ? `Nenhum alerta ativo nas estações de ${uf} agora.`
+            : "Nenhum alerta ativo nas estações monitoradas agora."}
         </p>
       )}
 

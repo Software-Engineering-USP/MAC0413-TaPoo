@@ -109,6 +109,7 @@ describe("cliente HTTP da API", () => {
     });
     await api.obterSituacaoMunicipio("SP", "São Paulo");
     await api.listarAlertasAtivos();
+    await api.listarAlertasAtivos({ uf: "RJ" });
     await api.listarHistoricoAlertasEstacao("123", { limite: 10 });
 
     const urls = fetchMock.mock.calls.map(([url]) => String(url));
@@ -122,6 +123,7 @@ describe("cliente HTTP da API", () => {
       "https://api.test/estacoes/123/medicoes?grandeza=NIVEL&inicio=2026-01-01&fim=2026-01-02",
       "https://api.test/municipios/SP/S%C3%A3o%20Paulo/situacao",
       "https://api.test/alertas",
+      "https://api.test/alertas?uf=RJ",
       "https://api.test/estacoes/123/alertas?limite=10",
     ]);
     expect(fetchMock.mock.calls[0][1].signal).toBe(signal);

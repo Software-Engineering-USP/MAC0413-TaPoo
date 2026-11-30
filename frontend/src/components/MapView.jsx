@@ -10,6 +10,7 @@ import {
   usaApiReal,
 } from "../api/cliente";
 import { rivers } from "../mapData";
+import { stateOptions } from "../ufs";
 import {
   INTERVALO_ATUALIZACAO_MS,
   RAIO_LOCAL_KM,
@@ -76,36 +77,6 @@ function alertAreaPopup(station, alert) {
     });
   return popup;
 }
-
-const stateOptions = [
-  ["AC", "Acre"],
-  ["AL", "Alagoas"],
-  ["AP", "Amapá"],
-  ["AM", "Amazonas"],
-  ["BA", "Bahia"],
-  ["CE", "Ceará"],
-  ["DF", "Distrito Federal"],
-  ["ES", "Espírito Santo"],
-  ["GO", "Goiás"],
-  ["MA", "Maranhão"],
-  ["MT", "Mato Grosso"],
-  ["MS", "Mato Grosso do Sul"],
-  ["MG", "Minas Gerais"],
-  ["PA", "Pará"],
-  ["PB", "Paraíba"],
-  ["PR", "Paraná"],
-  ["PE", "Pernambuco"],
-  ["PI", "Piauí"],
-  ["RJ", "Rio de Janeiro"],
-  ["RN", "Rio Grande do Norte"],
-  ["RS", "Rio Grande do Sul"],
-  ["RO", "Rondônia"],
-  ["RR", "Roraima"],
-  ["SC", "Santa Catarina"],
-  ["SP", "São Paulo"],
-  ["SE", "Sergipe"],
-  ["TO", "Tocantins"],
-];
 
 function stationIcon(severity) {
   const style = stationSeverities[severity] || stationSeverities.NORMAL;
@@ -267,6 +238,8 @@ export default function MapView({
   onOpenStation,
   onSelectStation,
   searchSlot,
+  selectedUf,
+  onUfChange,
 }) {
   const mapContainerRef = useRef(null);
   const stationLayerRef = useRef(null);
@@ -275,7 +248,6 @@ export default function MapView({
   const isDesktop = useIsDesktop();
   const searchInSidebar = isDesktop && Boolean(searchSlot);
   const stationRequestRef = useRef(null);
-  const [selectedUf, setSelectedUf] = useState("SP");
   const [searchStatus, setSearchStatus] = useState({
     message: "",
     state: "empty",
@@ -587,7 +559,7 @@ export default function MapView({
 
   const handleUfChange = (event) => {
     const uf = event.target.value;
-    setSelectedUf(uf);
+    onUfChange(uf);
     stationRequestRef.current?.abort();
     onSelectStation?.(null);
     setIsLocating(false);

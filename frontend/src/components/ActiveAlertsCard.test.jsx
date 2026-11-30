@@ -9,10 +9,10 @@ vi.mock("../api/cliente", () => ({
   listarAlertasAtivos: (...args) => listarAlertasAtivos(...args),
 }));
 
-function renderCard() {
+function renderCard(uf) {
   return render(
     <MemoryRouter>
-      <ActiveAlertsCard />
+      <ActiveAlertsCard uf={uf} />
     </MemoryRouter>,
   );
 }
@@ -83,5 +83,49 @@ describe("ActiveAlertsCard", () => {
     renderCard();
     await waitFor(() => expect(screen.getAllByRole("link")).toHaveLength(5));
     expect(screen.getByText("E mais 2 alertas.")).toBeInTheDocument();
+  });
+
+  it("consulta só a UF do mapa e recarrega quando ela muda", async () => {
+    listarAlertasAtivos.mockResolvedValue([]);
+    const { rerender } = renderCard("SP");
+    expect(
+      screen.getByText(
+        "Estações monitoradas em São Paulo (SP), o estado selecionado no mapa.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText("Nenhum alerta ativo nas estações de SP agora."),
+    ).toBeInTheDocument();
+    expect(listarAlertasAtivos).toHaveBeenCalledWith(
+      expect.objectContaining({ uf: "SP" }),
+    );
+
+    rerender(
+      <MemoryRouter>
+        <ActiveAlertsCard uf="RJ" />
+      </MemoryRouter>,
+    );
+    expect(
+      await screen.findByText("Nenhum alerta ativo nas estações de RJ agora."),
+    ).toBeInTheDocument();
+    expect(listarAlertasAtivos).toHaveBeenLastCalledWith(
+      expect.objectContaining({ uf: "RJ" }),
+    );
+  });
+
+  it("sem UF descreve todas as estações monitoradas", async () => {
+    listarAlertasAtivos.mockResolvedValue([]);
+    renderCard();
+    expect(
+      screen.getByText("Todas as estações monitoradas pelo sistema."),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        "Nenhum alerta ativo nas estações monitoradas agora.",
+      ),
+    ).toBeInTheDocument();
+    expect(listarAlertasAtivos).toHaveBeenCalledWith(
+      expect.objectContaining({ uf: undefined }),
+    );
   });
 });
