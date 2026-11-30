@@ -210,8 +210,10 @@ futura estratégia desse tipo.
 
 `criar_repositorios()` escolhe a implementação por `REPO=memoria|sql`. Os serviços usam
 a mesma porta nos dois casos. Com `REPO=sql`, estações, medições e alertas usam SQL; as
-regras de alerta usam `RegraRepositorioMemoria` e são carregadas do cenário JSON por
-`regras_de_exemplo()`. O contrato comum é exercitado contra memória, SQLite e, quando
+regras de alerta usam `RegraRepositorioMemoria`. Elas vêm da fonte em uso
+(`regras_iniciais()`): a `FonteSimulada` traz as do cenário JSON, e a `FonteAna` não
+traz nenhuma. `REGRAS_ARQUIVO`, quando definido, substitui as regras da fonte, por
+exemplo pelas cotas das estações-piloto reais. O contrato comum é exercitado contra memória, SQLite e, quando
 `TEST_DATABASE_URL` está definida, PostgreSQL em
 `backend/tests/infra/test_repositorios_contrato.py`.
 
@@ -238,8 +240,10 @@ regras de alerta usam `RegraRepositorioMemoria` e são carregadas do cenário JS
 
 ### Factory — construção de regras de exemplo
 
-`regras_de_exemplo()` em `backend/app/infra/fontes/simulada.py` carrega do cenário JSON
-as regras e cotas da demonstração e as converte em objetos de domínio.
+`regras_de_exemplo()` em `backend/app/infra/fontes/simulada.py` lê um arquivo JSON de
+regras (o cenário de demonstração ou o de `REGRAS_ARQUIVO`) e o converte em objetos de
+domínio. `regras_configuradas()`, em `dependencias.py`, escolhe entre esse arquivo e
+as regras da fonte.
 `criar_repositorios()` centraliza a escolha entre memória e SQL; `criar_fonte()` faz
 a seleção da fonte pela configuração, sem uma classe de fábrica separada.
 

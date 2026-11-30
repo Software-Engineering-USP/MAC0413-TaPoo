@@ -21,7 +21,10 @@ selecionam a ANA e a ausência delas seleciona o cenário simulado.
 simulada. `REGRAS_ARQUIVO` configura os limiares. Ao usar a ANA, configure esse arquivo
 com regras que referenciem códigos de estações reais; sem ele, a aplicação carrega zero
 regras em vez de associar limites fictícios às estações da ANA. O arquivo precisa ter
-uma lista `regras` no formato do JSON de demonstração.
+uma lista `regras` no formato do JSON de demonstração. Com a fonte simulada, uma regra
+para estação que o cenário não tem impede a API de subir; com a ANA, o ciclo de coleta
+traz as estações das regras e registra no log, uma vez, os códigos que a ANA não
+conhece.
 
 ## Contrato e tratamento de falhas
 

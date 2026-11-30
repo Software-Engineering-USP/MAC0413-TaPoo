@@ -1,10 +1,19 @@
 import json
+import logging
+from datetime import UTC, datetime
 
 import pytest
 
 from app import configuracao
-from app.api.dependencias import criar_fonte, criar_repositorios
+from app.api.dependencias import (
+    criar_fonte,
+    criar_repositorios,
+    executar_ciclo,
+    montar_container,
+)
 from app.aplicacao.filtros import FiltroEstacoes
+from app.dominio.enums import OrigemDados
+from app.dominio.erros import FonteIndisponivel
 from app.infra.fontes.ana import FonteAna
 from app.infra.fontes.simulada import FonteSimulada
 
@@ -122,3 +131,75 @@ def test_fonte_ana_carrega_regras_do_arquivo_configurado(monkeypatch, tmp_path) 
 
     assert len(regras) == 1
     assert regras[0].codigo_estacao == 123
+
+
+AGORA = datetime(2026, 1, 10, 12, tzinfo=UTC)
+
+
+def _arquivo_regras(tmp_path, *codigos: int):
+    arquivo = tmp_path / "regras.json"
+    regras = [
+        {"tipo": "cota_referencia", "codigo_estacao": c, "cota_atencao_cm": 1, "cota_alerta_cm": 2}
+        for c in codigos
+    ]
+    arquivo.write_text(json.dumps({"regras": regras}), encoding="utf-8")
+    return arquivo
+
+
+def test_regras_do_arquivo_com_a_simulada_exigem_estacoes_do_cenario(monkeypatch, tmp_path) -> None:
+    monkeypatch.setenv("REGRAS_ARQUIVO", str(_arquivo_regras(tmp_path, 90000001, 123)))
+    monkeypatch.setenv("REPO", "memoria")
+    with pytest.raises(ValueError, match="não existem no cenário: 123"):
+        montar_container(FonteSimulada(AGORA), relogio=lambda: AGORA)
+
+
+class FonteRealStub(FonteSimulada):
+    """Fonte "real" com as estações do cenário e contagem das buscas por código."""
+
+    carregar_na_inicializacao = False
+
+    def __init__(self, *, fora_do_ar: bool = False) -> None:
+        super().__init__(AGORA)
+        self.buscas: list[int] = []
+        self.fora_do_ar = fora_do_ar
+
+    @property
+    def origem_dados(self) -> OrigemDados:
+        return OrigemDados.REAL
+
+    def buscar_estacao(self, codigo: int):
+        self.buscas.append(codigo)
+        if self.fora_do_ar:
+            raise FonteIndisponivel("ANA fora do ar")
+        return super().buscar_estacao(codigo)
+
+
+def test_ciclo_traz_estacoes_das_regras_e_avisa_codigo_desconhecido_uma_vez(
+    monkeypatch, tmp_path, caplog
+) -> None:
+    monkeypatch.setenv("REGRAS_ARQUIVO", str(_arquivo_regras(tmp_path, 90000001, 123)))
+    monkeypatch.setenv("REPO", "memoria")
+    fonte = FonteRealStub()
+    container = montar_container(fonte, relogio=lambda: AGORA)
+    assert container.codigos_com_regra == {90000001, 123}
+    assert container.consulta._estacoes.por_codigo(90000001) is None
+
+    with caplog.at_level(logging.WARNING):
+        executar_ciclo(container)
+        executar_ciclo(container)
+
+    # A estação com regra passa a ser conhecida (e coletada) sem abrir o estado no mapa.
+    assert container.consulta._estacoes.por_codigo(90000001) is not None
+    # O código desconhecido é consultado e avisado só uma vez.
+    assert fonte.buscas == [123, 90000001]
+    avisos = [r.getMessage() for r in caplog.records if "123" in r.getMessage()]
+    assert avisos == ["há regra de alerta para a estação 123, mas a fonte não a conhece"]
+
+
+def test_ciclo_segue_quando_a_fonte_esta_fora_do_ar(monkeypatch, tmp_path, caplog) -> None:
+    monkeypatch.setenv("REGRAS_ARQUIVO", str(_arquivo_regras(tmp_path, 90000001)))
+    monkeypatch.setenv("REPO", "memoria")
+    container = montar_container(FonteRealStub(fora_do_ar=True), relogio=lambda: AGORA)
+    with caplog.at_level(logging.WARNING):
+        assert executar_ciclo(container) == 0
+    assert "não foi possível conferir as estações das regras" in caplog.text
