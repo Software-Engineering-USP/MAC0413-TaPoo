@@ -1,0 +1,117 @@
+{
+  "metadados": {
+    "descricao": "Cotas piloto do Sistema de Alerta Hidrológico da bacia do rio Mundaú.",
+    "fonte": "Serviço Geológico do Brasil (SGB/CPRM), Relatório de atividades 2023.",
+    "url_fonte": "https://rigeo.sgb.gov.br/server/api/core/bitstreams/1020adcf-9c7c-45dc-8950-08d153d9bc0e/content",
+    "tabela": "Tabela 6 - Cotas de referências básicas para operação do Sistema de Alerta Hidrológico da Bacia do rio Mundaú",
+    "data_referencia": "2023-11",
+    "unidade_fonte": "m",
+    "unidade_regras": "cm",
+    "aviso": "Confirme os limiares atuais com a Defesa Civil e o SGB antes de uso operacional."
+  },
+  "estacoes": [
+    {
+      "codigo_estacao": 39715000,
+      "nome": "Palmeirina",
+      "municipio": "Palmeirina",
+      "uf": "PE"
+    },
+    {
+      "codigo_estacao": 39575000,
+      "nome": "Canhotinho",
+      "municipio": "Canhotinho",
+      "uf": "PE"
+    },
+    {
+      "codigo_estacao": 39720000,
+      "nome": "São José da Laje",
+      "municipio": "São José da Laje",
+      "uf": "AL"
+    },
+    {
+      "codigo_estacao": 39690000,
+      "nome": "Correntes",
+      "municipio": "Correntes",
+      "uf": "PE"
+    },
+    {
+      "codigo_estacao": 39700000,
+      "nome": "Santana do Mundaú",
+      "municipio": "Santana do Mundaú",
+      "uf": "AL"
+    },
+    {
+      "codigo_estacao": 39740000,
+      "nome": "União dos Palmares",
+      "municipio": "União dos Palmares",
+      "uf": "AL"
+    },
+    {
+      "codigo_estacao": 39760000,
+      "nome": "Murici - Ponte",
+      "municipio": "Murici",
+      "uf": "AL"
+    },
+    {
+      "codigo_estacao": 39770000,
+      "nome": "Fazenda Boa Fortuna",
+      "municipio": "Rio Largo",
+      "uf": "AL"
+    }
+  ],
+  "regras": [
+    {
+      "tipo": "cota_referencia",
+      "codigo_estacao": 39715000,
+      "cota_atencao_cm": 170,
+      "cota_alerta_cm": 210
+    },
+    {
+      "tipo": "cota_referencia",
+      "codigo_estacao": 39575000,
+      "cota_atencao_cm": 250,
+      "cota_alerta_cm": 300
+    },
+    {
+      "tipo": "cota_referencia",
+      "codigo_estacao": 39720000,
+      "cota_atencao_cm": 250,
+      "cota_alerta_cm": 320,
+      "cota_inundacao_cm": 420
+    },
+    {
+      "tipo": "cota_referencia",
+      "codigo_estacao": 39690000,
+      "cota_atencao_cm": 230,
+      "cota_alerta_cm": 330
+    },
+    {
+      "tipo": "cota_referencia",
+      "codigo_estacao": 39700000,
+      "cota_atencao_cm": 450,
+      "cota_alerta_cm": 531,
+      "cota_inundacao_cm": 698
+    },
+    {
+      "tipo": "cota_referencia",
+      "codigo_estacao": 39740000,
+      "cota_atencao_cm": 350,
+      "cota_alerta_cm": 450,
+      "cota_inundacao_cm": 580
+    },
+    {
+      "tipo": "cota_referencia",
+      "codigo_estacao": 39760000,
+      "cota_atencao_cm": 370,
+      "cota_alerta_cm": 496,
+      "cota_inundacao_cm": 596
+    },
+    {
+      "tipo": "cota_referencia",
+      "codigo_estacao": 39770000,
+      "cota_atencao_cm": 650,
+      "cota_alerta_cm": 730,
+      "cota_inundacao_cm": 860
+    }
+  ]
+}
