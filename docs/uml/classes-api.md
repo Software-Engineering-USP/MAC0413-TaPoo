@@ -15,9 +15,16 @@ classDiagram
       +SincronizarEstacoes sincronizar
       +ColetarMedicoes coletar
       +CompararChuvaComNormal chuva_mensal
+      +Autenticacao autenticacao
+      +GerenciarLocaisSalvos locais_salvos
+      +GerenciarPreferencias preferencias
+      +Descadastrar? descadastro
       +Callable relogio
       +bool carregar_na_inicializacao
       +OrigemDados origem_dados
+      +frozenset~int~ codigos_com_regra
+      +set~int~ regras_sem_estacao
+      +Lock trava_do_ciclo
     }
     class Repositorios {
       <<FrozenDataclass>>
@@ -25,29 +32,50 @@ classDiagram
       +MedicaoRepositorio medicoes
       +AlertaRepositorio alertas
       +RegraRepositorio regras
+      +UsuarioRepositorio usuarios
+      +LocalSalvoRepositorio locais
+      +CredencialRepositorio credenciais
+      +SessaoRepositorio sessoes
+      +PreferenciaRepositorio preferencias
+      +NotificacaoRepositorio notificacoes
     }
     class dependencias {
       <<Module>>
       +criar_fonte(relogio) FonteDadosHidrologicos
+      +regras_configuradas(fonte) list~RegraAlerta~
       +criar_repositorios(tipo, url, regras) Repositorios
-      +montar_container(fonte, relogio, fonte_previsao, repositorios, normais) Container
+      +criar_canais(origem, config) list~CanalDeNotificacao~
+      +montar_container(fonte, relogio, fonte_previsao, repositorios, normais, hasher, ...) Container
       +carga_inicial(container)
-      +executar_ciclo(container) int
+      +conferir_estacoes_das_regras(container)
+      +executar_ciclo(container) int?
       +criar_agendador(container, intervalo) AgendadorColeta
+      +usuario_atual(...) Usuario
     }
     dependencias ..> Container : monta
     dependencias ..> Repositorios : monta
     dependencias ..> FonteDadosHidrologicos : escolhe por FONTE
+    dependencias ..> CanalDeNotificacao : email (SMTP) ou log
     Container *-- ConsultarDados
     Container *-- SincronizarEstacoes
     Container *-- ColetarMedicoes
     Container *-- CompararChuvaComNormal
+    Container *-- Autenticacao
+    Container *-- GerenciarLocaisSalvos
+    Container *-- GerenciarPreferencias
+    Container *-- "0..1" Descadastrar
 ```
 
 `create_app()` (em `main.py`) recebe a fábrica do container como parâmetro: em
 produção é `montar_container`, nos testes é uma fábrica com fonte e repositórios
 controlados. No `lifespan` o container é criado, a carga inicial é feita e o
 `AgendadorColeta` é iniciado; no encerramento o agendador é parado.
+
+`montar_container` também liga o Observer: cria `AvisarLocaisAfetados` com os canais de
+`criar_canais` (email quando há `SMTP_HOST`, senão log) e o registra como observador de
+`MonitorarEstacoes`. Com uma fonte real, remove do banco as estações simuladas
+(`900000xx`). `usuario_atual` é a dependência das rotas autenticadas: lê o
+`Authorization: Bearer`, valida a sessão em `Autenticacao` e devolve o `Usuario`.
 
 ## Rotas
 
@@ -57,11 +85,11 @@ controlados. No `lifespan` o container é criado, a carga inicial é feita e o
 | `routers/estacoes.py` | `GET /estacoes`, `/estacoes/proximas`, `/estacoes/{codigo}`, `/medicoes`, `/chuva-mensal`, `/limites`, `/alertas` | `ConsultarDados`, `SincronizarEstacoes`, `ColetarMedicoes`, `CompararChuvaComNormal` |
 | `routers/alertas.py` | `GET /alertas?uf=` | `ConsultarDados` |
 | `routers/municipios.py` | `GET /municipios/{uf}/{nome}/situacao` | `ConsultarDados` |
-| `routers/auth.py` | `POST /auth/cadastro`, `/auth/login`, `/auth/logout`, `GET /auth/me` | `Autenticacao` |
-| `routers/me.py` | `GET/POST /me/locais`, `GET/PATCH/DELETE /me/locais/{id}`, `GET /me/notificacoes`, `PUT /me/notificacoes/{canal}` | `GerenciarLocaisSalvos`, `GerenciarPreferencias` |
-| `routers/interno.py` | `POST /interno/ciclo` (protegida por `CICLO_TOKEN`) | `MonitorarEstacoes` |
-| `routers/notificacoes.py` | `GET/POST /notificacoes/descadastro` (token assinado) | `GerenciarPreferencias` |
-| `erros.py` | `registrar_handlers(app)` | Traduz `RecursoNaoEncontrado`→404, `ErroAplicacao`→400, `CredenciaisInvalidas`/sessão→401, `ContaSuspensa`→403, `EmailJaCadastrado`→409, `DadoInvalido`/validação→422, `FonteIndisponivel`→503 com `Retry-After` |
+| `routers/auth.py` | `POST /auth/cadastro`, `/auth/login`, `/auth/logout`; `GET /auth/me` | `Autenticacao` |
+| `routers/me.py` | `GET`/`POST /me/locais`, `GET`/`PATCH`/`DELETE /me/locais/{id}`, `GET /me/notificacoes`, `PUT /me/notificacoes/{canal}` | `GerenciarLocaisSalvos`, `GerenciarPreferencias` (todas exigem `usuario_atual`) |
+| `routers/notificacoes.py` | `GET`/`POST /notificacoes/descadastro?token=` | `Descadastrar` (página de confirmação e descadastro) |
+| `routers/interno.py` | `POST /interno/ciclo` | `executar_ciclo`, protegido por `CICLO_TOKEN` |
+| `erros.py` | `registrar_handlers(app)` | Traduz `NaoAutenticado`→401, `ContaSuspensa`→403, `RecursoNaoEncontrado`→404, `Conflito`→409, `ErroAplicacao`→400, `DadoInvalido`/`LimiteDeLocaisAtingido`/validação→422, `FonteIndisponivel`→503 com `Retry-After` |
 
 ## Esquemas de resposta (`schemas.py`)
 
@@ -180,6 +208,106 @@ classDiagram
     SituacaoMunicipioOut *-- "*" EstacaoOut
     ChuvaMensalOut *-- NormalReferenciaOut
 ```
+
+### Contas, locais salvos e preferências
+
+```mermaid
+classDiagram
+    direction TB
+    class BaseModel
+    <<Pydantic>> BaseModel
+    class CadastroIn {
+      +str nome
+      +str email
+      +str senha
+    }
+    class LoginIn {
+      +str email
+      +str senha
+    }
+    class UsuarioOut {
+      +UUID id
+      +str nome
+      +str email
+      +StatusUsuario status
+      +datetime criado_em
+      +de(usuario) UsuarioOut$
+    }
+    class SessaoOut {
+      +str token
+      +str tipo
+      +datetime expira_em
+      +UsuarioOut usuario
+      +de(sessao) SessaoOut$
+    }
+    class LocalSalvoIn {
+      +str rotulo
+      +float latitude
+      +float longitude
+      +float raio_km
+      +str? nome_local
+    }
+    class LocalSalvoPatch {
+      +str? rotulo
+      +float? latitude
+      +float? longitude
+      +float? raio_km
+      +str? nome_local
+    }
+    class LocalSalvoOut {
+      +UUID id
+      +str rotulo
+      +float latitude
+      +float longitude
+      +str? nome_local
+      +float raio_km
+      +datetime criado_em
+      +SituacaoLocalOut situacao
+      +de(situacao) LocalSalvoOut$
+    }
+    class SituacaoLocalOut {
+      +Severidade? severidade
+      +str? severidade_rotulo
+      +int quantidade_estacoes
+      +list~EstacaoProximaOut~ estacoes
+      +de(situacao) SituacaoLocalOut$
+    }
+    class PreferenciaIn {
+      +bool ativa
+      +Severidade severidade_minima
+    }
+    class PreferenciaOut {
+      +CanalNotificacao canal
+      +bool ativa
+      +Severidade severidade_minima
+      +str severidade_minima_rotulo
+      +de(preferencia) PreferenciaOut$
+    }
+    class CicloOut {
+      +str ciclo
+    }
+    BaseModel <|-- CadastroIn
+    BaseModel <|-- LoginIn
+    BaseModel <|-- UsuarioOut
+    BaseModel <|-- SessaoOut
+    BaseModel <|-- LocalSalvoIn
+    BaseModel <|-- LocalSalvoPatch
+    BaseModel <|-- LocalSalvoOut
+    BaseModel <|-- SituacaoLocalOut
+    BaseModel <|-- PreferenciaIn
+    BaseModel <|-- PreferenciaOut
+    BaseModel <|-- CicloOut
+    SessaoOut *-- UsuarioOut
+    LocalSalvoOut *-- SituacaoLocalOut
+    SituacaoLocalOut *-- "*" EstacaoProximaOut
+```
+
+Os esquemas de entrada (`...In`, `LocalSalvoPatch`) validam tamanhos e intervalos antes
+de chegar ao domínio: rótulo de até 40 caracteres, coordenadas válidas, raio maior que
+zero e de até 50 km (padrão 10 km) e senha de até 128 caracteres. O mínimo de 8
+caracteres da senha no cadastro é regra do domínio (`exigir_senha_valida`, em
+`dominio/sessao.py`) e vira 422 como `DadoInvalido`. `SessaoOut.tipo` é sempre
+`"Bearer"`.
 
 Cada esquema tem um construtor de classe `de(...)` que converte o objeto de domínio
 correspondente; o domínio nunca conhece os esquemas. Os formatos com exemplos estão em

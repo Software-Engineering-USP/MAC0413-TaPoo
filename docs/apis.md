@@ -54,6 +54,9 @@ trocar de fonte não muda domínio nem casos de uso.
   `REGRAS_ARQUIVO=app/infra/fontes/dados/regras-piloto-sgb-mundau.json`.
 - **Testes:** `backend/tests/infra/test_fonte_ana.py`, com fixtures em
   `backend/tests/fixtures/ana/`. Os testes não chamam a ANA de verdade.
+  `inventario-real.json` e `medicoes-adotadas-reais.json` são capturas reais do
+  HidroWebService (estação 15400000, 2026-11-29); os demais arquivos são exemplos
+  sintéticos para casos de borda (detalhes no `README.md` da pasta).
 
 ## Open-Meteo — previsão de chuva
 

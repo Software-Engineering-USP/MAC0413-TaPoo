@@ -48,39 +48,42 @@ em `main.py`.
 
 | Tipo | Exemplos no projeto | Ferramenta/observação |
 |---|---|---|
-| Domínio | `backend/tests/dominio/` | pytest; invariantes, cálculos, exceções nomeadas e regras sem HTTP ou banco externo |
-| Aplicação | `backend/tests/aplicacao/` | pytest; casos de uso com fontes e repositórios controlados |
-| API | `backend/tests/api/` | `TestClient` do FastAPI; rotas, erros HTTP (`test_erros.py`), ciclo de coleta (`test_ciclo_coleta.py`) e CORS (`test_cors.py`) |
-| Infraestrutura | `backend/tests/infra/` | pytest; adaptador ANA com respostas simuladas, agendador e contrato dos repositórios em memória, SQLite e PostgreSQL (`test_repositorios_contrato.py`) |
-| Configuração | `backend/tests/test_configuracao.py` | pytest; variáveis ANA, seleção de repositório, URL do banco e intervalo de coleta |
-| Frontend | `frontend/src/**/*.test.{js,jsx}` | Vitest + Testing Library (`jsdom`); componentes, rotas, hooks, cliente HTTP e mocks (`npm run test:coverage`, limiar de 80 % em `vite.config.js`) |
+| Domínio | `backend/tests/dominio/` | pytest; invariantes, cálculos, regras de alerta, usuário, sessão, local salvo, preferência e notificação, sem HTTP nem banco |
+| Aplicação | `backend/tests/aplicacao/` | pytest; casos de uso (coleta, sincronização, autenticação, locais salvos, avisos, descadastro, chuva mensal) com fontes e repositórios controlados (`fakes.py`) |
+| API | `backend/tests/api/` | `TestClient` do FastAPI; rotas públicas, `/auth`, `/me`, descadastro, `/interno/ciclo`, erros HTTP (`test_erros.py`), ciclo de coleta e CORS |
+| Infraestrutura | `backend/tests/infra/` | pytest; adaptadores ANA e Open-Meteo com respostas gravadas, fonte simulada, regras-piloto, canais de email e log, hash argon2, agendador, migrações Alembic (`test_migracoes.py`) e contrato dos repositórios em memória, SQLite e PostgreSQL |
+| Configuração e contrato | `backend/tests/test_configuracao.py`, `backend/tests/test_contrato.py` | pytest; variáveis de ambiente e verificação de que `docs/contrato-api.md` e os mocks do frontend estão atualizados |
+| Frontend | `frontend/src/**/*.test.{js,jsx}` | Vitest + Testing Library (jsdom), #109; componentes (mapa, diálogos, cards, barra lateral), rotas, hooks (sessão, localização, situação dos locais, notificações do navegador) e o cliente da API com os mocks |
 
-No backend, `pytest-cov` mede linhas e ramos do pacote `app`. O workflow
-`.github/workflows/ci-cd.yml` gera o relatório de cobertura em `backend/coverage.xml`
-e `backend/pyproject.toml` define `fail_under = 80`. No frontend, Vitest gera
-`frontend/coverage/lcov.info` e `frontend/vite.config.js` exige pelo menos 80 % de
-linhas, instruções, funções e ramos. Esses são limites mínimos do CI, não uma afirmação
-de que todas as execuções tenham exatamente 80 %: a porcentagem real é a que aparece no
-resumo de cada execução.
+No backend, `pytest-cov` mede linhas e ramos do pacote `app`, e `backend/pyproject.toml`
+define `fail_under = 80`. No frontend, `npm run test:coverage` usa a cobertura V8 do
+Vitest com limite de 80 % em linhas, funções, ramos e instruções
+(`frontend/vite.config.js`). São limites mínimos do CI, não a porcentagem de cada
+execução: a real é a que aparece no resumo de cada execução.
 
-Como referência histórica (29/11/2026, commit `bd019da`, `uv run pytest --cov` em
-`backend/`): **349 testes passaram e 16 foram pulados**, com **97,6 %** de cobertura
-total no pacote `app`. Desde então, a suíte cresceu com testes de contas, sessões,
-locais salvos, migrações Alembic, notificações por e-mail e a suíte automatizada do
-frontend (Vitest). Os testes pulados localmente continuam sendo os de contrato dos
-repositórios contra PostgreSQL, que rodam quando `TEST_DATABASE_URL` está definida —
-no CI ela é definida e eles rodam contra um serviço `postgres:17-alpine`.
+Execução de referência no CI (`.github/workflows/ci-cd.yml`, `main` em `8cc98b6`,
+30/11/2026):
 
-O SonarCloud recebe `backend/coverage.xml` por `sonar.python.coverage.reportPaths` e
-`frontend/coverage/lcov.info` por `sonar.javascript.lcov.reportPaths`, com os arquivos
-de teste do frontend classificados em `sonar.tests` em `sonar-project.properties`. O
-Quality Gate do SonarCloud e os limites de cobertura de pytest/Vitest são verificações
+| Parte | Testes | Cobertura |
+|---|---|---|
+| Backend | **783 passaram, 1 pulado** | **98 %** do pacote `app` (3.960 instruções, 57 não executadas; 704 ramos, 45 parciais) |
+| Frontend | **145 testes** em 24 arquivos | **97 %** das linhas, 95 % das instruções, 94,5 % das funções e 88,3 % dos ramos |
+
+O teste pulado no CI só faz sentido em memória (`só o SQL grava em etapas que podem
+falhar separadamente`). Localmente, sem `TEST_DATABASE_URL`, também são pulados os 62
+testes do contrato dos repositórios contra PostgreSQL; no CI a variável é definida e eles
+rodam contra um serviço `postgres:17-alpine`.
+
+O SonarCloud recebe `backend/coverage.xml` (`sonar.python.coverage.reportPaths`) e
+`frontend/coverage/lcov.info` (`sonar.javascript.lcov.reportPaths`), com os arquivos de
+teste do backend e do frontend classificados como testes em `sonar.tests`. O Quality Gate do
+SonarCloud e os limites de cobertura do pytest e do Vitest são verificações
 relacionadas, mas distintas: um não deve ser descrito como se fosse o outro.
 
 O workflow também executa Ruff (`ruff check` e `ruff format --check`) no backend e
-ESLint, Prettier, Vitest com cobertura e build no frontend. `httpx` fornece o transporte
-usado pelo `TestClient`; os testes de fontes externas usam respostas simuladas em vez de
-chamadas à ANA.
+ESLint, Prettier e build no frontend. `httpx` fornece o transporte usado pelo
+`TestClient`; os testes de fontes externas e do email usam respostas e servidores
+simulados em vez de chamadas à ANA, ao Open-Meteo ou a um SMTP real.
 
 ## Casos relevantes e limitações atuais
 
@@ -94,31 +97,35 @@ chamadas à ANA.
 | Invariante do domínio violada | `DadoInvalido` é traduzida para 422 | `backend/tests/dominio/` e `backend/tests/api/test_erros.py` |
 | Recurso não encontrado ou erro da aplicação | A API responde 404 ou 400 conforme a classe da exceção | `backend/tests/api/test_erros.py`, `test_estacoes.py` e `test_municipios.py` |
 | Falha de transporte ou resposta inválida da ANA | `ErroFonteAna` herda de `FonteIndisponivel`; a API responde 503 com `Retry-After` | `backend/tests/infra/test_fonte_ana.py`, `backend/tests/api/test_erros.py` e `test_estacoes.py` |
+| Leitura antiga ou estação que parou de transmitir | A regra fica sem dados em vez de usar a leitura velha, e o alerta ativo não é encerrado | `backend/tests/dominio/test_alerta.py` |
 | Ciclo de coleta e atualização de alertas | A coleta pode emitir alertas e ciclos seguintes evitam buscar dados sem mudança | `backend/tests/api/test_ciclo_coleta.py` |
-| Agendador periódico | Inicia, encerra e lida com falhas sem parar os ciclos seguintes | `backend/tests/infra/test_agendador.py` |
+| Agendador periódico e cron externo | Inicia, encerra e lida com falhas; `POST /interno/ciclo` exige `CICLO_TOKEN` | `backend/tests/infra/test_agendador.py`, `backend/tests/api/test_interno.py` |
+| Cadastro, login e sessão | Email duplicado responde 409, senha errada 401 sem dizer qual campo, conta suspensa 403; logout e sessão expirada invalidam o token | `backend/tests/api/test_auth.py`, `backend/tests/aplicacao/test_autenticacao.py`, `backend/tests/dominio/test_sessao.py` |
+| Locais salvos de cada conta | `/me/locais` exige token; o local de outra conta responde 404; limite de locais por conta | `backend/tests/api/test_me.py`, `backend/tests/aplicacao/test_locais_salvos.py` |
+| Avisos de alerta | Um alerta que abre ou se agrava avisa os donos dos locais no raio, uma vez por mudança, respeitando a preferência e o intervalo mínimo | `backend/tests/aplicacao/test_avisos.py`, `backend/tests/infra/test_canal_email.py` |
+| Descadastro pelo link do email | Link assinado mostra a confirmação e só descadastra no segundo passo; link adulterado é recusado | `backend/tests/api/test_descadastro.py`, `backend/tests/aplicacao/test_descadastro.py` |
 | CORS e configuração | Origens, repositório e intervalo de coleta respeitam as variáveis configuradas | `backend/tests/api/test_cors.py` e `backend/tests/test_configuracao.py` |
-| Contrato dos repositórios | O contrato comum é verificado em memória, SQLite e PostgreSQL | `backend/tests/infra/test_repositorios_contrato.py` |
-| Histórico de alertas | Ordem cronológica e limite são verificados nos repositórios em memória e SQL | `backend/tests/infra/test_memoria.py` e `test_repositorios_contrato.py` |
+| Contrato dos repositórios | O contrato comum é verificado em memória, SQLite e PostgreSQL | `backend/tests/infra/test_repositorios_contrato.py`, `test_repositorios_usuarios_contrato.py` |
+| Migrações | Os modelos ORM e as migrações Alembic não divergem | `backend/tests/infra/test_migracoes.py` |
 | Cidade sem estação correspondente | A API responde 404 na consulta de situação municipal | `backend/tests/api/test_municipios.py` |
+| Login e sessão no frontend | Sessão restaurada ao abrir, 401 encerra a sessão, falha de rede permite tentar de novo | `frontend/src/hooks/useSessao.test.jsx`, `frontend/src/components/AccountDialog.test.jsx` |
+| "Perto de mim" e raio | A posição liga a busca por proximidade; uma busca mais nova não é substituída pela posição que chega depois | `frontend/src/components/MapView.test.jsx`, `frontend/src/hooks/useMinhaLocalizacao.test.jsx` |
 
-Os dados de `FonteSimulada` (alias `FonteFake`) são fictícios e servem para
-desenvolvimento e testes; não representam medições observadas no Brasil. Para usar a
-ANA, é preciso configurar as credenciais localmente. As respostas podem depender da
-disponibilidade e do formato do serviço externo. A API consulta medições quando a série
-é solicitada, o intervalo permitido é de até 31 dias. Fora do Docker Compose,
-`REPO=memoria` é o padrão e os dados coletados se perdem quando o backend reinicia; com
-`REPO=sql`, os repositórios usam SQLite ou PostgreSQL conforme `DATABASE_URL` (com
-esquema versionado por migrações Alembic). O Compose seleciona PostgreSQL e guarda os
-dados no volume `dados-postgres`. O PostgreSQL gratuito do deploy Render tem prazo de
-expiração, descrito no README. As URLs públicas da API (`https://tapoo-api.onrender.com`)
-e do frontend (`https://mac0413-tapoo.vercel.app/`) estão registradas no README.
+Os dados de `FonteSimulada` são fictícios e servem para desenvolvimento, testes e
+demonstração; não representam medições observadas no Brasil. Para usar a ANA, é preciso
+configurar as credenciais localmente, e as respostas dependem da disponibilidade e do
+formato do serviço externo. A API consulta medições quando a série é solicitada, com
+intervalo de até 31 dias. Fora do Docker Compose, `REPO=memoria` é o padrão e os dados
+coletados se perdem quando o backend reinicia; com `REPO=sql`, os repositórios usam
+SQLite ou PostgreSQL conforme `DATABASE_URL`. O PostgreSQL gratuito do deploy Render
+tem prazo de expiração, descrito no README. As URLs públicas da API
+(`https://tapoo-api.onrender.com`) e do frontend (`https://mac0413-tapoo.vercel.app/`)
+estão registradas no README.
 
-Com a fonte da ANA sem `REGRAS_ARQUIVO`, nenhuma estação tem regra de alerta cadastrada
-(as regras de exemplo só acompanham a fonte simulada, ver #175), então as estações
-aparecem como `NORMAL` e `/alertas` fica vazio; para testar com estações reais, o
-repositório inclui o piloto `regras-piloto-sgb-mundau.json` (8 estações da bacia do rio
-Mundaú, configurável por `REGRAS_ARQUIVO`). Os testes de alerta usam a fonte simulada ou
-regras montadas nos próprios testes.
+Com a ANA, só há regras de alerta para as estações de `REGRAS_ARQUIVO`. O repositório
+traz as cotas de oito estações-piloto do rio Mundaú (SGB/CPRM 2023,
+`regras-piloto-sgb-mundau.json`, #231); as demais estações reais aparecem como `NORMAL`.
+Os testes de alerta usam a fonte simulada ou regras montadas nos próprios testes.
 
 ## Bugs encontrados e corrigidos
 
@@ -132,10 +139,13 @@ sempre que o comportamento podia ser automatizado.
 | #168 | Com a ANA fora do ar, `GET /estacoes` esperava o timeout e respondia 503 mesmo com o inventário salvo no banco | `SincronizarEstacoes` responde com o inventário local e espera um tempo antes de consultar a fonte de novo | `tests/aplicacao/test_sincronizacao.py` (`test_fonte_fora_com_inventario_local_segue_sem_erro`, `test_depois_da_falha_espera_antes_de_consultar_a_fonte_de_novo`) |
 | #173 | Depois de rebuild do frontend, o navegador reaproveitava o `index.html` antigo | `frontend/nginx.conf` revalida `index.html` e marca os assets com hash como imutáveis | Manual (recarregar após `docker compose up --build`) |
 | #174 | Estações e alertas fictícios (`9000000x`) continuavam no Postgres ao trocar `FONTE` para `ana` | Com fonte real, as estações simuladas são removidas na inicialização (alertas e medições caem em cascata) | `tests/api/test_dependencias.py::test_trocar_fonte_simulada_por_ana_remove_dados_ficticios_do_sql` |
-| #175 | As regras de alerta de exemplo eram carregadas mesmo com a fonte da ANA | As regras vêm de `fonte.regras_iniciais()`; só `FonteFake` traz regras | `tests/api/test_dependencias.py` (`test_regras_de_exemplo_so_acompanham_a_fonte_simulada`, `test_fonte_real_nao_traz_regras_iniciais`) |
+| #175 | As regras de alerta de exemplo eram carregadas mesmo com a fonte da ANA | As regras vêm de `fonte.regras_iniciais()`; só a fonte simulada traz regras | `tests/api/test_dependencias.py` (`test_regras_de_exemplo_so_acompanham_a_fonte_simulada`, `test_fonte_real_nao_traz_regras_iniciais`) |
 | #176 | `GET /estacoes/proximas` respondia `[]` quando chamadas simultâneas faziam a sincronização com a ANA falhar em parte | Cada UF é baixada uma vez mesmo com chamadas simultâneas, e a falha de uma UF não esvazia as demais | `tests/infra/test_fonte_ana.py` (`test_listagens_simultaneas_baixam_cada_uf_uma_vez`, `test_listagem_nacional_falha_se_uma_uf_falhar_e_tenta_so_ela_de_novo`) |
-| #177, #167 | A barra lateral e os locais salvos mostravam um cenário fixo de Blumenau e dados fictícios como se fossem reais | Os cards passaram a ler `/alertas` e `/estacoes/proximas` | `frontend/src/components/ActiveAlertsCard.test.jsx`, `SavedPlacesCard.test.jsx`, `useSituacaoLocais.test.jsx` |
+| #177, #167 | A barra lateral e os locais salvos mostravam um cenário fixo de Blumenau e dados fictícios como se fossem reais | Os cards passaram a ler `/alertas` e `/estacoes/proximas` | `frontend/src/components/ActiveAlertsCard.test.jsx`, `SavedPlacesCard.test.jsx`, `frontend/src/hooks/useSituacaoLocais.test.jsx` |
 | #181 | `/chuva-mensal` classificava como "Abaixo do normal" estações sem nenhuma leitura no mês | Nova classificação `SEM_DADOS` quando não há medições | `tests/dominio/test_normal_climatologica.py`, `tests/aplicacao/test_chuva_mensal.py`, `tests/api/test_chuva_mensal.py` |
+| #188 | As regras de alerta usavam a última leitura mesmo quando ela tinha dias, tratando uma estação que parou de transmitir como se estivesse no estado atual | A regra avalia só a janela que termina no instante da avaliação; sem leitura nas últimas 6 h, fica sem dados | `tests/dominio/test_alerta.py` (`test_cota_com_leitura_antiga_fica_sem_dados`, `test_chuva_que_parou_de_ser_transmitida_ha_dias_nao_gera_alerta`) |
+| #189 | Falta de dados encerrava o alerta ativo como se a situação tivesse normalizado | O alerta só é encerrado quando todas as regras de série observada têm dados recentes e estão normais | `tests/dominio/test_alerta.py` (`test_estacao_que_para_de_transmitir_mantem_o_alerta_ativo`, `test_alerta_so_encerra_quando_todas_as_regras_observadas_tem_dados`) |
+| PR #227 | Com "Perto de mim" esperando a posição, pedir as estações próximas de um local salvo era desfeito pela posição que chegava depois | Toda busca por proximidade cancela a localização pendente | `frontend/src/components/MapView.test.jsx` (`não deixa a posição pendente substituir a busca de um local salvo`) |
 
 O teste ponta a ponta na URL pública (#17, #115–#117) ainda não foi registrado; quando
 for feito, os bugs encontrados devem entrar nesta tabela.
@@ -162,8 +172,14 @@ não exige credenciais ANA: sem credenciais o backend usa a fonte fictícia.
    separadamente qualquer erro visual ou de interação. Os locais salvos padrão
    (arredores da USP) são pontos de exemplo, mas a situação mostrada para eles vem da
    API (`/estacoes/proximas`), assim como os alertas da barra lateral (#167, #177).
+9. Use "Perto de mim" e permita a localização: o ponto azul aparece no mapa, as
+   estações próximas são listadas e o raio (5, 10, 25 ou 50 km) refaz a busca.
+10. Crie uma conta em "Entrar", recarregue a página e confirme que a sessão continua;
+    em "Notificações", ative os avisos por email e salve a severidade mínima; saia da
+    conta e confirme que o botão volta a mostrar "Entrar". Sem `SMTP_HOST`, os avisos
+    aparecem só no log do backend.
 
 Para validar a integração com a ANA, use credenciais válidas em `.env` e repita as
-consultas com uma estação disponível. Essa etapa é separada do roteiro local com
-`FonteFake`; não se deve afirmar que a fonte real foi validada apenas porque a API
+consultas com uma estação disponível. Essa etapa é separada do roteiro local com a
+fonte simulada; não se deve afirmar que a fonte real foi validada apenas porque a API
 local iniciou.

@@ -27,15 +27,17 @@ curl http://localhost:8000/metadados
 
 Com a fonte simulada, a página de cada estação indica "Dados simulados" e a janela
 "Sobre" explica que estações e alertas são fictícios. (O selo `DEMO` no mapa aparece só no
-modo `VITE_USAR_MOCKS=true`, em que o frontend nem consulta a API.) Diga isso na apresentação: as estações `9000000x` são **fictícias**, posicionadas
+modo `VITE_USAR_MOCKS=true`, em que o frontend nem consulta a API.) Diga isso na apresentação: as estações `900000xx` são **fictícias**, posicionadas
 em cidades reais só para o mapa fazer sentido.
+
+A instância pública (<https://mac0413-tapoo.vercel.app/>) não serve para este roteiro:
+a API publicada usa a ANA (`FONTE=ana`), não o cenário simulado, então Petrópolis e Tietê
+não existem lá. Use-a só para mostrar que a aplicação está no ar.
 
 ## O que a fonte simulada garante
 
-O cenário padrão (`backend/app/infra/fontes/dados/cenario-demo.json`) contém 20 estações
-fictícias (`90000001` a `90000020`) cobrindo todas as severidades. As séries são
-determinísticas e terminam no instante em que o backend inicia, então os cinco destaques
-abaixo se repetem a cada execução:
+As séries são determinísticas e terminam no instante em que o backend inicia, então o
+resultado abaixo se repete a cada execução:
 
 | Código | Estação | Cenário | Severidade esperada | Motivo exibido |
 |---|---|---|---|---|
@@ -44,6 +46,11 @@ abaixo se repetem a cada execução:
 | 90000002 | Campinas (SP) | chuva fraca | NORMAL | — |
 | 90000003 | Rio das Velhas – Belo Horizonte (MG) | rio estável perto de 150 cm | NORMAL | — |
 | 90000005 | Ouro Preto (MG), convencional | não telemétrica | NORMAL | — |
+
+As outras 15 estações (`90000006` a `90000020`, em SP, RJ, MG, RS, SC, PE, BA, AM e PR)
+espalham o mapa e cobrem todas as faixas de severidade. No RJ, Petrópolis é a única em
+`EMERGENCIA`, à frente de Jacarepaguá (`ALERTA`) e Nova Friburgo (`ATENCAO`). Valores
+conferidos rodando a API com `FONTE=simulada` em 30/11/2026.
 
 Petrópolis também tem uma regra de **chuva prevista**, que consulta a previsão real do
 Open-Meteo para a coordenada. Esse segundo fator aparece na explicação com o valor do
@@ -54,23 +61,27 @@ dia (por exemplo, "Chuva prevista de 58.0 mm em 24 h") e pode variar, mas a
 
 1. **Problema (30 s).** Abra o README na seção de contexto e cite um número (por
    exemplo, 8,3 milhões de pessoas em áreas de risco, IBGE/Cemaden).
-2. **Mapa (1 min).** Abra `http://localhost:3000` (ou a instância pública em
-   <https://mac0413-tapoo.vercel.app/>). Mostre os marcadores coloridos por severidade,
-   as áreas sob alerta (5 km) e a legenda. Aponte o aviso de que o site não substitui a
-   Defesa Civil.
-3. **Cidade com chuva intensa (1 min).** Busque "Petrópolis" no campo de busca. O
-   marcador está em `EMERGENCIA`. No painel de alertas ativos, ele aparece primeiro
-   (alertas são ordenados do mais grave para o menos grave).
+2. **Mapa (1 min).** Abra `http://localhost:3000`. O mapa abre em SP com todas as
+   estações da UF, agrupadas e coloridas por severidade, as áreas sob alerta (5 km) e a
+   legenda. Aponte o aviso de que o site não substitui a Defesa Civil.
+3. **Cidade com chuva intensa (1 min).** Troque a UF para RJ e busque "Petrópolis" (a
+   busca refina dentro da UF escolhida). O marcador está em `EMERGENCIA`. O painel de
+   alertas ativos mostra só os alertas do RJ, e Petrópolis aparece primeiro (alertas são
+   ordenados do mais grave para o menos grave).
 4. **Explicação (1 min).** Abra a estação (`/estacoes/90000004`). Mostre a mensagem do
    alerta com os fatores (chuva acumulada e prevista), o gráfico de chuva e as linhas de
    limite (30 / 50 / 80 mm em 24 h).
-5. **Dados do rio (1 min).** Busque "Tietê" e abra `/estacoes/90000001`. Mostre o gráfico
+5. **Dados do rio (1 min).** Volte a UF para SP, busque "Tietê" e abra
+   `/estacoes/90000001`. Mostre o gráfico
    de nível subindo até 440 cm, cruzando as cotas de atenção (300 cm) e alerta (400 cm),
    e o card de chuva do mês comparada à normal do INMET de São Paulo (Mirante de
    Santana).
 6. **Emergência (30 s).** Abra o painel de informações e mostre os telefones 190, 192,
    193, 199 e 112 com links `tel:` e as orientações de saúde.
-7. **Por baixo (opcional).** Abra `http://localhost:8000/docs` e chame
+7. **Conta e avisos (opcional, 1 min).** Em "Entrar", crie uma conta e abra
+   "Notificações" para mostrar o aviso por email com severidade mínima. Sem `SMTP_HOST`,
+   os avisos saem só no log do backend.
+8. **Por baixo (opcional).** Abra `http://localhost:8000/docs` e chame
    `GET /municipios/RJ/petropolis/situacao`: a resposta é `EMERGENCIA`, mesmo com o nome
    sem acento.
 
@@ -87,6 +98,7 @@ curl -s http://localhost:8000/estacoes/90000004/limites; echo
 | Sintoma | Causa provável | Solução |
 |---|---|---|
 | `/metadados` responde `real` | `FONTE` vazio com credenciais ANA no `.env`, ou `FONTE=ana` | Defina `FONTE=simulada` e reinicie o backend |
-| Estações fictícias somem ao trocar para a ANA | Comportamento esperado: com fonte real, as `9000000x` são apagadas do banco | Volte para `FONTE=simulada` |
+| Estações fictícias somem ao trocar para a ANA | Comportamento esperado: com fonte real, as `900000xx` são apagadas do banco | Volte para `FONTE=simulada` |
+| Petrópolis não aparece na busca | A UF selecionada não é RJ | Troque a UF para RJ antes de buscar |
 | Alertas antigos de outra execução aparecem | Postgres do compose guarda o histórico | `docker compose down -v` apaga o volume |
 | Frontend mostra erro de rede | Backend ainda iniciando ou `VITE_API_URL` errado | Espere o healthcheck (`/health`) e confira `VITE_API_URL` |

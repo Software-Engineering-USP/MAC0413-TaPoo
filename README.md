@@ -56,9 +56,9 @@ call.
 - Rainfall of the current month compared with the INMET 1991–2020 climatological normal
   of the nearest INMET station.
 - Active alerts panel, most severe first, and 5 km alert-area overlays on the map.
-- Saved places (in the browser or synced to an optional user account) with the worst
-  situation of stations within 5 km, browser geolocation ("My location"), and browser
-  or email alert notifications.
+- Saved places (stored in the browser; syncing them with the optional account is #205)
+  with the worst situation of stations within 5 km, browser geolocation ("My location")
+  with the stations within 5–50 km, and browser or email alert notifications.
 - Emergency page: 112, 190, 192, 193 and 199 as `tel:` links, health guidance from the
   Ministry of Health, and a fixed notice that the site does not replace Civil Defense.
 - Background collection every `COLETA_INTERVALO_MINUTOS` minutes, alert escalation and
@@ -306,8 +306,8 @@ TEST_DATABASE_URL=postgresql://tapoo:tapoo@localhost:5432/tapoo_teste uv run pyt
 ### Data sources
 
 `FONTE` selects the hydrological source: `ana` uses the ANA API and requires both
-`ANA_IDENTIFICADOR` and `ANA_SENHA`; `fake` and `simulada` use fictional stations
-9000000x from the JSON scenario. `fake` remains an alias for `simulada`. If `FONTE` is
+`ANA_IDENTIFICADOR` and `ANA_SENHA`; `fake` and `simulada` use the 20 fictional
+stations 900000xx of the JSON scenario. `fake` remains an alias for `simulada`. If `FONTE` is
 blank, the backend selects ANA when credentials are present and the simulated source
 otherwise. Unknown values fail at startup instead of silently choosing a source. Do
 not commit `.env`; `.env.example` lists the available settings.

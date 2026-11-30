@@ -103,9 +103,10 @@ classDiagram
       +list~Medicao~ medicoes
       +adicionar(medicao)
       +vazia() bool
+      +unidade() str
       +no_periodo(periodo) SerieTemporal
-      +ultimo() Medicao
-      +maximo() Medicao
+      +ultimo() Medicao?
+      +maximo() Medicao?
       +acumulado(janela) float
       +variacao(janela) float
     }
@@ -165,13 +166,15 @@ classDiagram
       +int? id
       +int codigo_estacao
       +bool ativa
+      +timedelta validade_leitura
+      +timedelta tolerancia_relogio
       +grandeza() Grandeza*
       +usa_serie() bool
       +avaliar(entrada) Severidade*
       +descrever(severidade, entrada) str*
       +limites() LimitesClassificacao*
       +possui_dados(entrada) bool
-      +medicao_gatilho(entrada) Medicao
+      +medicao_gatilho(entrada) Medicao?
     }
     class RegraCotaReferencia {
       +float cota_atencao_cm
@@ -227,7 +230,7 @@ classDiagram
       +int regras_sem_dados
       +severidade() Severidade
       +mensagem() str
-      +fator_mais_grave() FatorAvaliacao
+      +fator_mais_grave() FatorAvaliacao?
     }
     class FatorAvaliacao {
       <<ValueObject>>
@@ -288,6 +291,158 @@ está avaliando, só combina os resultados e fica com o mais grave (`Severidade`
 ordenável por `nivel`). `RegraChuvaPrevisao` é a única que não usa a série observada
 (`usa_serie() == False`): ela soma a chuva prevista na janela a partir de `agora`.
 
+As regras de série observada só usam leituras recentes: sem leitura nas últimas 6 h
+(`validade_leitura`, constante `VALIDADE_LEITURA`), a regra fica sem dados em vez de
+tratar uma leitura antiga como o estado atual (#188). `AvaliacaoDeSituacao.regras_sem_dados`
+conta essas regras, e o `AvaliadorAlertas` só encerra um alerta ativo quando todas as
+regras observadas têm dados recentes e estão normais; a falta de previsão não impede o
+encerramento (#189). `RegraCotaReferencia` aceita `cota_inundacao_cm` vazia, para
+estações cuja referência oficial não publica cota de inundação: nesse caso a regra
+chega no máximo a `ALERTA`, e `LimitesClassificacao.emergencia` fica `None`.
+
+## Contas, locais salvos e avisos
+
+```mermaid
+classDiagram
+    direction TB
+    class Usuario {
+      <<Entity>>
+      +UUID id
+      +str nome
+      +str email
+      +datetime criado_em
+      +StatusUsuario status
+      +ativo() bool
+      +suspender()
+      +reativar()
+    }
+    class Sessao {
+      <<Entity>>
+      +UUID id
+      +UUID usuario_id
+      +str token_hash
+      +datetime criada_em
+      +datetime expira_em
+      +expirada(agora) bool
+    }
+    class LocalSalvo {
+      <<Entity>>
+      +UUID id
+      +UUID usuario_id
+      +str rotulo
+      +Localizacao localizacao
+      +float raio_km
+      +datetime criado_em
+      +renomear(rotulo)
+      +alterar_raio(raio_km)
+      +mover(localizacao)
+      +contem(coordenada) bool
+    }
+    class Localizacao {
+      <<Entity>>
+      +UUID id
+      +Coordenada coordenada
+      +str? nome_local
+      +latitude() float
+      +longitude() float
+    }
+    class SituacaoLocal {
+      <<ValueObject>>
+      +LocalSalvo local
+      +tuple~SituacaoEstacao~ estacoes
+      +severidade() Severidade?
+    }
+    class PreferenciaDeNotificacao {
+      <<Entity>>
+      +UUID id
+      +UUID usuario_id
+      +CanalNotificacao canal
+      +bool ativa
+      +Severidade severidade_minima
+      +configurar(ativa, severidade_minima)
+      +desligar()
+      +avisa(severidade) bool
+    }
+    class MudancaDeAlerta {
+      <<ValueObject>>
+      +TipoMudancaAlerta tipo
+      +UUID alerta_id
+      +int codigo_estacao
+      +Severidade severidade
+      +str mensagem
+      +datetime ocorrida_em
+      +Severidade? severidade_anterior
+      +entre(anterior, alerta, quando) MudancaDeAlerta?$
+      +merece_aviso() bool
+    }
+    class Aviso {
+      <<ValueObject>>
+      +Usuario usuario
+      +MudancaDeAlerta mudanca
+      +Estacao estacao
+      +tuple~LocalSalvo~ locais
+    }
+    class Notificacao {
+      <<Entity>>
+      +UUID id
+      +UUID usuario_id
+      +UUID local_id
+      +UUID alerta_id
+      +CanalNotificacao canal
+      +Severidade severidade
+      +datetime enviada_em
+    }
+    class LimiteDeAvisos {
+      <<ValueObject>>
+      +timedelta intervalo
+      +permite(ultima, mudanca, agora) bool
+    }
+    class StatusUsuario {
+      <<Enumeration>>
+      ATIVO
+      SUSPENSO
+    }
+    class CanalNotificacao {
+      <<Enumeration>>
+      EMAIL
+    }
+    class TipoMudancaAlerta {
+      <<Enumeration>>
+      ABERTO
+      AGRAVADO
+      ENCERRADO
+    }
+    Usuario --> StatusUsuario
+    Sessao ..> Usuario : usuario_id
+    LocalSalvo ..> Usuario : usuario_id
+    LocalSalvo *-- Localizacao
+    Localizacao *-- Coordenada
+    SituacaoLocal o-- LocalSalvo
+    SituacaoLocal o-- "*" SituacaoEstacao
+    PreferenciaDeNotificacao ..> Usuario : usuario_id
+    PreferenciaDeNotificacao --> CanalNotificacao
+    MudancaDeAlerta --> TipoMudancaAlerta
+    MudancaDeAlerta ..> Alerta : entre
+    Aviso o-- Usuario
+    Aviso o-- MudancaDeAlerta
+    Aviso o-- Estacao
+    Aviso o-- "1..*" LocalSalvo
+    Notificacao ..> LocalSalvo : local_id
+    Notificacao ..> Alerta : alerta_id
+    Notificacao --> CanalNotificacao
+    LimiteDeAvisos ..> Notificacao : última por local
+    LimiteDeAvisos ..> MudancaDeAlerta
+```
+
+As entidades guardam o id do usuário (`usuario_id`) em vez de uma referência ao
+objeto, como no banco: um local salvo não carrega a conta inteira. O hash da senha
+fica fora de `Usuario`, numa credencial separada da camada de aplicação, e a `Sessao`
+guarda só o SHA-256 do token (`docs/decisoes.md`, decisões 5 e 6). `MudancaDeAlerta.entre`
+compara o alerta antes e depois de uma avaliação e devolve a mudança (abertura,
+agravamento ou encerramento); só abertura e agravamento merecem aviso. `LimiteDeAvisos`
+impede um segundo aviso sobre o mesmo local antes de `intervalo`, a menos que a
+severidade suba (decisão 8).
+
 ## Climatologia (chuva do mês)
 
 ```mermaid
@@ -342,7 +497,14 @@ classDiagram
     ErroDominio <|-- DadoInvalido
     ValueError <|-- DadoInvalido
     ErroDominio <|-- FonteIndisponivel
+    class OrigemDados {
+      <<Enumeration>>
+      REAL
+      SIMULADO
+    }
 ```
 
 `DadoInvalido` é lançada quando uma invariante é violada (coordenada fora do intervalo,
-período invertido, data sem fuso…) e vira HTTP 422 na API. `FonteIndisponivel` vira 503.
+período invertido, data sem fuso, raio fora do limite…) e vira HTTP 422 na API.
+`FonteIndisponivel` vira 503. O enum `OrigemDados` diz se a fonte ativa é real ou
+simulada (`GET /metadados`).
