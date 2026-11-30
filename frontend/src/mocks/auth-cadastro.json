@@ -3,7 +3,7 @@
   "tipo": "Bearer",
   "expira_em": "2026-02-09T12:00:00Z",
   "usuario": {
-    "id": "00000000-0000-0000-0000-000000000003",
+    "id": "00000000-0000-0000-0000-00000000000d",
     "nome": "Ana Souza",
     "email": "ana@exemplo.com",
     "status": "ATIVO",
