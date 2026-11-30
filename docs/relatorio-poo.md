@@ -253,6 +253,27 @@ memória e SQL. Nenhuma dessas funções é uma fábrica geral de fontes: a sele
 | Trade-off | A função é simples e suficiente para os dados de exemplo; se surgirem múltiplos perfis configuráveis, uma fábrica explícita poderá ser mais adequada. |
 | Onde fica | `backend/app/infra/fontes/fake.py`; uso em `backend/app/api/dependencias.py`. |
 
+### Observer — avisos de alerta para locais salvos
+
+Antes das contas, o Observer constava entre os padrões não adotados: `ColetarMedicoes`
+chamava `MonitorarEstacoes` por um único caminho síncrono, e uma lista de observadores
+só traria registro, despacho e tratamento de falhas. Com os locais salvos (#200), uma
+mudança de alerta passou a ter interessados fora do monitoramento: quem tem um local
+perto da estação, avisado por email (#210) e, no futuro, por outros canais.
+
+| Ficha | Descrição |
+|---|---|
+| Problema | Avisar os donos dos locais afetados quando um alerta abre ou agrava, sem que o monitoramento conheça usuários, preferências ou canais. |
+| Sujeito | `MonitorarEstacoes`: depois de salvar o alerta, publica uma `MudancaDeAlerta` (aberto, agravado ou encerrado) para cada `ObservadorDeAlertas`. |
+| Observador | `AvisarLocaisAfetados`, que acha os locais no raio, filtra pela preferência e pelo `LimiteDeAvisos` e entrega por cada `CanalDeNotificacao`. |
+| Alternativas | Chamar o serviço de avisos direto de `MonitorarEstacoes`, ou um barramento de eventos com fila. |
+| Trade-off | O monitoramento só conhece a interface do observador, e um observador novo (um painel, um webhook) entra sem mudar o monitoramento. A entrega continua síncrona, dentro do ciclo de coleta: cada observador é isolado com `try/except` para que uma falha não derrube a coleta, e um canal lento atrasa o ciclo. Uma fila só valeria a pena com muitos avisos por ciclo. |
+| Onde fica | Evento em `backend/app/dominio/notificacao.py`; portas em `backend/app/aplicacao/portas.py`; sujeito em `backend/app/aplicacao/monitoramento.py`; observador em `backend/app/aplicacao/avisos.py`. |
+
+A `MudancaDeAlerta` é um retrato imutável do alerta no momento da mudança. O avaliador
+altera o alerta ativo no lugar, então `MonitorarEstacoes` lê a severidade anterior antes
+de avaliar. A decisão 8 de `docs/decisoes.md` descreve o limite de frequência dos avisos.
+
 ## Princípios de projeto e boas práticas
 
 ### Responsabilidade única e coesão
@@ -335,15 +356,6 @@ dependências em `montar_container` e entrega essa instância às rotas e servi�
 arranjo deixa o ciclo de vida explícito e permite criar containers isolados nos testes,
 sem estado global compartilhado. Um Singleton só seria justificável se houvesse uma
 necessidade concreta de garantir unicidade fora desse ponto de composição.
-
-### Observer
-
-Observer permite que vários interessados recebam notificações quando um objeto muda.
-No fluxo atual, `ColetarMedicoes` chama diretamente `MonitorarEstacoes`, que avalia as
-regras e salva alertas. Há um caminho conhecido e síncrono, então uma lista de
-observadores adicionaria registro, despacho e tratamento de falhas sem benefício claro.
-Se no futuro alertas precisarem notificar vários canais independentes (por exemplo,
-e-mail, painel e mensagens), um evento ou mecanismo de publicação poderá ser avaliado.
 
 ### Herança para cada tipo de estação
 

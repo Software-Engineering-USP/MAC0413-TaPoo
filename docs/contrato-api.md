@@ -940,6 +940,14 @@ Liga os avisos por email a partir de ALERTA. Resposta completa em `frontend/src/
 }
 ```
 
+### `POST /interno/ciclo`
+
+Agenda um ciclo de coleta e avisos e responde na hora, sem esperar o ciclo. `Authorization: Bearer <CICLO_TOKEN>`. 401 com outro token; 404 sem `CICLO_TOKEN`.
+
+**Autenticação:** cabeçalho `Authorization: Bearer <token>`.
+
+**Resposta 202:** [`CicloOut`](#cicloout)
+
 ## Erros
 
 Toda resposta de erro tem o formato `{"detail": "<mensagem>"}` (`app/api/erros.py`). Erros de validação trazem também `erros`, a lista detalhada do FastAPI.
@@ -1051,6 +1059,14 @@ Valores: `EMAIL`.
 | `classificacao_rotulo` | `string` | sim |
 | `atualizado` | `boolean` | sim |
 | `referencia` | [`NormalReferenciaOut`](#normalreferenciaout) | sim |
+
+<a id="cicloout"></a>
+
+### `CicloOut`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `ciclo` | `string` | sim |
 
 <a id="classificacaochuva"></a>
 

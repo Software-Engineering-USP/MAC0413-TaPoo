@@ -106,6 +106,23 @@ unless it is upgraded.
    about one minute while the free Render service wakes from an idle state. Then
    use the deployed frontend to confirm it can search stations through the API.
 
+### Keeping the collection cycle running
+
+Render's free plan suspends the API after 15 minutes without traffic, and the
+background collection (and therefore alerts and notifications) stops with it. The
+`ciclo` workflow (`.github/workflows/ciclo.yml`) calls `POST /interno/ciclo` every
+15 minutes. Each call wakes the service and runs one cycle in the background. To
+turn it on:
+
+1. Generate a secret with `openssl rand -hex 32` and set it as `CICLO_TOKEN` in
+   Render (at least 32 characters). Without `CICLO_TOKEN`, the route answers 404.
+2. In the GitHub repository settings, add the secret `CICLO_TOKEN` with the same
+   value, the variable `API_URL` (e.g. `https://tapoo-api.onrender.com`) and the
+   variable `CICLO_ATIVO=true`.
+
+Keeping the service awake uses almost all of the 750 free instance hours Render
+grants per month. GitHub may delay scheduled runs by a few minutes.
+
 For Vercel Preview deployments, add their origins to `CORS_ORIGENS` if they should
 be allowed to call the production API, and set `VITE_API_URL` for the Preview
 environment too. `CORS_ORIGENS` accepts comma-separated exact origins.
@@ -244,6 +261,17 @@ of another account answers 404, like an id that does not exist.
 | DELETE | `/me/locais/{id}` | Remove a saved place (204) |
 | GET | `/me/notificacoes` | Notification preference per channel (starts disabled) |
 | PUT | `/me/notificacoes/{canal}` | Turn alerts on or off and set the minimum severity (above `NORMAL`) |
+
+### Alert notifications
+
+When a collection cycle opens an alert or raises its severity, the owners of saved
+places within the station's radius are notified (#209). Each person gets one notice
+per channel and alert change, listing all their affected places, only if the
+preference for that channel is on and the severity reaches its minimum. The same
+alert is never notified twice at the same severity, and each place gets at most one
+notice every `AVISO_INTERVALO_HORAS` hours (default `6`) unless the severity rises.
+Until the email channel exists (#210), notices are written to the server log. See
+`docs/decisoes.md`, decision 8.
 
 The response formats, with parameters, fields and examples, are in
 `docs/contrato-api.md`. The same examples, complete, are in `frontend/src/mocks/*.json`
