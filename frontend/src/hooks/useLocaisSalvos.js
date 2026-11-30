@@ -282,14 +282,17 @@ export default function useLocaisSalvos({ token, conta }) {
     setDecisaoImportacao("dispensada");
   }, [usuarioId]);
 
+  let places = [];
+  if (!logado) {
+    places = locaisNavegador;
+  } else if (carregadaPara === usuarioId) {
+    places = locaisConta;
+  }
+
   return {
     // Até carregar a conta atual, nunca reaproveita em tela os locais mantidos
     // no estado da conta anterior (inclusive se a nova consulta falhar).
-    places: logado
-      ? carregadaPara === usuarioId
-        ? locaisConta
-        : []
-      : locaisNavegador,
+    places,
     modo: logado ? "conta" : "navegador",
     estado,
     erro,
