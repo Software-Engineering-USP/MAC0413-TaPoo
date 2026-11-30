@@ -19,6 +19,7 @@ from app.dominio.local_salvo import LocalSalvo
 from app.dominio.medicao import Medicao, PrevisaoChuva, SerieTemporal
 from app.dominio.normal_climatologica import NormalClimatologica
 from app.dominio.periodo import Periodo
+from app.dominio.sessao import Sessao
 from app.dominio.usuario import Usuario
 
 
@@ -155,3 +156,55 @@ class LocalSalvoRepositorio(ABC):
     @abstractmethod
     def remover(self, local_id: UUID) -> bool:
         """Remove o local e a localização dele. Diz se havia algo para remover."""
+
+
+class HasherDeSenha(ABC):
+    """Transforma a senha num hash lento e salgado, e confere uma senha contra ele."""
+
+    @abstractmethod
+    def gerar(self, senha: str) -> str: ...
+
+    @abstractmethod
+    def verificar(self, senha_hash: str, senha: str) -> bool:
+        """`False` para senha errada ou hash ilegível; nunca lança por causa da senha."""
+
+    @abstractmethod
+    def precisa_atualizar(self, senha_hash: str) -> bool:
+        """Se o hash foi gerado com parâmetros mais fracos que os atuais."""
+
+
+class CredencialRepositorio(ABC):
+    """Hash da senha de cada usuário, separado de `Usuario` (docs/decisoes.md, decisão 5)."""
+
+    @abstractmethod
+    def cadastrar(self, usuario: Usuario, senha_hash: str) -> None:
+        """Grava um usuário novo e o hash da senha dele juntos: os dois ou nenhum.
+
+        Lança `EmailJaCadastrado` se outro usuário já usa o mesmo email.
+        """
+
+    @abstractmethod
+    def salvar(self, usuario_id: UUID, senha_hash: str) -> None:
+        """Grava ou troca o hash. Lança `UsuarioNaoEncontrado` se o usuário não existe."""
+
+    @abstractmethod
+    def hash_da_senha(self, usuario_id: UUID) -> str | None: ...
+
+
+class SessaoRepositorio(ABC):
+    @abstractmethod
+    def salvar(self, sessao: Sessao) -> None:
+        """Lança `UsuarioNaoEncontrado` se o dono não existe."""
+
+    @abstractmethod
+    def por_token_hash(self, token_hash: str) -> Sessao | None: ...
+
+    @abstractmethod
+    def remover(self, sessao_id: UUID) -> bool: ...
+
+    @abstractmethod
+    def remover_do_usuario(self, usuario_id: UUID) -> int:
+        """Encerra todas as sessões do usuário; devolve quantas eram."""
+
+    @abstractmethod
+    def remover_expiradas(self, agora: datetime) -> int: ...

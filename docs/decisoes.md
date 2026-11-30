@@ -80,5 +80,29 @@ Uma revisão nova sai de `uv run alembic revision --autogenerate -m "..."`, roda
 **Consequências.**
 - (+) `Ana@Exemplo.com` e `ana@exemplo.com` são a mesma conta em qualquer repositório.
 - (+) A autenticação pode guardar as credenciais na sua própria tabela, sem mudar `Usuario` nem quem o usa.
+- Com tabelas separadas, o cadastro precisa gravar as duas juntas: `CredencialRepositorio.cadastrar` grava o usuário e o hash da senha na mesma transação, e `Autenticacao.cadastrar` calcula o hash antes de gravar. Uma falha não deixa uma conta sem senha, que travaria o email para um novo cadastro.
 - (−) Endereços que diferem só em maiúsculas na parte local, permitidos pela RFC 5321 mas raros na prática, viram o mesmo endereço.
+
+## 6. Sessão com token opaco guardado no banco, no cabeçalho `Authorization`
+
+**Contexto.** As contas (#202) precisam de um jeito de a API reconhecer quem faz cada requisição. O front está em `tapoo.vercel.app` e a API em `tapoo-api.onrender.com`, que são sites diferentes. As alternativas consideradas foram um JWT assinado e um token aleatório guardado no banco. Também havia a escolha entre levar o token num cookie ou num cabeçalho.
+
+**Decisão.**
+- **Token opaco no banco.** No login, `Autenticacao` (`backend/app/aplicacao/autenticacao.py`) gera 32 bytes aleatórios (`secrets.token_urlsafe`) e grava uma `Sessao` (`dominio/sessao.py`) com o SHA-256 do token, o dono e a validade (`SESSAO_DIAS`, padrão 30). O token em texto só aparece na resposta do login.
+- **Cabeçalho, não cookie.** O cliente manda `Authorization: Bearer <token>`. O CORS libera esse cabeçalho e não usa `allow_credentials`.
+- **Senha com argon2id** (`infra/seguranca/argon2.py`, atrás da porta `HasherDeSenha`), guardada na tabela `credenciais`, fora de `Usuario` (decisão 5). Um hash com parâmetros antigos é refeito no próximo login.
+- **Login que não revela contas.** Email inexistente e senha errada dão o mesmo 401 com a mesma mensagem. Sem conta, a senha é conferida mesmo assim contra um hash falso, para os dois casos levarem o mesmo tempo. Só depois da senha certa a API diz que a conta está suspensa (403).
+
+**Por que não JWT.** A vantagem do JWT é validar a requisição sem consultar o banco. Mas a API precisa consultar o banco de qualquer forma para saber se a conta foi suspensa, e então essa vantagem some. O JWT ainda não pode ser revogado antes de expirar: o logout só apagaria o token no navegador, e um token vazado continuaria valendo. Com a sessão no banco, `POST /auth/logout` e a suspensão cortam o acesso na hora, e o sistema não depende de um segredo de assinatura que precisaria ser guardado e trocado.
+
+**Por que não cookie.** Para o navegador, um cookie posto por `onrender.com` numa página de `vercel.app` é de terceiros. O Safari bloqueia esses cookies e o Chrome restringe. Exigiriam `SameSite=None` e proteção contra CSRF.
+
+**Por que SHA-256 no token e argon2 na senha.** A senha é escolhida por uma pessoa e pode ser adivinhada por dicionário, então precisa de um hash lento e salgado. O token tem 256 bits aleatórios: não existe dicionário para ele, e um hash rápido basta para que um vazamento do banco não sirva para entrar.
+
+**Consequências.**
+- (+) Logout, suspensão e "sair de todos os dispositivos" (`SessaoRepositorio.remover_do_usuario`) funcionam de verdade.
+- (+) Sem segredo de assinatura e sem biblioteca de JWT. A sessão segue o mesmo padrão de entidade, porta e repositórios do resto do backend.
+- (−) Uma consulta ao banco por requisição autenticada, que é irrelevante na escala do projeto. As sessões vencidas são apagadas pelo ciclo de coleta (`executar_ciclo`).
+- (−) O token fica no `localStorage` do front, onde um script injetado (XSS) conseguiria lê-lo. Por isso o front não deve inserir HTML sem escapar, como já faz o `escapeHtml` do `MapView`.
+- Ainda não há limite de tentativas de login. Se for preciso, ele entra como um serviço à parte, sem mudar `Autenticacao`.
 

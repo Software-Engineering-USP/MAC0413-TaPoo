@@ -1,4 +1,4 @@
-"""Esquemas de resposta da API.
+"""Esquemas de entrada e de resposta da API.
 
 O domínio não é serializado diretamente: estes modelos definem o contrato público e
 isolam o frontend de mudanças internas.
@@ -7,8 +7,9 @@ isolam o frontend de mudanças internas.
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
+from app.aplicacao.autenticacao import SessaoAberta
 from app.dominio.alerta import (
     Alerta,
     FatorAvaliacao,
@@ -20,13 +21,16 @@ from app.dominio.enums import (
     OrigemDado,
     Severidade,
     StatusAlerta,
+    StatusUsuario,
     TipoEstacao,
     TipoRegraAlerta,
 )
 from app.dominio.medicao import Medicao, SerieTemporal
 from app.dominio.normal_climatologica import ChuvaMensal, ClassificacaoChuva
 from app.dominio.periodo import Periodo
+from app.dominio.sessao import TAMANHO_MAXIMO_SENHA
 from app.dominio.situacao import SituacaoEstacao, SituacaoMunicipio
+from app.dominio.usuario import TAMANHO_MAXIMO_EMAIL, TAMANHO_MAXIMO_NOME, Usuario
 
 
 class FatorAvaliacaoOut(BaseModel):
@@ -247,4 +251,53 @@ class ChuvaMensalOut(BaseModel):
                 longitude=referencia.coordenada.longitude,
                 distancia_km=round(chuva.distancia_km, 1),
             ),
+        )
+
+
+# --- Contas -----------------------------------------------------------------------
+# Os limites de tamanho também estão aqui para o FastAPI recusar corpos absurdos antes
+# de chegar ao domínio, que faz a validação completa (formato do email, senha mínima).
+
+
+class CadastroIn(BaseModel):
+    nome: str = Field(min_length=1, max_length=TAMANHO_MAXIMO_NOME)
+    email: str = Field(min_length=3, max_length=TAMANHO_MAXIMO_EMAIL)
+    senha: str = Field(min_length=1, max_length=TAMANHO_MAXIMO_SENHA)
+
+
+class LoginIn(BaseModel):
+    email: str = Field(min_length=1, max_length=TAMANHO_MAXIMO_EMAIL)
+    senha: str = Field(min_length=1, max_length=TAMANHO_MAXIMO_SENHA)
+
+
+class UsuarioOut(BaseModel):
+    id: UUID
+    nome: str
+    email: str
+    status: StatusUsuario
+    criado_em: datetime
+
+    @classmethod
+    def de(cls, usuario: Usuario) -> "UsuarioOut":
+        return cls(
+            id=usuario.id,
+            nome=usuario.nome,
+            email=usuario.email,
+            status=usuario.status,
+            criado_em=usuario.criado_em,
+        )
+
+
+class SessaoOut(BaseModel):
+    """Envie `token` no cabeçalho `Authorization: Bearer <token>`."""
+
+    token: str
+    tipo: str = "Bearer"
+    expira_em: datetime
+    usuario: UsuarioOut
+
+    @classmethod
+    def de(cls, sessao: SessaoAberta) -> "SessaoOut":
+        return cls(
+            token=sessao.token, expira_em=sessao.expira_em, usuario=UsuarioOut.de(sessao.usuario)
         )

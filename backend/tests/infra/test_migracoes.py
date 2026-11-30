@@ -18,7 +18,8 @@ from app.infra.persistencia.repositorios_sql import (
 )
 
 URL_POSTGRES = os.getenv("TEST_DATABASE_URL")
-TABELAS_NOVAS = {"usuarios", "localizacoes", "locais_salvos"}
+REVISAO_ATUAL = "0003"
+TABELAS_NOVAS = {"usuarios", "localizacoes", "locais_salvos", "credenciais", "sessoes"}
 
 
 @pytest.fixture(
@@ -56,13 +57,13 @@ def diferencas(banco: BancoDeDados) -> list:
 def test_migracoes_criam_o_mesmo_esquema_dos_modelos(banco: BancoDeDados) -> None:
     banco.migrar()
     assert diferencas(banco) == []
-    assert revisao_atual(banco) == "0002"
+    assert revisao_atual(banco) == REVISAO_ATUAL
 
 
 def test_migrar_de_novo_nao_muda_nada(banco: BancoDeDados) -> None:
     banco.migrar()
     banco.migrar()
-    assert revisao_atual(banco) == "0002"
+    assert revisao_atual(banco) == REVISAO_ATUAL
     assert diferencas(banco) == []
 
 
@@ -80,7 +81,7 @@ def test_banco_criado_por_create_all_e_adotado_sem_perder_dados(banco: BancoDeDa
 
     banco.migrar()
 
-    assert revisao_atual(banco) == "0002"
+    assert revisao_atual(banco) == REVISAO_ATUAL
     assert TABELAS_NOVAS <= tabelas(banco)
     with banco.engine.connect() as conexao:
         assert conexao.scalar(text("SELECT count(*) FROM estacoes")) == 1

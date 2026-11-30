@@ -28,10 +28,40 @@ class UsuarioNaoEncontrado(RecursoNaoEncontrado):
         self.usuario_id = usuario_id
 
 
-class EmailJaCadastrado(ErroAplicacao):
+class Conflito(ErroAplicacao):
+    """Base dos erros traduzidos em 409: o pedido colide com dados que já existem."""
+
+
+class EmailJaCadastrado(Conflito):
     def __init__(self, email: str) -> None:
         super().__init__(f"já existe uma conta com o email {email}")
         self.email = email
+
+
+class NaoAutenticado(ErroAplicacao):
+    """Base dos erros traduzidos em 401: falta uma sessão válida."""
+
+    def __init__(self, mensagem: str = "é preciso entrar na conta") -> None:
+        super().__init__(mensagem)
+
+
+class CredenciaisInvalidas(NaoAutenticado):
+    """Email ou senha errados. A mensagem não diz qual dos dois, nem se a conta existe."""
+
+    def __init__(self) -> None:
+        super().__init__("email ou senha incorretos")
+
+
+class SessaoInvalida(NaoAutenticado):
+    def __init__(self) -> None:
+        super().__init__("sessão inválida ou expirada; entre de novo")
+
+
+class ContaSuspensa(ErroAplicacao):
+    """Traduzido em 403: a conta existe, mas não pode ser usada."""
+
+    def __init__(self) -> None:
+        super().__init__("esta conta está suspensa")
 
 
 class EstacaoSemChuva(ErroAplicacao):

@@ -9,10 +9,21 @@ from alembic import context
 from sqlalchemy.engine import Connection
 
 from app.configuracao import url_banco
-from app.infra.persistencia.modelos_orm import Base
+from app.infra.persistencia.modelos_orm import Base, DataHoraUtc
 from app.infra.persistencia.repositorios_sql import criar_engine
 
 alvo = Base.metadata
+
+
+def _renderizar(tipo: str, objeto: object, _contexto: object) -> str | bool:
+    """Escreve `DataHoraUtc` como `sa.DateTime(timezone=True)` nas revisões geradas.
+
+    As migrações não importam código da aplicação (docs/decisoes.md, decisão 4); no
+    banco, as duas são a mesma coluna.
+    """
+    if tipo == "type" and isinstance(objeto, DataHoraUtc):
+        return "sa.DateTime(timezone=True)"
+    return False
 
 
 def _rodar(conexao: Connection) -> None:
@@ -22,6 +33,7 @@ def _rodar(conexao: Connection) -> None:
         # O SQLite não altera colunas no lugar: o Alembic recria a tabela ("batch").
         render_as_batch=conexao.dialect.name == "sqlite",
         compare_type=True,
+        render_item=_renderizar,
     )
     with context.begin_transaction():
         context.run_migrations()

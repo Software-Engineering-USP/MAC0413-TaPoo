@@ -25,10 +25,13 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
+from argon2 import PasswordHasher
 from fastapi.testclient import TestClient
 
 from app.api.dependencias import criar_repositorios, montar_container
+from app.aplicacao.autenticacao import DURACAO_PADRAO_SESSAO
 from app.infra.fontes.fake import FonteFake
+from app.infra.seguranca.argon2 import HasherArgon2
 from app.main import create_app
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -37,14 +40,35 @@ ARQUIVO_DOC = RAIZ / "docs" / "contrato-api.md"
 
 # Instante fixo: as séries da FonteFake terminam aqui, então os mocks não mudam.
 AGORA = datetime(2026, 1, 10, 12, tzinfo=UTC)
+# Tokens de sessão são aleatórios; nos exemplos aparecem sempre como este valor.
+TOKEN_DE_EXEMPLO = "token-de-exemplo"
+CONTA_DE_EXEMPLO = {"nome": "Ana Souza", "email": "ana@exemplo.com", "senha": "senha-de-exemplo"}
+LOGIN_DE_EXEMPLO = {k: CONTA_DE_EXEMPLO[k] for k in ("email", "senha")}
 
 
 @dataclass(frozen=True, slots=True)
 class Exemplo:
+    """Uma chamada à API. Os exemplos rodam em ordem, no mesmo cliente.
+
+    `autenticado` manda o token da última sessão aberta (cadastro ou login) no cabeçalho
+    `Authorization`.
+    """
+
     arquivo: str
     url: str
     descricao: str
     status: int = 200
+    metodo: str = "GET"
+    corpo: dict[str, Any] | None = None
+    autenticado: bool = False
+
+    @property
+    def requisicao(self) -> str:
+        return f"{self.metodo} {self.url}"
+
+    @property
+    def sucesso(self) -> bool:
+        return 200 <= self.status < 300
 
 
 EXEMPLOS = (
@@ -93,12 +117,42 @@ EXEMPLOS = (
         "Situação de um município: a pior entre as suas estações.",
     ),
     Exemplo("metadados.json", "/metadados", "Origem dos dados servidos pela API."),
+    Exemplo(
+        "auth-cadastro.json",
+        "/auth/cadastro",
+        "Cria a conta e já devolve uma sessão.",
+        status=201,
+        metodo="POST",
+        corpo=CONTA_DE_EXEMPLO,
+    ),
+    Exemplo(
+        "auth-login.json",
+        "/auth/login",
+        "Abre uma sessão com email e senha.",
+        metodo="POST",
+        corpo=LOGIN_DE_EXEMPLO,
+    ),
+    Exemplo("auth-me.json", "/auth/me", "Dono da sessão do token enviado.", autenticado=True),
     Exemplo("erro-404.json", "/estacoes/1", "Recurso inexistente.", status=404),
     Exemplo(
         "erro-422.json",
         "/estacoes/proximas?lat=200&lon=0",
         "Parâmetro inválido: `detail` legível e `erros` detalhados.",
         status=422,
+    ),
+    Exemplo(
+        "erro-401.json",
+        "/auth/me",
+        "Rota que exige conta, chamada sem token; vem com `WWW-Authenticate: Bearer`.",
+        status=401,
+    ),
+    Exemplo(
+        "erro-409.json",
+        "/auth/cadastro",
+        "Cadastro com um email que já tem conta.",
+        status=409,
+        metodo="POST",
+        corpo=CONTA_DE_EXEMPLO,
     ),
 )
 
@@ -110,7 +164,14 @@ def _cliente() -> TestClient:
     def container():
         fonte = FonteFake(AGORA)
         repositorios = criar_repositorios("memoria", regras=fonte.regras_iniciais())
-        return montar_container(fonte, relogio=lambda: AGORA, repositorios=repositorios)
+        return montar_container(
+            fonte,
+            relogio=lambda: AGORA,
+            repositorios=repositorios,
+            # Parâmetros mínimos só para gerar os exemplos rápido; não guardam senha real.
+            hasher=HasherArgon2(PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)),
+            duracao_da_sessao=DURACAO_PADRAO_SESSAO,
+        )
 
     app = create_app(
         container,
@@ -142,6 +203,12 @@ def _ids_estaveis(respostas: dict[str, Any]) -> dict[str, Any]:
     return {nome: trocar(corpo) for nome, corpo in respostas.items()}
 
 
+def _token_estavel(corpo: Any) -> Any:
+    if isinstance(corpo, dict) and "token" in corpo:
+        return {**corpo, "token": TOKEN_DE_EXEMPLO}
+    return corpo
+
+
 def _e_uuid(valor: Any) -> bool:
     if not isinstance(valor, str):
         return False
@@ -155,14 +222,21 @@ def _e_uuid(valor: Any) -> bool:
 def coletar_respostas() -> tuple[dict[str, Any], dict[str, Any]]:
     """Corpo de cada exemplo (por arquivo) e o documento OpenAPI."""
     respostas: dict[str, Any] = {}
+    token: str | None = None
     with _cliente() as cliente:
         for exemplo in EXEMPLOS:
-            resposta = cliente.get(exemplo.url)
+            cabecalhos = {"Authorization": f"Bearer {token}"} if exemplo.autenticado else {}
+            resposta = cliente.request(
+                exemplo.metodo, exemplo.url, json=exemplo.corpo, headers=cabecalhos
+            )
             if resposta.status_code != exemplo.status:
                 raise RuntimeError(
-                    f"{exemplo.url}: esperado {exemplo.status}, veio {resposta.status_code}"
+                    f"{exemplo.requisicao}: esperado {exemplo.status}, veio {resposta.status_code}"
                 )
-            respostas[exemplo.arquivo] = resposta.json()
+            corpo = resposta.json()
+            if isinstance(corpo, dict) and "token" in corpo:
+                token = corpo["token"]
+            respostas[exemplo.arquivo] = _token_estavel(corpo)
         openapi = cliente.get("/openapi.json").json()
     return _ids_estaveis(respostas), openapi
 
@@ -224,8 +298,16 @@ def _tabela_parametros(parametros: list[dict[str, Any]]) -> Iterator[str]:
 
 
 def _resposta_ok(operacao: dict[str, Any]) -> str:
-    schema = operacao["responses"]["200"]["content"]["application/json"]["schema"]
-    return _tipo(schema)
+    """`**Resposta <status>:** <tipo>` do primeiro status de sucesso da rota."""
+    status = min(c for c in operacao["responses"] if c.startswith("2"))
+    conteudo = operacao["responses"][status].get("content", {}).get("application/json")
+    tipo = _tipo(conteudo["schema"]) if conteudo else "sem corpo"
+    return f"**Resposta {status}:** {tipo}"
+
+
+def _corpo_da_requisicao(operacao: dict[str, Any]) -> str | None:
+    corpo = operacao.get("requestBody", {}).get("content", {}).get("application/json")
+    return f"**Corpo (JSON):** {_tipo(corpo['schema'])}" if corpo else None
 
 
 def _trecho(valor: Any, itens: int = 1) -> Any:
@@ -261,16 +343,40 @@ def _secao_rotas(openapi: dict[str, Any], respostas: dict[str, Any]) -> Iterator
             if descricao:
                 yield _celula(descricao)
                 yield ""
+            if operacao.get("security"):
+                yield "**Autenticação:** cabeçalho `Authorization: Bearer <token>`."
+                yield ""
             if operacao.get("parameters"):
                 yield from _tabela_parametros(operacao["parameters"])
                 yield ""
-            yield f"**Resposta 200:** {_resposta_ok(operacao)}"
+            corpo = _corpo_da_requisicao(operacao)
+            if corpo:
+                yield corpo
+                yield ""
+            yield _resposta_ok(operacao)
             for exemplo in EXEMPLOS:
-                if exemplo.status != 200 or rota_de[exemplo.arquivo] != caminho:
+                if (
+                    not exemplo.sucesso
+                    or rota_de[exemplo.arquivo] != caminho
+                    or exemplo.metodo.lower() != metodo
+                ):
                     continue
                 yield ""
+                if exemplo.corpo is not None:
+                    yield f"Exemplo: `{exemplo.requisicao}` com o corpo:"
+                    yield ""
+                    yield "```json"
+                    yield _json(exemplo.corpo).rstrip("\n")
+                    yield "```"
+                    yield ""
+                    yield f"{exemplo.descricao} Resposta completa em `frontend/src/mocks/{exemplo.arquivo}`; trecho:"
+                    yield ""
+                    yield "```json"
+                    yield _json(_trecho(respostas[exemplo.arquivo])).rstrip("\n")
+                    yield "```"
+                    continue
                 yield (
-                    f"Exemplo: `GET {exemplo.url}`. {exemplo.descricao} "
+                    f"Exemplo: `{exemplo.requisicao}`. {exemplo.descricao} "
                     f"Resposta completa em `frontend/src/mocks/{exemplo.arquivo}`; trecho:"
                 )
                 yield ""
@@ -335,15 +441,21 @@ def _secao_erros(respostas: dict[str, Any]) -> Iterator[str]:
     yield "| Status | Quando |"
     yield "|---|---|"
     yield "| 400 | Erro de regra da aplicação (`ErroAplicacao`). |"
+    yield (
+        "| 401 | Sem sessão válida, ou email e senha errados (`NaoAutenticado`); "
+        "vem com o cabeçalho `WWW-Authenticate: Bearer`. |"
+    )
+    yield "| 403 | Conta suspensa (`ContaSuspensa`). |"
     yield "| 404 | Estação ou município inexistente (`RecursoNaoEncontrado`). |"
+    yield "| 409 | O pedido colide com dados que já existem, como um email já cadastrado (`Conflito`). |"
     yield "| 422 | Parâmetro inválido ou dado que viola o domínio (`DadoInvalido`). |"
     yield "| 503 | Fonte externa (ANA) indisponível; vem com o cabeçalho `Retry-After`. |"
     for exemplo in EXEMPLOS:
-        if exemplo.status == 200:
+        if exemplo.sucesso:
             continue
         yield ""
         yield (
-            f"Exemplo {exemplo.status}: `GET {exemplo.url}` "
+            f"Exemplo {exemplo.status}: `{exemplo.requisicao}`. {exemplo.descricao} "
             f"(`frontend/src/mocks/{exemplo.arquivo}`):"
         )
         yield ""
@@ -373,8 +485,9 @@ def gerar_doc(openapi: dict[str, Any], respostas: dict[str, Any]) -> str:
         "```",
         "",
         (
-            "Datas estão em ISO 8601 com fuso (UTC). Os `id` de alerta nos exemplos são "
-            "fixos; na API real são UUIDs aleatórios."
+            "Datas estão em ISO 8601 com fuso (UTC). Os `id` nos exemplos são fixos e o "
+            f"token de sessão aparece como `{TOKEN_DE_EXEMPLO}`; na API real são UUIDs e "
+            "tokens aleatórios."
         ),
         "",
         "## Mocks",
@@ -382,7 +495,10 @@ def gerar_doc(openapi: dict[str, Any], respostas: dict[str, Any]) -> str:
         "| Arquivo | Requisição | Status | Conteúdo |",
         "|---|---|---|---|",
     ]
-    linhas += [f"| `{e.arquivo}` | `GET {e.url}` | {e.status} | {e.descricao} |" for e in EXEMPLOS]
+    linhas += [
+        f"| `{e.arquivo}` | `{e.requisicao}` | {e.status} | {_celula(e.descricao)} |"
+        for e in EXEMPLOS
+    ]
     linhas.append("")
     linhas += _secao_rotas(openapi, respostas)
     linhas.append("")

@@ -61,6 +61,7 @@ class DataHoraUtc(TypeDecorator[datetime]):
 
 
 _CODIGO_ESTACAO = "estacoes.codigo"
+_ID_USUARIO = "usuarios.id"
 
 
 def _cascata(coluna: str) -> ForeignKey:
@@ -172,9 +173,30 @@ class LocalSalvoModelo(Base):
     __table_args__ = (Index("ix_locais_salvos_usuario_criado", "usuario_id", "criado_em"),)
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
-    usuario_id: Mapped[UUID] = mapped_column(_cascata("usuarios.id"))
+    usuario_id: Mapped[UUID] = mapped_column(_cascata(_ID_USUARIO))
     # Sem cascata: a localização só some depois que nenhum local aponta para ela.
     localizacao_id: Mapped[UUID] = mapped_column(ForeignKey("localizacoes.id"), index=True)
     rotulo: Mapped[str] = mapped_column(String(40))
     raio_km: Mapped[float] = mapped_column(Float)
     criado_em: Mapped[datetime] = mapped_column(DataHoraUtc())
+
+
+class CredencialModelo(Base):
+    """Hash da senha, numa tabela à parte de `usuarios` (docs/decisoes.md, decisão 5)."""
+
+    __tablename__ = "credenciais"
+
+    usuario_id: Mapped[UUID] = mapped_column(_cascata(_ID_USUARIO), primary_key=True)
+    senha_hash: Mapped[str] = mapped_column(String(255))
+
+
+class SessaoModelo(Base):
+    __tablename__ = "sessoes"
+    __table_args__ = (UniqueConstraint("token_hash", name="uq_sessoes_token_hash"),)
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    usuario_id: Mapped[UUID] = mapped_column(_cascata(_ID_USUARIO), index=True)
+    # SHA-256 em hexadecimal: 64 caracteres.
+    token_hash: Mapped[str] = mapped_column(String(64))
+    criada_em: Mapped[datetime] = mapped_column(DataHoraUtc())
+    expira_em: Mapped[datetime] = mapped_column(DataHoraUtc(), index=True)

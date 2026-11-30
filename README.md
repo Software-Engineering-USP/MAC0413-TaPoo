@@ -201,7 +201,9 @@ are fetched on demand through the station series route. ANA timestamps omit a
 timezone in the documented response; the adapter currently interprets these values
 in `America/Sao_Paulo` before converting them to UTC.
 
-### Routes (read-only)
+### Public routes
+
+The map data is public: these routes need no account.
 
 | Method | Path | Description |
 |---|---|---|
@@ -213,6 +215,22 @@ in `America/Sao_Paulo` before converting them to UTC.
 | GET | `/estacoes/{codigo}/chuva-mensal` | Rain accumulated in the current month (Brasília calendar) compared to the 1991–2020 INMET climatological normal of the nearest INMET station: `percentual` and `classificacao` (`ABAIXO` < 80%, `NORMAL` 80–120%, `ACIMA` > 120%). 400 if the station does not measure rain |
 | GET | `/alertas` | Active alerts, most severe first |
 | GET | `/municipios/{uf}/{nome}/situacao` | Worst severity among the municipality's stations (name matched ignoring accents and case; 404 if none) |
+
+### Accounts and sessions
+
+Accounts are optional and only needed to save places (#200). Login opens a session and
+returns an opaque token; send it as `Authorization: Bearer <token>`. The database stores
+only the SHA-256 of the token and the argon2id hash of the password, so logout and
+account suspension take effect immediately (see `docs/decisoes.md`, decision 6).
+Sessions last `SESSAO_DIAS` days (default `30`); expired ones are deleted by the
+collection cycle.
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/auth/cadastro` | Create an account (`nome`, `email`, `senha` with 8–128 characters) and open a session. 409 if the email is taken |
+| POST | `/auth/login` | Open a session. 401 for a wrong email or password, without saying which; 403 if the account is suspended |
+| POST | `/auth/logout` | End the session of the token sent (204) |
+| GET | `/auth/me` | Owner of the session (401 without a valid session) |
 
 The response formats, with parameters, fields and examples, are in
 `docs/contrato-api.md`. The same examples, complete, are in `frontend/src/mocks/*.json`

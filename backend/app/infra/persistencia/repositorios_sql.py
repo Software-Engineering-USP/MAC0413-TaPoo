@@ -33,9 +33,11 @@ from app.aplicacao.erros import EmailJaCadastrado, UsuarioNaoEncontrado
 from app.aplicacao.filtros import FiltroEstacoes
 from app.aplicacao.portas import (
     AlertaRepositorio,
+    CredencialRepositorio,
     EstacaoRepositorio,
     LocalSalvoRepositorio,
     MedicaoRepositorio,
+    SessaoRepositorio,
     UsuarioRepositorio,
 )
 from app.dominio.alerta import Alerta, FatorAvaliacao
@@ -46,16 +48,19 @@ from app.dominio.local_salvo import Localizacao, LocalSalvo
 from app.dominio.medicao import Medicao, SerieTemporal, classe_de_medicao
 from app.dominio.municipio import Municipio
 from app.dominio.periodo import Periodo
+from app.dominio.sessao import Sessao
 from app.dominio.usuario import Usuario, normalizar_email
 from app.infra.persistencia.modelos_orm import (
     AlertaModelo,
     Base,
+    CredencialModelo,
     DataHoraUtc,
     EstacaoModelo,
     FatorAlertaModelo,
     LocalizacaoModelo,
     LocalSalvoModelo,
     MedicaoModelo,
+    SessaoModelo,
     UsuarioModelo,
 )
 
@@ -576,3 +581,88 @@ class LocalSalvoRepositorioSql(LocalSalvoRepositorio):
             id=modelo.id,
             criado_em=modelo.criado_em,
         )
+
+
+def _exigir_usuario(sessao: Session, usuario_id: UUID) -> None:
+    if sessao.get(UsuarioModelo, usuario_id) is None:
+        raise UsuarioNaoEncontrado(usuario_id)
+
+
+class CredencialRepositorioSql(CredencialRepositorio):
+    """As credenciais saem junto com o usuário pelo ON DELETE CASCADE."""
+
+    def __init__(self, banco: BancoDeDados) -> None:
+        self._sessoes = banco.sessoes
+
+    def cadastrar(self, usuario: Usuario, senha_hash: str) -> None:
+        """Usuário e credencial na mesma transação: uma falha desfaz os dois."""
+        try:
+            with self._sessoes.begin() as sessao:
+                existente = sessao.scalar(
+                    select(UsuarioModelo.id).where(UsuarioModelo.email == usuario.email)
+                )
+                if existente is not None:
+                    raise EmailJaCadastrado(usuario.email)
+                sessao.add(UsuarioRepositorioSql._para_modelo(usuario))
+                sessao.flush()  # a credencial referencia o usuário
+                sessao.add(CredencialModelo(usuario_id=usuario.id, senha_hash=senha_hash))
+        except IntegrityError as erro:
+            # Dois cadastros simultâneos passam pela consulta; a restrição UNIQUE decide.
+            raise EmailJaCadastrado(usuario.email) from erro
+
+    def salvar(self, usuario_id: UUID, senha_hash: str) -> None:
+        with self._sessoes.begin() as sessao:
+            _exigir_usuario(sessao, usuario_id)
+            sessao.merge(CredencialModelo(usuario_id=usuario_id, senha_hash=senha_hash))
+
+    def hash_da_senha(self, usuario_id: UUID) -> str | None:
+        with self._sessoes() as sessao:
+            modelo = sessao.get(CredencialModelo, usuario_id)
+            return modelo.senha_hash if modelo is not None else None
+
+
+class SessaoRepositorioSql(SessaoRepositorio):
+    """As sessões saem junto com o usuário pelo ON DELETE CASCADE."""
+
+    def __init__(self, banco: BancoDeDados) -> None:
+        self._sessoes = banco.sessoes
+
+    def salvar(self, sessao_login: Sessao) -> None:
+        with self._sessoes.begin() as sessao:
+            _exigir_usuario(sessao, sessao_login.usuario_id)
+            sessao.merge(
+                SessaoModelo(
+                    id=sessao_login.id,
+                    usuario_id=sessao_login.usuario_id,
+                    token_hash=sessao_login.token_hash,
+                    criada_em=sessao_login.criada_em,
+                    expira_em=sessao_login.expira_em,
+                )
+            )
+
+    def por_token_hash(self, token_hash: str) -> Sessao | None:
+        consulta = select(SessaoModelo).where(SessaoModelo.token_hash == token_hash)
+        with self._sessoes() as sessao:
+            modelo = sessao.scalar(consulta)
+            if modelo is None:
+                return None
+            return Sessao(
+                modelo.usuario_id,
+                modelo.token_hash,
+                modelo.criada_em,
+                modelo.expira_em,
+                id=modelo.id,
+            )
+
+    def remover(self, sessao_id: UUID) -> bool:
+        return self._apagar(SessaoModelo.id == sessao_id) > 0
+
+    def remover_do_usuario(self, usuario_id: UUID) -> int:
+        return self._apagar(SessaoModelo.usuario_id == usuario_id)
+
+    def remover_expiradas(self, agora: datetime) -> int:
+        return self._apagar(SessaoModelo.expira_em <= agora)
+
+    def _apagar(self, criterio) -> int:
+        with self._sessoes.begin() as sessao:
+            return sessao.execute(delete(SessaoModelo).where(criterio)).rowcount or 0

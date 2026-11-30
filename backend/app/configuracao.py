@@ -89,3 +89,15 @@ def url_banco() -> str:
     """URL do banco usado com `REPO=sql`. Sem `DATABASE_URL`, um SQLite local."""
     _carregar_env_local()
     return os.getenv("DATABASE_URL", "").strip() or "sqlite:///tapoo.db"
+
+
+def duracao_sessao() -> timedelta:
+    """Validade de uma sessão de login (`SESSAO_DIAS`, padrão 30)."""
+    _carregar_env_local()
+    try:
+        dias = float(os.getenv("SESSAO_DIAS", "30"))
+    except ValueError as erro:
+        raise RuntimeError("SESSAO_DIAS precisa ser um número.") from erro
+    if not math.isfinite(dias) or dias <= 0:
+        raise RuntimeError("SESSAO_DIAS precisa ser um número maior que zero.")
+    return timedelta(days=dias)
