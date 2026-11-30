@@ -52,7 +52,7 @@ export function SavePlaceDialog({
           />
         </label>
         <label className="block text-xs font-semibold text-slate-600">
-          Raio de acompanhamento
+          <span>Raio de acompanhamento</span>
           <select
             value={radiusKm}
             onChange={(event) => onRadiusChange(Number(event.target.value))}

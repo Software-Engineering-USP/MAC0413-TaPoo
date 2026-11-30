@@ -175,7 +175,7 @@ function SavedPlacesNotices({ state }) {
       {estado === "carregando" && (
         <output className="saved-places-notice">
           <i className="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
-          Carregando os locais da sua conta…
+          <span>Carregando os locais da sua conta…</span>
         </output>
       )}
       {erro && (

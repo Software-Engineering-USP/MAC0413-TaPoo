@@ -229,7 +229,7 @@ describe("SavedPlacesCard com a conta", () => {
     );
     expect(screen.getByRole("button", { name: "Importando…" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Agora não" })).toBeDisabled();
-    expect(screen.queryByText("Na sua conta")).toBeInTheDocument();
+    expect(screen.getByText("Na sua conta")).toBeInTheDocument();
   });
 
   it("no navegador, sem estado da conta, não mostra avisos", () => {

@@ -248,8 +248,12 @@ export default function useLocaisSalvos({ token, conta }) {
     setErro("");
     let importados = 0;
     try {
+      // Um por vez, de propósito: a API lista os locais do mais antigo para o mais
+      // novo, então criar em sequência mantém a ordem do navegador; e a importação
+      // para no primeiro erro (ex.: limite da conta) sabendo quantos entraram. Em
+      // paralelo, a ordem viraria sorteio e os pedidos disputariam o limite.
       for (const local of paraImportar) {
-        const criado = await criarLocalConta(token, corpoDoLocal(local));
+        const criado = await criarLocalConta(token, corpoDoLocal(local)); // NOSONAR
         importados += 1;
         setLocaisConta((atuais) => [
           ...atuais,
