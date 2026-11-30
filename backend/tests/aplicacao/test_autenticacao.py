@@ -90,8 +90,9 @@ def test_falha_no_hash_nao_deixa_conta_sem_senha(repos, relogio) -> None:
         def gerar(self, senha: str) -> str:
             raise RuntimeError("argon2 sem memória")
 
+    quebrado = servico(repos, relogio, HasherQuebrado())
     with pytest.raises(RuntimeError):
-        servico(repos, relogio, HasherQuebrado()).cadastrar("Ana", "ana@exemplo.com", SENHA)
+        quebrado.cadastrar("Ana", "ana@exemplo.com", SENHA)
 
     assert repos.usuarios.por_email("ana@exemplo.com") is None
     aberta = servico(repos, relogio).cadastrar("Ana", "ana@exemplo.com", SENHA)
