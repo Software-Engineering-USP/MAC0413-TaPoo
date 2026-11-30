@@ -292,17 +292,16 @@ The app starts normally without email settings: notices are only logged. Setting
 | Variable | Meaning |
 |---|---|
 | `SMTP_HOST`, `SMTP_PORTA` | SMTP server; the port defaults to 587 (`starttls`) or 465 (`ssl`) |
-| `SMTP_SEGURANCA` | `starttls` (default), `ssl` or `nenhuma` (local test servers only) |
+| `SMTP_SEGURANCA` | `starttls` (default) or `ssl`; there is no unencrypted mode |
 | `SMTP_USUARIO`, `SMTP_SENHA` | Login, if the server asks for one |
 | `SMTP_REMETENTE` | Sender address, e.g. `avisos@your-domain` |
 | `APP_URL` | Frontend URL, for the link to the station page |
 | `API_URL_PUBLICA` | Public API URL, for the unsubscribe link |
 | `DESCADASTRO_SEGREDO` | Secret (32+ characters) that signs the unsubscribe links |
 
-`CANAL_EMAIL=log` keeps email off even with `SMTP_HOST` set. Any SMTP provider works
-(Brevo, Mailgun, SES, or Gmail with an app password). For a local test, a fake SMTP
-server such as [Mailpit](https://mailpit.axllent.org/) receives the messages:
-`SMTP_HOST=localhost`, `SMTP_PORTA=1025`, `SMTP_SEGURANCA=nenhuma`.
+`CANAL_EMAIL=log` keeps email off even with `SMTP_HOST` set. Any SMTP provider with
+TLS works (Brevo, Mailgun, SES, or Gmail with an app password); the server certificate
+is verified. In development, leave `SMTP_HOST` empty and read the notices in the log.
 
 Each email lists the affected places with their distance to the station, the
 severity, the station, the time of the evaluation, the data source, a link to the

@@ -220,8 +220,8 @@ def configuracao_email() -> ConfigEmail | None:
         raise RuntimeError("O canal de email (SMTP) exige: " + ", ".join(faltando) + ".")
 
     seguranca = os.getenv("SMTP_SEGURANCA", "starttls").strip().casefold() or "starttls"
-    if seguranca not in ("starttls", "ssl", "nenhuma"):
-        raise RuntimeError("SMTP_SEGURANCA precisa ser starttls, ssl ou nenhuma.")
+    if seguranca not in ("starttls", "ssl"):
+        raise RuntimeError("SMTP_SEGURANCA precisa ser starttls ou ssl.")
     porta_padrao = "465" if seguranca == "ssl" else "587"
     try:
         porta = int(os.getenv("SMTP_PORTA", "").strip() or porta_padrao)

@@ -194,13 +194,20 @@ def test_smtp_ssl_sem_login(smtp_falso) -> None:
     assert smtp.chamadas == ["send", "quit"]
 
 
-def test_smtp_sem_criptografia(smtp_falso) -> None:
-    EnviadorSmtp("localhost", 1025, "avisos@localhost", seguranca="nenhuma").enviar(
-        _montar(_aviso())
-    )
-    assert smtp_falso.ultimo.chamadas == ["send", "quit"]
-
-
 def test_smtp_recusa_seguranca_desconhecida() -> None:
-    with pytest.raises(ValueError, match="starttls, ssl, nenhuma"):
-        EnviadorSmtp("smtp.test", 25, "a@b.test", seguranca="tls")
+    for seguranca in ("tls", "nenhuma"):
+        with pytest.raises(ValueError, match="starttls, ssl"):
+            EnviadorSmtp("smtp.test", 25, "a@b.test", seguranca=seguranca)
+
+
+def test_falha_no_starttls_fecha_a_conexao(smtp_falso, monkeypatch) -> None:
+    def recusar(self, context=None) -> None:
+        raise OSError("servidor sem STARTTLS")
+
+    monkeypatch.setattr(smtp_falso, "starttls", recusar)
+    monkeypatch.setattr(
+        smtp_falso, "close", lambda self: self.chamadas.append("close"), raising=False
+    )
+    with pytest.raises(OSError, match="sem STARTTLS"):
+        EnviadorSmtp("smtp.test", 587, "a@b.test").enviar(_montar(_aviso()))
+    assert smtp_falso.ultimo.chamadas == ["close"]

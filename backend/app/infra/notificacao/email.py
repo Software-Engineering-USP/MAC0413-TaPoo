@@ -47,11 +47,16 @@ class EnviadorDeEmail(ABC):
         """Entrega a mensagem ou lança uma exceção."""
 
 
-SEGURANCAS_SMTP = ("starttls", "ssl", "nenhuma")
+SEGURANCAS_SMTP = ("starttls", "ssl")
 
 
 class EnviadorSmtp(EnviadorDeEmail):
-    """Envia por SMTP. `seguranca`: `starttls` (porta 587), `ssl` (465) ou `nenhuma`."""
+    """Envia por SMTP, sempre com TLS: `starttls` (porta 587) ou `ssl` (465).
+
+    Não há modo sem criptografia: o email leva o endereço da pessoa e o link de
+    descadastro, e a senha do SMTP iria em texto puro. Para testar sem provedor, os
+    avisos ficam no log (`CANAL_EMAIL=log`, o padrão sem `SMTP_HOST`).
+    """
 
     def __init__(
         self,
@@ -87,19 +92,25 @@ class EnviadorSmtp(EnviadorDeEmail):
         email.set_content(mensagem.texto)
         email.add_alternative(mensagem.html, subtype="html")
 
-        contexto = ssl.create_default_context()
-        if self._seguranca == "ssl":
-            conexao = smtplib.SMTP_SSL(
-                self._host, self._porta, timeout=self._timeout, context=contexto
-            )
-        else:
-            conexao = smtplib.SMTP(self._host, self._porta, timeout=self._timeout)
-        with conexao as smtp:
-            if self._seguranca == "starttls":
-                smtp.starttls(context=contexto)
+        with self._conectar() as smtp:
             if self._usuario:
                 smtp.login(self._usuario, self._senha or "")
             smtp.send_message(email)
+
+    def _conectar(self) -> smtplib.SMTP:
+        """Conexão já protegida por TLS, com o certificado do servidor verificado."""
+        contexto = ssl.create_default_context()
+        if self._seguranca == "ssl":
+            return smtplib.SMTP_SSL(
+                self._host, self._porta, timeout=self._timeout, context=contexto
+            )
+        smtp = smtplib.SMTP(self._host, self._porta, timeout=self._timeout)
+        try:
+            smtp.starttls(context=contexto)
+        except Exception:
+            smtp.close()
+            raise
+        return smtp
 
 
 class CanalEmail(CanalDeNotificacao):

@@ -284,6 +284,7 @@ def test_smtp_exige_o_que_falta(ambiente_email, monkeypatch) -> None:
     [
         ("CANAL_EMAIL", "pombo", "CANAL_EMAIL"),
         ("SMTP_SEGURANCA", "tls", "SMTP_SEGURANCA"),
+        ("SMTP_SEGURANCA", "nenhuma", "SMTP_SEGURANCA"),
         ("SMTP_PORTA", "abc", "SMTP_PORTA"),
         ("DESCADASTRO_SEGREDO", "curto", "32 caracteres"),
     ],

@@ -152,7 +152,7 @@ Uma revisão nova sai de `uv run alembic revision --autogenerate -m "..."`, roda
 **Contexto.** A issue #210 pede o primeiro canal real de avisos, um link de descadastro que funcione sem login e que se avalie a necessidade de confirmar o email antes de mandar avisos.
 
 **Decisão.**
-- `CanalEmail` (`backend/app/infra/notificacao/email.py`) adapta `CanalDeNotificacao`: `montar_email` monta o texto e o HTML, e um `EnviadorDeEmail` entrega. O `EnviadorSmtp` usa a biblioteca padrão (`smtplib`), sem dependência nova, e serve para qualquer provedor.
+- `CanalEmail` (`backend/app/infra/notificacao/email.py`) adapta `CanalDeNotificacao`: `montar_email` monta o texto e o HTML, e um `EnviadorDeEmail` entrega. O `EnviadorSmtp` usa a biblioteca padrão (`smtplib`), sem dependência nova, e serve para qualquer provedor. A conexão é sempre protegida por TLS (`starttls` ou `ssl`, com o certificado verificado): não há modo em texto puro, porque a mensagem leva o email da pessoa e o link de descadastro, e o login do SMTP iria aberto.
 - O canal é escolhido pela configuração, como a fonte de dados: com `SMTP_HOST` (ou `CANAL_EMAIL=smtp`), email; sem ele, `CanalDeLog`. Email ligado com configuração incompleta impede a API de subir, com a lista do que falta.
 - O link de descadastro leva um token `dados.assinatura`: os dados são o id do usuário e o canal, e a assinatura é um HMAC-SHA256 com `DESCADASTRO_SEGREDO` (`backend/app/infra/seguranca/tokens.py`, porta `TokensDeDescadastro`). O token não expira e não fica no banco.
 - `GET /notificacoes/descadastro` só confere o token e mostra um botão; o `POST` desliga a preferência (`Descadastrar`). O `POST` também atende o botão "cancelar inscrição" dos clientes de email (`List-Unsubscribe-Post`, RFC 8058).

@@ -23,16 +23,18 @@ def test_token_identifica_o_dono_e_o_canal() -> None:
 
 def test_token_de_outro_segredo_nao_vale() -> None:
     token = TokensDeDescadastroHmac("o" * 40).gerar(uuid4(), EMAIL)
+    tokens = TokensDeDescadastroHmac(SEGREDO)
     with pytest.raises(TokenInvalido):
-        TokensDeDescadastroHmac(SEGREDO).ler(token)
+        tokens.ler(token)
 
 
 def test_trocar_o_dono_invalida_a_assinatura() -> None:
     tokens = TokensDeDescadastroHmac(SEGREDO)
     _, assinatura = tokens.gerar(uuid4(), EMAIL).split(".")
     outro = base64.urlsafe_b64encode(f"{uuid4().hex}.EMAIL".encode()).rstrip(b"=").decode()
+    adulterado = f"{outro}.{assinatura}"
     with pytest.raises(TokenInvalido):
-        tokens.ler(f"{outro}.{assinatura}")
+        tokens.ler(adulterado)
 
 
 @pytest.mark.parametrize("token", ["", "abc", "a.b.c", "!!!.???", "YWJj.YWJj"])
@@ -50,8 +52,9 @@ def test_dados_assinados_mas_sem_sentido_sao_invalidos() -> None:
     def b64(valor: bytes) -> str:
         return base64.urlsafe_b64encode(valor).rstrip(b"=").decode()
 
+    token = f"{b64(dados)}.{b64(assinatura)}"
     with pytest.raises(TokenInvalido):
-        tokens.ler(f"{b64(dados)}.{b64(assinatura)}")
+        tokens.ler(token)
 
 
 def test_segredo_vazio_e_recusado() -> None:
