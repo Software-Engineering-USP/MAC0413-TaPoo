@@ -4,6 +4,10 @@ export default function MobileNavigation({
   isInfoSheetOpen,
   isLocationsOpen,
   onCloseSheet,
+  account,
+  accountActionLabel,
+  accountActionTitle,
+  onOpenAccount,
 }) {
   return (
     <nav className="mobile-bottom-nav" aria-label="Navegação principal">
@@ -40,6 +44,15 @@ export default function MobileNavigation({
         <i className="fa-solid fa-circle-info" aria-hidden="true"></i>
         <span>Informações</span>
       </NavLink>
+      <button
+        type="button"
+        onClick={onOpenAccount}
+        aria-label={accountActionTitle}
+        title={accountActionTitle}
+      >
+        <i className="fa-regular fa-user" aria-hidden="true"></i>
+        <span>{account ? "Conta" : accountActionLabel}</span>
+      </button>
     </nav>
   );
 }
