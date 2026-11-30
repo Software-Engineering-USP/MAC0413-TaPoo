@@ -454,6 +454,9 @@ export default function MapView({
     center,
     { label, isUser = false, radius = radiusKm },
   ) => {
+    // A busca mais recente vence: uma posição ainda pendente de "Perto de mim"
+    // não deve disparar outra busca por cima desta.
+    setIsLocating(false);
     stationRequestRef.current?.abort();
     const request = new AbortController();
     stationRequestRef.current = request;

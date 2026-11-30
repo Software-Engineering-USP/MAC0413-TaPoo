@@ -564,6 +564,53 @@ describe("MapView", () => {
       expect(screen.queryByText(/perto de você são de/)).toBeNull();
     });
 
+    it("não deixa a posição pendente substituir a busca de um local salvo", async () => {
+      listarEstacoesProximas.mockResolvedValue(proximas);
+      localizacao.current = estadoLocalizacao();
+      const { props, rerender } = setupDesktop();
+      pertoDeMim();
+      expect(screen.getByText("Obtendo sua localização…")).toBeInTheDocument();
+
+      const pedido = { center: [-22.9, -43.2], label: "Casa", key: 1 };
+      rerender(<MapView {...props} nearbyRequest={pedido} />);
+      expect(
+        await screen.findByText("1 estação encontrada em até 5 km de Casa."),
+      ).toBeInTheDocument();
+
+      // A posição chega depois: não deve iniciar outra busca.
+      localizacao.current = estadoLocalizacao({ ativa: true, posicao });
+      rerender(<MapView {...props} nearbyRequest={pedido} />);
+      await waitFor(() =>
+        expect(
+          screen.getByText("1 estação encontrada em até 5 km de Casa."),
+        ).toBeInTheDocument(),
+      );
+      expect(listarEstacoesProximas).toHaveBeenCalledOnce();
+      expect(
+        screen.getByRole("button", { name: "Encontrar estações perto de mim" }),
+      ).toBeEnabled();
+    });
+
+    it("não deixa a posição pendente substituir uma busca por texto", async () => {
+      listarEstacoes.mockResolvedValue([]);
+      localizacao.current = estadoLocalizacao();
+      const { props, rerender } = setup({ searchQuery: "Tietê" });
+      pertoDeMim();
+      fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+      await waitFor(() =>
+        expect(listarEstacoes).toHaveBeenCalledWith(
+          expect.objectContaining({ texto: "Tietê" }),
+        ),
+      );
+
+      localizacao.current = estadoLocalizacao({ ativa: true, posicao });
+      rerender(<MapView {...props} />);
+      expect(
+        await screen.findByText("Nenhuma estação encontrada."),
+      ).toBeInTheDocument();
+      expect(listarEstacoesProximas).not.toHaveBeenCalled();
+    });
+
     it("liga, centraliza e desliga a localização pelo controle do mapa", () => {
       const ativar = vi.fn();
       localizacao.current = estadoLocalizacao({ ativar });
