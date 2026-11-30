@@ -68,9 +68,11 @@ def test_criar_devolve_local_com_situacao(cliente: TestClient) -> None:
     assert local["nome_local"] == "Sé"
     assert local["criado_em"] == "2026-01-10T12:00:00Z"
     assert local["situacao"]["severidade"] == "ALERTA"
-    assert local["situacao"]["quantidade_estacoes"] == 1
+    # Tietê (ALERTA) e Pinheiros (ATENCAO) estão no raio de 10 km; vale a mais grave.
+    assert local["situacao"]["quantidade_estacoes"] == 2
     assert local["situacao"]["estacoes"][0]["codigo"] == 90000001
     assert local["situacao"]["estacoes"][0]["distancia_km"] == pytest.approx(3.34, abs=0.01)
+    assert local["situacao"]["estacoes"][1]["codigo"] == 90000006
 
 
 def test_raio_padrao_e_local_sem_estacoes(cliente: TestClient) -> None:
