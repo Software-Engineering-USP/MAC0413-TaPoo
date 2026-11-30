@@ -1,125 +1,10 @@
 import { ApiError } from "./erros";
+import alertasSimulados from "../mocks/alertas.json";
+import estacoesSimuladas from "../mocks/estacoes.json";
 
-const mockAlert = {
-  id: "a17b8b5c-5d80-4a36-91d3-b0a98c748f01",
-  codigo_estacao: 90000001,
-  severidade: "ALERTA",
-  severidade_rotulo: "Alerta",
-  status: "ATIVO",
-  mensagem: "Nível do rio acima da faixa de atenção.",
-  fatores: [
-    {
-      descricao: "Nível elevado do rio",
-      severidade: "ALERTA",
-      severidade_rotulo: "Alerta",
-    },
-  ],
-  emitido_em: "2026-01-01T12:00:00Z",
-  encerrado_em: null,
-};
-
-const mockEmergencyAlert = {
-  id: "d2bff5c6-4739-4e1b-9856-57af1dc3bd36",
-  codigo_estacao: 90000004,
-  severidade: "EMERGENCIA",
-  severidade_rotulo: "Emerg\u00eancia",
-  status: "ATIVO",
-  mensagem: "Chuva acumulada acima da faixa de emerg\u00eancia.",
-  fatores: [
-    {
-      descricao: "Chuva acumulada em 24 horas acima do limite extremo",
-      severidade: "EMERGENCIA",
-      severidade_rotulo: "Emerg\u00eancia",
-    },
-  ],
-  emitido_em: "2026-01-01T12:00:00Z",
-  encerrado_em: null,
-};
-
-const mockAlerts = [mockEmergencyAlert, mockAlert];
-
-const mockStations = [
-  {
-    codigo: 90000001,
-    nome: "Rio Tiet\u00ea - S\u00e3o Paulo (exemplo)",
-    tipo: "FLUVIOMETRICA",
-    latitude: -23.52,
-    longitude: -46.63,
-    uf: "SP",
-    municipio: "S\u00e3o Paulo",
-    rio: "Rio Tiet\u00ea",
-    operando: true,
-    telemetrica: true,
-    grandezas: ["CHUVA", "NIVEL", "VAZAO"],
-    severidade: "ALERTA",
-    severidade_rotulo: "Alerta",
-    alerta: mockAlert,
-  },
-  {
-    codigo: 90000002,
-    nome: "Campinas (exemplo)",
-    tipo: "PLUVIOMETRICA",
-    latitude: -22.91,
-    longitude: -47.06,
-    uf: "SP",
-    municipio: "Campinas",
-    rio: null,
-    operando: true,
-    telemetrica: true,
-    grandezas: ["CHUVA"],
-    severidade: "NORMAL",
-    severidade_rotulo: "Normal",
-    alerta: null,
-  },
-  {
-    codigo: 90000003,
-    nome: "Rio das Velhas - Belo Horizonte (exemplo)",
-    tipo: "FLUVIOMETRICA",
-    latitude: -19.92,
-    longitude: -43.94,
-    uf: "MG",
-    municipio: "Belo Horizonte",
-    rio: "Rio das Velhas",
-    operando: true,
-    telemetrica: true,
-    grandezas: ["CHUVA", "NIVEL", "VAZAO"],
-    severidade: "NORMAL",
-    severidade_rotulo: "Normal",
-    alerta: null,
-  },
-  {
-    codigo: 90000004,
-    nome: "Petr\u00f3polis (exemplo)",
-    tipo: "PLUVIOMETRICA",
-    latitude: -22.51,
-    longitude: -43.18,
-    uf: "RJ",
-    municipio: "Petr\u00f3polis",
-    rio: null,
-    operando: true,
-    telemetrica: true,
-    grandezas: ["CHUVA"],
-    severidade: "EMERGENCIA",
-    severidade_rotulo: "Emerg\u00eancia",
-    alerta: mockEmergencyAlert,
-  },
-  {
-    codigo: 90000005,
-    nome: "Ouro Preto (exemplo)",
-    tipo: "PLUVIOMETRICA",
-    latitude: -20.39,
-    longitude: -43.5,
-    uf: "MG",
-    municipio: "Ouro Preto",
-    rio: null,
-    operando: true,
-    telemetrica: false,
-    grandezas: ["CHUVA"],
-    severidade: "NORMAL",
-    severidade_rotulo: "Normal",
-    alerta: null,
-  },
-];
+// Gerados a partir da fonte simulada do backend (`uv run python -m scripts.gerar_contrato`).
+const mockStations = estacoesSimuladas;
+const mockAlerts = alertasSimulados;
 
 const severityRank = {
   NORMAL: 0,
@@ -356,7 +241,11 @@ export function mockGetStationLimits(codigo, { signal } = {}) {
         },
       ],
     };
-    return limitsByStation[station.codigo] || [];
+    if (limitsByStation[station.codigo]) return limitsByStation[station.codigo];
+    // Estações extras da fonte simulada usam as mesmas regras padrão do backend.
+    return station.tipo === "FLUVIOMETRICA"
+      ? [{ ...limitsByStation[90000001][0], descricao: "Cotas de exemplo" }]
+      : [{ ...limitsByStation[90000002][0], descricao: "Limites de exemplo" }];
   });
 }
 
