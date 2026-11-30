@@ -95,7 +95,9 @@ export function isValidPlace(place) {
     Array.isArray(place.center) &&
     place.center.length === 2 &&
     place.center.every(Number.isFinite) &&
-    Number.isFinite(place.zoom)
+    Number.isFinite(place.zoom) &&
+    (place.raioKm === undefined ||
+      (Number.isFinite(place.raioKm) && place.raioKm > 0))
   );
 }
 

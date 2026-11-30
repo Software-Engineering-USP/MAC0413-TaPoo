@@ -80,7 +80,7 @@ export default function useSessao() {
         if (cancelada) return;
         setConta(perfil);
         setEstado("ativa");
-        setMensagem("Sessão ativa. Seus locais salvos ficam neste navegador.");
+        setMensagem("Sessão ativa. Seus locais salvos ficam na sua conta.");
       })
       .catch((error_) => {
         if (cancelada) return;
@@ -124,7 +124,7 @@ export default function useSessao() {
     setEstado("ativa");
     setMensagem(
       tokenPersistido
-        ? "Conta conectada. Seus locais salvos ficam neste navegador."
+        ? "Conta conectada. Seus locais salvos ficam na sua conta."
         : "Conta conectada, mas a sessão não poderá ser restaurada após fechar a página.",
     );
   }, []);
@@ -136,7 +136,7 @@ export default function useSessao() {
     setConta(null);
     setEstado("desconectada");
     setMensagem(
-      "Você saiu da conta. Seus locais salvos continuam neste navegador.",
+      "Você saiu da conta. Os locais dela continuam salvos nela; aqui ficam os deste navegador.",
     );
 
     if (tokenAtual) {

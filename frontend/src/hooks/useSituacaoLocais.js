@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { listarEstacoesProximas } from "../api/cliente";
 import {
   INTERVALO_ATUALIZACAO_MS,
-  RAIO_LOCAL_KM,
   chaveLocal,
+  lerChaveLocal,
   resumirSituacao,
 } from "../situacaoLocal";
 
@@ -35,16 +35,16 @@ export default function useSituacaoLocais(places) {
     );
 
     const carregar = async (chave) => {
-      const [lat, lon] = chave.split(",").map(Number);
+      const { lat, lon, raioKm } = lerChaveLocal(chave);
       let situacao;
       try {
         const estacoes = await listarEstacoesProximas({
           lat,
           lon,
-          raioKm: RAIO_LOCAL_KM,
+          raioKm,
           signal: controller.signal,
         });
-        situacao = resumirSituacao(estacoes);
+        situacao = resumirSituacao(estacoes, raioKm);
       } catch {
         situacao = { estado: "erro" };
       }

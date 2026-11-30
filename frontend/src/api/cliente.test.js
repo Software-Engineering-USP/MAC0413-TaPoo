@@ -292,3 +292,69 @@ describe("cliente HTTP de preferências de notificação", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe("cliente HTTP dos locais da conta", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("lista, cria, edita e remove com o token da sessão", async () => {
+    const local = { id: "l 1", rotulo: "Casa" };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(respostaJson([local]))
+      .mockResolvedValueOnce(respostaJson(local, 201))
+      .mockResolvedValueOnce(respostaJson(local))
+      .mockResolvedValueOnce({ ok: true, status: 204, json: vi.fn() });
+    vi.stubGlobal("fetch", fetchMock);
+    const api = await importarCliente();
+
+    await expect(api.listarLocaisConta("tkn")).resolves.toEqual([local]);
+    await api.criarLocalConta("tkn", { rotulo: "Casa", raio_km: 5 });
+    await api.atualizarLocalConta("tkn", "l 1", { raio_km: 10 });
+    await expect(api.removerLocalConta("tkn", "l 1")).resolves.toBeNull();
+
+    const chamadas = fetchMock.mock.calls.map(([url, opcoes]) => [
+      String(url),
+      opcoes.method,
+      opcoes.headers.Authorization,
+      opcoes.body,
+    ]);
+    expect(chamadas).toEqual([
+      ["https://api.test/me/locais", "GET", "Bearer tkn", undefined],
+      [
+        "https://api.test/me/locais",
+        "POST",
+        "Bearer tkn",
+        JSON.stringify({ rotulo: "Casa", raio_km: 5 }),
+      ],
+      [
+        "https://api.test/me/locais/l%201",
+        "PATCH",
+        "Bearer tkn",
+        JSON.stringify({ raio_km: 10 }),
+      ],
+      ["https://api.test/me/locais/l%201", "DELETE", "Bearer tkn", undefined],
+    ]);
+  });
+
+  it("no modo de demonstração, usa os mocks sem rede", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const api = await importarCliente({ mocks: true });
+    await expect(api.listarLocaisConta("sem-sessao")).rejects.toMatchObject({
+      status: 401,
+    });
+    await expect(
+      api.criarLocalConta("sem-sessao", { rotulo: "Casa" }),
+    ).rejects.toMatchObject({ status: 401 });
+    await expect(
+      api.atualizarLocalConta("sem-sessao", "x", {}),
+    ).rejects.toMatchObject({ status: 401 });
+    await expect(
+      api.removerLocalConta("sem-sessao", "x"),
+    ).rejects.toMatchObject({ status: 401 });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

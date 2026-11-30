@@ -1,12 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { obterMetadados, usaApiReal } from "../api/cliente";
 import CivilDefenseWarning from "./CivilDefenseWarning";
-import { RAIO_LOCAL_KM } from "../situacaoLocal";
+import { RAIOS_LOCAL_KM, RAIO_LOCAL_KM } from "../situacaoLocal";
 
 export function SavePlaceDialog({
   open,
+  mode = "novo",
   name,
   onNameChange,
+  radiusKm = RAIO_LOCAL_KM,
+  onRadiusChange,
+  isSaving = false,
+  error = "",
+  destination = "navegador",
   onSubmit,
   onClose,
 }) {
@@ -18,25 +24,60 @@ export function SavePlaceDialog({
 
   if (!open) return null;
 
+  const editing = mode === "editar";
+  let submitLabel = editing ? "Salvar alterações" : "Salvar";
+  if (isSaving) submitLabel = "Salvando…";
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm">
       <form
+        aria-label={editing ? "Editar local salvo" : "Salvar local"}
         className="w-full max-w-xs space-y-4 rounded-2xl border border-slate-100 bg-white p-5 shadow-2xl"
         onSubmit={onSubmit}
       >
         <h2 className="text-sm font-bold text-slate-900">
-          Nome para este local
+          {editing ? "Editar local salvo" : "Nome para este local"}
         </h2>
-        <input
-          ref={inputRef}
-          type="text"
-          value={name}
-          onChange={(event) => onNameChange(event.target.value)}
-          className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none"
-          placeholder="Ex: Minha Casa"
-          maxLength={40}
-          required
-        />
+        <label className="block text-xs font-semibold text-slate-600">
+          <span className="sr-only">Nome do local</span>
+          <input
+            ref={inputRef}
+            type="text"
+            value={name}
+            onChange={(event) => onNameChange(event.target.value)}
+            className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-normal text-slate-900 focus:border-sky-500 focus:outline-none"
+            placeholder="Ex: Minha Casa"
+            maxLength={40}
+            required
+          />
+        </label>
+        <label className="block text-xs font-semibold text-slate-600">
+          <span>Raio de acompanhamento</span>
+          <select
+            value={radiusKm}
+            onChange={(event) => onRadiusChange(Number(event.target.value))}
+            className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-900 focus:border-sky-500 focus:outline-none"
+          >
+            {RAIOS_LOCAL_KM.map((raio) => (
+              <option key={raio} value={raio}>
+                {raio} km
+              </option>
+            ))}
+          </select>
+          <span className="mt-1 block font-normal text-slate-500">
+            A situação do local considera as estações dentro deste raio.
+          </span>
+        </label>
+        <p className="text-[11px] text-slate-500">
+          {destination === "conta"
+            ? "Fica salvo na sua conta e aparece em outros dispositivos."
+            : "Fica salvo neste navegador. Entre na conta para usar em outros dispositivos."}
+        </p>
+        {error && (
+          <p className="text-xs leading-relaxed text-red-700" role="alert">
+            {error}
+          </p>
+        )}
         <div className="mt-4 flex justify-end gap-2">
           <button
             type="button"
@@ -47,9 +88,10 @@ export function SavePlaceDialog({
           </button>
           <button
             type="submit"
-            className="rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-sky-700"
+            disabled={isSaving}
+            className="rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-sky-700 disabled:cursor-wait disabled:opacity-60"
           >
-            Salvar
+            {submitLabel}
           </button>
         </div>
       </form>

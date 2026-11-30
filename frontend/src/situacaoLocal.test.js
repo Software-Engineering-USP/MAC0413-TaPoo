@@ -4,6 +4,8 @@ import {
   chaveLocal,
   classeSituacao,
   descreverSituacao,
+  lerChaveLocal,
+  raioDoLocal,
   resumirSituacao,
 } from "./situacaoLocal";
 
@@ -14,7 +16,7 @@ describe("situação dos locais salvos", () => {
 
   it("representa a ausência de estações próximas", () => {
     const situacao = resumirSituacao([]);
-    expect(situacao).toEqual({ estado: "sem-estacoes" });
+    expect(situacao).toEqual({ estado: "sem-estacoes", raioKm: 5 });
     expect(descreverSituacao(situacao)).toBe(
       `Sem estações em ${RAIO_LOCAL_KM} km`,
     );
@@ -53,5 +55,43 @@ describe("situação dos locais salvos", () => {
     expect(descreverSituacao(undefined)).toBe("Consultando estações próximas…");
     expect(classeSituacao({ estado: "erro" })).toBe("erro");
     expect(classeSituacao(undefined)).toBe("carregando");
+  });
+});
+
+describe("raio por local", () => {
+  const centro = [-23.5, -46.6];
+
+  it("usa o raio do local ou o padrão", () => {
+    expect(raioDoLocal({ center: centro, raioKm: 20 })).toBe(20);
+    expect(raioDoLocal({ center: centro })).toBe(RAIO_LOCAL_KM);
+    expect(raioDoLocal({ center: centro, raioKm: 0 })).toBe(RAIO_LOCAL_KM);
+  });
+
+  it("a chave só ganha o raio quando ele não é o padrão", () => {
+    expect(chaveLocal({ center: centro })).toBe("-23.5,-46.6");
+    expect(chaveLocal({ center: centro, raioKm: RAIO_LOCAL_KM })).toBe(
+      "-23.5,-46.6",
+    );
+    expect(chaveLocal({ center: centro, raioKm: 20 })).toBe("-23.5,-46.6@20");
+    expect(lerChaveLocal("-23.5,-46.6@20")).toEqual({
+      lat: -23.5,
+      lon: -46.6,
+      raioKm: 20,
+    });
+    expect(lerChaveLocal("-23.5,-46.6")).toEqual({
+      lat: -23.5,
+      lon: -46.6,
+      raioKm: RAIO_LOCAL_KM,
+    });
+  });
+
+  it("descreve a situação com o raio consultado", () => {
+    const estacoes = [{ severidade: "ALERTA", severidade_rotulo: "Alerta" }];
+    expect(descreverSituacao(resumirSituacao(estacoes, 20))).toBe(
+      "Alerta · 1 estação em 20 km",
+    );
+    expect(descreverSituacao(resumirSituacao([], 2))).toBe(
+      "Sem estações em 2 km",
+    );
   });
 });
