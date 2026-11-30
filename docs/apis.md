@@ -12,12 +12,16 @@ as alternativas avaliadas e não adotadas estão no fim.
 | Chuva observada | ANA — mesmas séries telemétricas (campo de chuva) | `FonteAna` | Em uso |
 | Previsão de chuva | Open-Meteo — Forecast API, precipitação horária, 7 dias | `infra/fontes/openmeteo.py` (`FonteOpenMeteo`) | Em uso pela regra `RegraChuvaPrevisao` |
 | Referência climatológica de chuva | INMET — Normais Climatológicas 1991–2020 | `infra/normais/inmet.py` + JSON versionado | Em uso pela rota `/chuva-mensal` |
-| Dados de demonstração | Fonte simulada própria | `infra/fontes/fake.py` (`FonteFake`) | Em uso sem credenciais ou com `FONTE=simulada` |
+| Dados de demonstração e execução offline | Fonte simulada própria (`cenario-demo.json`) | `infra/fontes/simulada.py` (`FonteSimulada`; alias `FonteFake` em `fake.py`) | Em uso sem credenciais ou com `FONTE=simulada` |
 | Mapa base | OpenStreetMap (tiles) | `frontend/src/components/MapView.jsx` | Em uso no frontend |
 
-A fonte hidrológica é escolhida por `FONTE` (`ana`, `fake`/`simulada` ou vazio) em
-`criar_fonte()` (`backend/app/api/dependencias.py`). Como todas implementam a mesma
-porta (`FonteDadosHidrologicos`), trocar de fonte não muda domínio nem casos de uso.
+A fonte hidrológica é escolhida por `FONTE` em `criar_fonte()` (`backend/app/api/dependencias.py`):
+- `FONTE=ana` seleciona a ANA e exige `ANA_IDENTIFICADOR` e `ANA_SENHA`.
+- `FONTE=simulada` seleciona o cenário JSON sem chamadas de rede; `FONTE=fake` é mantido como alias por compatibilidade.
+- Sem `FONTE`, credenciais ANA completas selecionam a ANA e a ausência delas seleciona a fonte simulada.
+
+Como todas implementam a mesma porta (`FonteDadosHidrologicos` em `backend/app/aplicacao/portas.py`),
+trocar de fonte não muda domínio nem casos de uso.
 
 ## ANA — Hidro Webservice
 
@@ -39,16 +43,17 @@ porta (`FonteDadosHidrologicos`), trocar de fonte não muda domínio nem casos d
   UFs, oferece séries telemétricas próximas do tempo real e expõe tanto estações
   fluviométricas quanto pluviométricas, o que permite medir rio e chuva com um único
   adaptador.
-- **Limitações conhecidas:** a ANA **não fornece cotas de alerta** nem severidade (essas
-  regras são do TaPoo, configuradas por estação; ver "Limitações" no README); a resposta
-  pode ser lenta e há períodos de indisponibilidade, tratados como `FonteIndisponivel`
-  (HTTP 503 com `Retry-After`); o OpenAPI oficial não tipa o conteúdo de `items`, então
-  os nomes de campo foram mapeados a partir de respostas observadas.
-- **Testes:** `backend/tests/infra/test_fonte_ana.py`, com as respostas em
+- **Limitações conhecidas:** a ANA **não fornece cotas de alerta** nem severidade; os
+  limiares são configurados no TaPoo via `REGRAS_ARQUIVO` (sem esse arquivo, a ANA sobe
+  com zero regras para nunca associar limites fictícios a estações reais). A resposta pode
+  ser lenta e há períodos de indisponibilidade, convertidos em `FonteIndisponivel` ou
+  `ErroFonteAna` (HTTP 503 com `Retry-After`).
+- **Piloto com estações reais:** `backend/app/infra/fontes/dados/regras-piloto-sgb-mundau.json`
+  traz as cotas de referência de oito estações da bacia do rio Mundaú (SGB/CPRM, relatório
+  de atividades de 2023). Use com `FONTE=ana` e
+  `REGRAS_ARQUIVO=app/infra/fontes/dados/regras-piloto-sgb-mundau.json`.
+- **Testes:** `backend/tests/infra/test_fonte_ana.py`, com fixtures em
   `backend/tests/fixtures/ana/`. Os testes não chamam a ANA de verdade.
-
-O resumo das rotas da ANA que guiou o modelo está na seção 0 de
-[`diagramas-de-classe-ana.md`](diagramas-de-classe-ana.md).
 
 ## Open-Meteo — previsão de chuva
 
@@ -69,23 +74,29 @@ O resumo das rotas da ANA que guiou o modelo está na seção 0 de
   (`Normal-Climatologica-PREC.xlsx` e `Normal-Climatologica-ESTAÇÕES.xlsx`).
 - **Uso no TaPoo:** `CompararChuvaComNormal` compara a chuva acumulada no mês corrente
   em uma estação ANA com a normal mensal da estação INMET mais próxima e classifica o
-  resultado (`ABAIXO` < 80 %, `NORMAL` 80–120 %, `ACIMA` > 120 %).
+  resultado (`SEM_DADOS`, `ABAIXO` < 80 %, `NORMAL` 80–120 %, `ACIMA` > 120 %).
 - **Por que um arquivo e não uma API:** as normais mudam a cada 30 anos. Os dados de
   221 estações foram convertidos uma vez para
   `backend/app/infra/normais/dados/inmet-1991-2020-precipitacao.json` por
   `backend/scripts/importar_normais_inmet.py` (instruções no README), o que evita uma
   dependência de rede em tempo de execução.
 
-## Fonte simulada (`FonteFake`)
+## Fonte simulada (`FonteSimulada`)
 
-Cinco estações **fictícias** (códigos `90000001` a `90000005`) em cidades reais, com
-séries horárias determinísticas que terminam no instante atual e cobrem os cenários
-de alerta (rio subindo até `ALERTA`, chuva forte até `EMERGENCIA`, estações normais e
-uma convencional sem coleta). É a única fonte que traz regras de alerta prontas
-(`regras_de_exemplo()`) e a API a identifica em `GET /metadados` como
-`{"origem_dados": "simulado"}`, o que faz o frontend exibir o aviso de demonstração.
-Serve para desenvolvimento, testes e demonstração sem credenciais
-(ver [`demo.md`](demo.md)).
+`FonteSimulada` (`backend/app/infra/fontes/simulada.py`, reexportada como `FonteFake` em
+`fake.py` por compatibilidade) carrega estações, perfis horários determinísticos e
+limiares fictícios de `backend/app/infra/fontes/dados/cenario-demo.json` (20 estações,
+códigos `90000001` a `90000020`, cobrindo todas as severidades: `NORMAL`, `ATENCAO`,
+`ALERTA` e `EMERGENCIA`). Esse arquivo não é uma captura da ANA e não valida o contrato
+real do serviço.
+
+- `CENARIO_SIMULADO` permite apontar para outro JSON de estações e perfis.
+- `REGRAS_ARQUIVO` substitui os limiares padrão; na fonte simulada, uma regra para
+  estação ausente no cenário impede a API de subir (na ANA, o ciclo de coleta busca as
+  estações das regras e registra no log, uma vez, os códigos desconhecidos).
+- A API identifica a fonte em `GET /metadados` como `{"origem_dados": "simulado"}`
+  (exibido no diálogo "Sobre"; o selo `DEMO` no mapa aparece quando `VITE_USAR_MOCKS=true`).
+- Serve para desenvolvimento, testes e demonstração sem credenciais (ver [`demo.md`](demo.md)).
 
 ## Alternativas avaliadas e não adotadas
 

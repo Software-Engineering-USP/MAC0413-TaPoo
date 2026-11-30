@@ -499,6 +499,63 @@ classDiagram
       <<interface>>
       +da_estacao(codigo: int) list~RegraAlerta~
     }
+    class UsuarioRepositorio {
+      <<interface>>
+      +salvar(usuario: Usuario)
+      +por_id(id: UUID) Usuario
+      +por_email(email: str) Usuario
+      +remover(id: UUID) bool
+    }
+    class LocalSalvoRepositorio {
+      <<interface>>
+      +salvar(local: LocalSalvo)
+      +por_id(id: UUID) LocalSalvo
+      +do_usuario(usuario_id: UUID) list~LocalSalvo~
+      +remover(id: UUID) bool
+    }
+    class CredencialRepositorio {
+      <<interface>>
+      +salvar(usuario_id: UUID, senha_hash: str)
+      +hash_da_senha(usuario_id: UUID) str
+    }
+    class SessaoRepositorio {
+      <<interface>>
+      +salvar(sessao: Sessao)
+      +por_token_hash(token_hash: str) Sessao
+      +remover(id: UUID) bool
+      +remover_do_usuario(usuario_id: UUID) int
+      +remover_expiradas(agora: datetime) int
+    }
+    class HasherDeSenha {
+      <<interface>>
+      +gerar(senha: str) str
+      +verificar(senha_hash: str, senha: str) bool
+      +precisa_atualizar(senha_hash: str) bool
+    }
+    class PreferenciaRepositorio {
+      <<interface>>
+      +salvar(preferencia: PreferenciaDeNotificacao)
+      +do_usuario(usuario_id: UUID) list~PreferenciaDeNotificacao~
+      +do_canal(usuario_id: UUID, canal: CanalNotificacao) PreferenciaDeNotificacao
+    }
+    class GerenciarLocaisSalvos {
+      +listar(usuario) list~LocalSalvo~
+      +criar(usuario, rotulo, latitude, longitude, raio_km, nome_local) LocalSalvo
+      +atualizar(usuario, local_id, ...) LocalSalvo
+      +remover(usuario, local_id)
+      +situacoes(locais) list~SituacaoLocal~
+    }
+    class GerenciarPreferencias {
+      +listar(usuario) list~PreferenciaDeNotificacao~
+      +configurar(usuario, canal, ativa, severidade_minima) PreferenciaDeNotificacao
+    }
+    class Autenticacao {
+      +cadastrar(nome, email, senha) SessaoAberta
+      +entrar(email, senha) SessaoAberta
+      +usuario_da_sessao(token: str) Usuario
+      +sair(token: str)
+      +limpar_sessoes_expiradas() int
+    }
     class SincronizarEstacoes {
       +executar(filtro: FiltroEstacoes) int
     }
@@ -532,6 +589,13 @@ classDiagram
     FonteAna --> SerieConvencionalAna
     FonteAna --> MapeadorAna
 
+    GerenciarLocaisSalvos --> LocalSalvoRepositorio
+    GerenciarLocaisSalvos --> ConsultarDados : estações no raio
+    GerenciarPreferencias --> PreferenciaRepositorio
+    Autenticacao --> UsuarioRepositorio
+    Autenticacao --> CredencialRepositorio
+    Autenticacao --> SessaoRepositorio
+    Autenticacao --> HasherDeSenha
     SincronizarEstacoes --> FonteDadosHidrologicos
     SincronizarEstacoes --> EstacaoRepositorio
     ColetarMedicoes --> FonteDadosHidrologicos
@@ -606,5 +670,6 @@ sequenceDiagram
   modelo inicial; adicioná-los é criar um novo método no adaptador + nova subclasse de `Medicao`
   se for uma grandeza nova.
 - **Contas de usuário** (ver `docs/class-diagrams.md`, diagrama 2) são independentes da ANA e
-  podem ser acopladas depois via `Estacao`/`Coordenada`. Os usuários apenas consultam dados e
-  recebem alertas; não há envio de relatos nem contribuição de dados por parte deles.
+  se ligam a ela pela `Coordenada`: um `LocalSalvo` acompanha as estações dentro do seu raio.
+  Os usuários apenas consultam dados e recebem alertas; não há envio de relatos nem
+  contribuição de dados por parte deles.

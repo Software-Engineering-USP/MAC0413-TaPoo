@@ -13,6 +13,7 @@ const emergencyContacts = [
 export default function DashboardContent({
   onCloseInfoSheet,
   selectedStation,
+  selectedUf,
 }) {
   return (
     <>
@@ -31,7 +32,7 @@ export default function DashboardContent({
         </button>
       </div>
 
-      <ActiveAlertsCard />
+      <ActiveAlertsCard uf={selectedUf} />
 
       <CivilDefenseWarning />
 

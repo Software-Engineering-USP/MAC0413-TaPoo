@@ -15,6 +15,26 @@ services:
         sync: false
       - key: CORS_ORIGENS
         sync: false
+      # Segredo do cron que mantém o ciclo de coleta e avisos rodando (#209).
+      - key: CICLO_TOKEN
+        sync: false
+      # Avisos por email (#210). Sem SMTP_HOST, os avisos só vão para o log.
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORTA
+        sync: false
+      - key: SMTP_USUARIO
+        sync: false
+      - key: SMTP_SENHA
+        sync: false
+      - key: SMTP_REMETENTE
+        sync: false
+      - key: APP_URL
+        sync: false
+      - key: API_URL_PUBLICA
+        value: https://tapoo-api.onrender.com
+      - key: DESCADASTRO_SEGREDO
+        generateValue: true
       - key: ANA_BASE_URL
         value: https://www.ana.gov.br/hidrowebservice/EstacoesTelemetricas
       - key: ANA_TIMEOUT_SEGUNDOS

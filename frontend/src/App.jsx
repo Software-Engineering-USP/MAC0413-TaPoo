@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router";
+import AccountDialog from "./components/AccountDialog";
 import {
   AboutDialog,
   ConfirmDialog,
@@ -8,8 +9,23 @@ import {
 import MapView from "./components/MapView";
 import MobileNavigation from "./components/MobileNavigation";
 import Sidebar from "./components/Sidebar";
+import useNotificacoes from "./hooks/useNotificacoes";
 import useSituacaoLocais from "./hooks/useSituacaoLocais";
+import useSessao from "./hooks/useSessao";
 import { loadSavedPlaces } from "./mapData";
+
+function labelAcaoConta(account, sessionStatus) {
+  if (account) return account.nome.split(" ")[0];
+  if (sessionStatus === "verificando") return "Verificando…";
+  if (sessionStatus === "indisponivel") return "Reconectar";
+  return "Entrar";
+}
+
+function tituloAcaoConta(account, authToken) {
+  if (account) return `Conta de ${account.nome}`;
+  if (authToken) return "Tentar confirmar sua sessão";
+  return "Entrar ou criar conta";
+}
 
 export default function App() {
   const appShellRef = useRef(null);
@@ -21,19 +37,37 @@ export default function App() {
   const programmaticScrollTimeoutRef = useRef(null);
 
   const [isAboutDialogOpen, setAboutDialogOpen] = useState(false);
+  const [isAccountDialogOpen, setAccountDialogOpen] = useState(false);
+  const {
+    conta: account,
+    token: authToken,
+    estado: sessionStatus,
+    mensagem: accountStatus,
+    autenticar: autenticarConta,
+    sair: sairDaSessao,
+    revalidar: revalidarSessao,
+  } = useSessao();
   const [isSaveDialogOpen, setSaveDialogOpen] = useState(false);
   const [placeName, setPlaceName] = useState("Novo local");
   const [placeToRemove, setPlaceToRemove] = useState(null);
   const [savedPlaces, setSavedPlaces] = useState(loadSavedPlaces);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedStation, setSelectedStation] = useState(null);
+  // UF do mapa: as estações exibidas e os alertas da barra lateral seguem a mesma.
+  const [selectedUf, setSelectedUf] = useState("SP");
+  // Pedido de "estações próximas" de um local salvo; a chave repete o mesmo local.
+  const [nearbyRequest, setNearbyRequest] = useState(null);
+  const [searchSlot, setSearchSlot] = useState(null);
   const situacoes = useSituacaoLocais(savedPlaces);
+  const notificacoes = useNotificacoes(savedPlaces, situacoes);
   const location = useLocation();
   const navigate = useNavigate();
   const isInfoSheetOpen = location.pathname === "/informacoes";
   const isLocationsOpen = location.pathname === "/locais";
   const isStationOpen = location.pathname.startsWith("/estacoes/");
   const isSheetOpen = isInfoSheetOpen || isLocationsOpen || isStationOpen;
+  const accountActionLabel = labelAcaoConta(account, sessionStatus);
+  const accountActionTitle = tituloAcaoConta(account, authToken);
 
   useEffect(() => {
     try {
@@ -215,10 +249,33 @@ export default function App() {
     if (window.matchMedia("(max-width: 767px)").matches) navigate("/");
   };
 
+  const abrirDialogoConta = useCallback(() => {
+    searchInputRef.current?.blur();
+    setAccountDialogOpen(true);
+  }, []);
+  const fecharDialogoConta = useCallback(() => setAccountDialogOpen(false), []);
+  const sairDaConta = useCallback(() => {
+    setAccountDialogOpen(false);
+    sairDaSessao();
+  }, [sairDaSessao]);
+
+  const showNearbyStations = (place) => {
+    setNearbyRequest({
+      center: place.center,
+      label: place.name,
+      key: Date.now(),
+    });
+    if (window.matchMedia("(max-width: 767px)").matches) navigate("/");
+  };
+
   return (
     <div className="app-shell" ref={appShellRef} onScroll={handleShellScroll}>
       <Sidebar
         onOpenAbout={() => setAboutDialogOpen(true)}
+        onOpenAccount={abrirDialogoConta}
+        account={account}
+        accountActionLabel={accountActionLabel}
+        accountActionTitle={accountActionTitle}
         savedPlaces={savedPlaces}
         situacoes={situacoes}
         onSavePlace={saveCurrentPlace}
@@ -226,6 +283,9 @@ export default function App() {
           mapRef.current?.flyTo(place.center, place.zoom)
         }
         onRequestRemovePlace={setPlaceToRemove}
+        onShowNearbyPlace={showNearbyStations}
+        onSearchSlot={setSearchSlot}
+        notificacoes={notificacoes}
       >
         <Outlet
           context={{
@@ -237,6 +297,8 @@ export default function App() {
             onSelectSavedPlace: selectSavedPlace,
             onRequestRemovePlace: setPlaceToRemove,
             selectedStation,
+            selectedUf,
+            onShowNearbyPlace: showNearbyStations,
           }}
         />
       </Sidebar>
@@ -251,11 +313,19 @@ export default function App() {
         onSearch={searchSavedPlaces}
         onSelectStation={setSelectedStation}
         onOpenStation={(codigo) => navigate(`/estacoes/${codigo}`)}
+        searchSlot={searchSlot}
+        selectedUf={selectedUf}
+        onUfChange={setSelectedUf}
+        nearbyRequest={nearbyRequest}
       />
       <MobileNavigation
         isInfoSheetOpen={isInfoSheetOpen}
         isLocationsOpen={isLocationsOpen}
         onCloseSheet={closeInfoSheet}
+        account={account}
+        accountActionLabel={accountActionLabel}
+        accountActionTitle={accountActionTitle}
+        onOpenAccount={abrirDialogoConta}
       />
       <SavePlaceDialog
         open={isSaveDialogOpen}
@@ -273,6 +343,17 @@ export default function App() {
         }
         onConfirm={confirmRemovePlace}
         onClose={() => setPlaceToRemove(null)}
+      />
+      <AccountDialog
+        open={isAccountDialogOpen}
+        account={account}
+        token={authToken}
+        sessionStatus={sessionStatus}
+        statusMessage={accountStatus}
+        onClose={fecharDialogoConta}
+        onAuthenticate={autenticarConta}
+        onSignOut={sairDaConta}
+        onRetrySession={revalidarSessao}
       />
       <AboutDialog
         open={isAboutDialogOpen}

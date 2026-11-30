@@ -124,5 +124,451 @@
     "severidade": "NORMAL",
     "severidade_rotulo": "Normal",
     "alerta": null
+  },
+  {
+    "codigo": 90000006,
+    "nome": "Rio Pinheiros - Butantã (exemplo)",
+    "tipo": "FLUVIOMETRICA",
+    "latitude": -23.565,
+    "longitude": -46.705,
+    "uf": "SP",
+    "municipio": "São Paulo",
+    "rio": "Rio Pinheiros",
+    "operando": true,
+    "telemetrica": true,
+    "grandezas": [
+      "CHUVA",
+      "NIVEL",
+      "VAZAO"
+    ],
+    "severidade": "ATENCAO",
+    "severidade_rotulo": "Atenção",
+    "alerta": {
+      "id": "00000000-0000-0000-0000-000000000003",
+      "codigo_estacao": 90000006,
+      "severidade": "ATENCAO",
+      "severidade_rotulo": "Atenção",
+      "status": "ATIVO",
+      "mensagem": "Rio acima da cota de atenção (340 cm, limite 300 cm)",
+      "fatores": [
+        {
+          "descricao": "Rio acima da cota de atenção (340 cm, limite 300 cm)",
+          "severidade": "ATENCAO",
+          "severidade_rotulo": "Atenção"
+        }
+      ],
+      "emitido_em": "2026-01-10T12:00:00Z",
+      "encerrado_em": null
+    }
+  },
+  {
+    "codigo": 90000007,
+    "nome": "Ribeirão Jaguaré (exemplo)",
+    "tipo": "FLUVIOMETRICA",
+    "latitude": -23.556,
+    "longitude": -46.742,
+    "uf": "SP",
+    "municipio": "Osasco",
+    "rio": "Ribeirão Jaguaré",
+    "operando": true,
+    "telemetrica": true,
+    "grandezas": [
+      "CHUVA",
+      "NIVEL",
+      "VAZAO"
+    ],
+    "severidade": "EMERGENCIA",
+    "severidade_rotulo": "Emergência",
+    "alerta": {
+      "id": "00000000-0000-0000-0000-000000000004",
+      "codigo_estacao": 90000007,
+      "severidade": "EMERGENCIA",
+      "severidade_rotulo": "Emergência",
+      "status": "ATIVO",
+      "mensagem": "Rio acima da cota de inundação (540 cm, limite 500 cm)",
+      "fatores": [
+        {
+          "descricao": "Rio acima da cota de inundação (540 cm, limite 500 cm)",
+          "severidade": "EMERGENCIA",
+          "severidade_rotulo": "Emergência"
+        }
+      ],
+      "emitido_em": "2026-01-10T12:00:00Z",
+      "encerrado_em": null
+    }
+  },
+  {
+    "codigo": 90000008,
+    "nome": "Santos (exemplo)",
+    "tipo": "PLUVIOMETRICA",
+    "latitude": -23.96,
+    "longitude": -46.33,
+    "uf": "SP",
+    "municipio": "Santos",
+    "rio": null,
+    "operando": true,
+    "telemetrica": true,
+    "grandezas": [
+      "CHUVA"
+    ],
+    "severidade": "ATENCAO",
+    "severidade_rotulo": "Atenção",
+    "alerta": {
+      "id": "00000000-0000-0000-0000-000000000005",
+      "codigo_estacao": 90000008,
+      "severidade": "ATENCAO",
+      "severidade_rotulo": "Atenção",
+      "status": "ATIVO",
+      "mensagem": "Chuva acumulada de 38.4 mm em 24 h (limite de atenção: 30.0 mm)",
+      "fatores": [
+        {
+          "descricao": "Chuva acumulada de 38.4 mm em 24 h (limite de atenção: 30.0 mm)",
+          "severidade": "ATENCAO",
+          "severidade_rotulo": "Atenção"
+        }
+      ],
+      "emitido_em": "2026-01-10T12:00:00Z",
+      "encerrado_em": null
+    }
+  },
+  {
+    "codigo": 90000009,
+    "nome": "Ribeirão Preto (exemplo)",
+    "tipo": "PLUVIOMETRICA",
+    "latitude": -21.18,
+    "longitude": -47.81,
+    "uf": "SP",
+    "municipio": "Ribeirão Preto",
+    "rio": null,
+    "operando": true,
+    "telemetrica": true,
+    "grandezas": [
+      "CHUVA"
+    ],
+    "severidade": "NORMAL",
+    "severidade_rotulo": "Normal",
+    "alerta": null
+  },
+  {
+    "codigo": 90000010,
+    "nome": "Paraíba do Sul - São José dos Campos (exemplo)",
+    "tipo": "FLUVIOMETRICA",
+    "latitude": -23.18,
+    "longitude": -45.88,
+    "uf": "SP",
+    "municipio": "São José dos Campos",
+    "rio": "Rio Paraíba do Sul",
+    "operando": true,
+    "telemetrica": true,
+    "grandezas": [
+      "CHUVA",
+      "NIVEL",
+      "VAZAO"
+    ],
+    "severidade": "NORMAL",
+    "severidade_rotulo": "Normal",
+    "alerta": null
+  },
+  {
+    "codigo": 90000011,
+    "nome": "Jacarepaguá - Rio de Janeiro (exemplo)",
+    "tipo": "PLUVIOMETRICA",
+    "latitude": -22.96,
+    "longitude": -43.37,
+    "uf": "RJ",
+    "municipio": "Rio de Janeiro",
+    "rio": null,
+    "operando": true,
+    "telemetrica": true,
+    "grandezas": [
+      "CHUVA"
+    ],
+    "severidade": "ALERTA",
+    "severidade_rotulo": "Alerta",
+    "alerta": {
+      "id": "00000000-0000-0000-0000-000000000006",
+      "codigo_estacao": 90000011,
+      "severidade": "ALERTA",
+      "severidade_rotulo": "Alerta",
+      "status": "ATIVO",
+      "mensagem": "Chuva acumulada de 62.4 mm em 24 h (limite de alerta: 50.0 mm)",
+      "fatores": [
+        {
+          "descricao": "Chuva acumulada de 62.4 mm em 24 h (limite de alerta: 50.0 mm)",
+          "severidade": "ALERTA",
+          "severidade_rotulo": "Alerta"
+        }
+      ],
+      "emitido_em": "2026-01-10T12:00:00Z",
+      "encerrado_em": null
+    }
+  },
+  {
+    "codigo": 90000012,
+    "nome": "Nova Friburgo (exemplo)",
+    "tipo": "PLUVIOMETRICA",
+    "latitude": -22.28,
+    "longitude": -42.53,
+    "uf": "RJ",
+    "municipio": "Nova Friburgo",
+    "rio": null,
+    "operando": true,
+    "telemetrica": true,
+    "grandezas": [
+      "CHUVA"
+    ],
+    "severidade": "ATENCAO",
+    "severidade_rotulo": "Atenção",
+    "alerta": {
+      "id": "00000000-0000-0000-0000-000000000007",
+      "codigo_estacao": 90000012,
+      "severidade": "ATENCAO",
+      "severidade_rotulo": "Atenção",
+      "status": "ATIVO",
+      "mensagem": "Chuva acumulada de 38.4 mm em 24 h (limite de atenção: 30.0 mm)",
+      "fatores": [
+        {
+          "descricao": "Chuva acumulada de 38.4 mm em 24 h (limite de atenção: 30.0 mm)",
+          "severidade": "ATENCAO",
+          "severidade_rotulo": "Atenção"
+        }
+      ],
+      "emitido_em": "2026-01-10T12:00:00Z",
+      "encerrado_em": null
+    }
+  },
+  {
+    "codigo": 90000013,
+    "nome": "Rio Paraibuna - Juiz de Fora (exemplo)",
+    "tipo": "FLUVIOMETRICA",
+    "latitude": -21.76,
+    "longitude": -43.35,
+    "uf": "MG",
+    "municipio": "Juiz de Fora",
+    "rio": "Rio Paraibuna",
+    "operando": true,
+    "telemetrica": true,
+    "grandezas": [
+      "CHUVA",
+      "NIVEL",
+      "VAZAO"
+    ],
+    "severidade": "ALERTA",
+    "severidade_rotulo": "Alerta",
+    "alerta": {
+      "id": "00000000-0000-0000-0000-000000000008",
+      "codigo_estacao": 90000013,
+      "severidade": "ALERTA",
+      "severidade_rotulo": "Alerta",
+      "status": "ATIVO",
+      "mensagem": "Rio acima da cota de alerta (440 cm, limite 400 cm)",
+      "fatores": [
+        {
+          "descricao": "Rio acima da cota de alerta (440 cm, limite 400 cm)",
+          "severidade": "ALERTA",
+          "severidade_rotulo": "Alerta"
+        }
+      ],
+      "emitido_em": "2026-01-10T12:00:00Z",
+      "encerrado_em": null
+    }
+  },
+  {
+    "codigo": 90000014,
+    "nome": "Lago Guaíba - Porto Alegre (exemplo)",
+    "tipo": "FLUVIOMETRICA",
+    "latitude": -30.03,
+    "longitude": -51.23,
+    "uf": "RS",
+    "municipio": "Porto Alegre",
+    "rio": "Lago Guaíba",
+    "operando": true,
+    "telemetrica": true,
+    "grandezas": [
+      "CHUVA",
+      "NIVEL",
+      "VAZAO"
+    ],
+    "severidade": "EMERGENCIA",
+    "severidade_rotulo": "Emergência",
+    "alerta": {
+      "id": "00000000-0000-0000-0000-000000000009",
+      "codigo_estacao": 90000014,
+      "severidade": "EMERGENCIA",
+      "severidade_rotulo": "Emergência",
+      "status": "ATIVO",
+      "mensagem": "Rio acima da cota de inundação (540 cm, limite 500 cm)",
+      "fatores": [
+        {
+          "descricao": "Rio acima da cota de inundação (540 cm, limite 500 cm)",
+          "severidade": "EMERGENCIA",
+          "severidade_rotulo": "Emergência"
+        }
+      ],
+      "emitido_em": "2026-01-10T12:00:00Z",
+      "encerrado_em": null
+    }
+  },
+  {
+    "codigo": 90000015,
+    "nome": "Caxias do Sul (exemplo)",
+    "tipo": "PLUVIOMETRICA",
+    "latitude": -29.17,
+    "longitude": -51.18,
+    "uf": "RS",
+    "municipio": "Caxias do Sul",
+    "rio": null,
+    "operando": true,
+    "telemetrica": true,
+    "grandezas": [
+      "CHUVA"
+    ],
+    "severidade": "NORMAL",
+    "severidade_rotulo": "Normal",
+    "alerta": null
+  },
+  {
+    "codigo": 90000016,
+    "nome": "Rio Itajaí-Açu - Blumenau (exemplo)",
+    "tipo": "FLUVIOMETRICA",
+    "latitude": -26.92,
+    "longitude": -49.07,
+    "uf": "SC",
+    "municipio": "Blumenau",
+    "rio": "Rio Itajaí-Açu",
+    "operando": true,
+    "telemetrica": true,
+    "grandezas": [
+      "CHUVA",
+      "NIVEL",
+      "VAZAO"
+    ],
+    "severidade": "ALERTA",
+    "severidade_rotulo": "Alerta",
+    "alerta": {
+      "id": "00000000-0000-0000-0000-00000000000a",
+      "codigo_estacao": 90000016,
+      "severidade": "ALERTA",
+      "severidade_rotulo": "Alerta",
+      "status": "ATIVO",
+      "mensagem": "Rio acima da cota de alerta (440 cm, limite 400 cm)",
+      "fatores": [
+        {
+          "descricao": "Rio acima da cota de alerta (440 cm, limite 400 cm)",
+          "severidade": "ALERTA",
+          "severidade_rotulo": "Alerta"
+        }
+      ],
+      "emitido_em": "2026-01-10T12:00:00Z",
+      "encerrado_em": null
+    }
+  },
+  {
+    "codigo": 90000017,
+    "nome": "Rio Capibaribe - Recife (exemplo)",
+    "tipo": "FLUVIOMETRICA",
+    "latitude": -8.05,
+    "longitude": -34.9,
+    "uf": "PE",
+    "municipio": "Recife",
+    "rio": "Rio Capibaribe",
+    "operando": true,
+    "telemetrica": true,
+    "grandezas": [
+      "CHUVA",
+      "NIVEL",
+      "VAZAO"
+    ],
+    "severidade": "ATENCAO",
+    "severidade_rotulo": "Atenção",
+    "alerta": {
+      "id": "00000000-0000-0000-0000-00000000000b",
+      "codigo_estacao": 90000017,
+      "severidade": "ATENCAO",
+      "severidade_rotulo": "Atenção",
+      "status": "ATIVO",
+      "mensagem": "Rio acima da cota de atenção (340 cm, limite 300 cm)",
+      "fatores": [
+        {
+          "descricao": "Rio acima da cota de atenção (340 cm, limite 300 cm)",
+          "severidade": "ATENCAO",
+          "severidade_rotulo": "Atenção"
+        }
+      ],
+      "emitido_em": "2026-01-10T12:00:00Z",
+      "encerrado_em": null
+    }
+  },
+  {
+    "codigo": 90000018,
+    "nome": "Salvador (exemplo)",
+    "tipo": "PLUVIOMETRICA",
+    "latitude": -12.97,
+    "longitude": -38.5,
+    "uf": "BA",
+    "municipio": "Salvador",
+    "rio": null,
+    "operando": true,
+    "telemetrica": true,
+    "grandezas": [
+      "CHUVA"
+    ],
+    "severidade": "NORMAL",
+    "severidade_rotulo": "Normal",
+    "alerta": null
+  },
+  {
+    "codigo": 90000019,
+    "nome": "Rio Negro - Manaus (exemplo)",
+    "tipo": "FLUVIOMETRICA",
+    "latitude": -3.14,
+    "longitude": -60.02,
+    "uf": "AM",
+    "municipio": "Manaus",
+    "rio": "Rio Negro",
+    "operando": true,
+    "telemetrica": true,
+    "grandezas": [
+      "CHUVA",
+      "NIVEL",
+      "VAZAO"
+    ],
+    "severidade": "ATENCAO",
+    "severidade_rotulo": "Atenção",
+    "alerta": {
+      "id": "00000000-0000-0000-0000-00000000000c",
+      "codigo_estacao": 90000019,
+      "severidade": "ATENCAO",
+      "severidade_rotulo": "Atenção",
+      "status": "ATIVO",
+      "mensagem": "Rio acima da cota de atenção (340 cm, limite 300 cm)",
+      "fatores": [
+        {
+          "descricao": "Rio acima da cota de atenção (340 cm, limite 300 cm)",
+          "severidade": "ATENCAO",
+          "severidade_rotulo": "Atenção"
+        }
+      ],
+      "emitido_em": "2026-01-10T12:00:00Z",
+      "encerrado_em": null
+    }
+  },
+  {
+    "codigo": 90000020,
+    "nome": "Curitiba (exemplo)",
+    "tipo": "PLUVIOMETRICA",
+    "latitude": -25.43,
+    "longitude": -49.27,
+    "uf": "PR",
+    "municipio": "Curitiba",
+    "rio": null,
+    "operando": true,
+    "telemetrica": true,
+    "grandezas": [
+      "CHUVA"
+    ],
+    "severidade": "NORMAL",
+    "severidade_rotulo": "Normal",
+    "alerta": null
   }
 ]

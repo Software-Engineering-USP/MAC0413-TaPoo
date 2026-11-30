@@ -1,0 +1,32 @@
+# Mantém o ciclo de coleta, alertas e avisos rodando no plano gratuito do Render (#209).
+# O Render suspende o serviço sem tráfego; esta chamada o acorda e pede um ciclo.
+# Só roda com a variável CICLO_ATIVO=true, a variável API_URL e o segredo CICLO_TOKEN.
+name: ciclo
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ciclo
+  cancel-in-progress: false
+
+jobs:
+  pedir-ciclo:
+    if: vars.CICLO_ATIVO == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: POST /interno/ciclo
+        env:
+          API_URL: ${{ vars.API_URL }}
+          CICLO_TOKEN: ${{ secrets.CICLO_TOKEN }}
+        # O primeiro pedido pode levar cerca de um minuto enquanto o serviço acorda.
+        run: >
+          curl --fail --show-error --silent --max-time 120
+          --retry 2 --retry-delay 30 --retry-all-errors
+          -X POST -H "Authorization: Bearer ${CICLO_TOKEN}"
+          "${API_URL%/}/interno/ciclo"

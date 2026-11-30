@@ -37,6 +37,115 @@
     "distancia_km": 3.34
   },
   {
+    "codigo": 90000006,
+    "nome": "Rio Pinheiros - Butantã (exemplo)",
+    "tipo": "FLUVIOMETRICA",
+    "latitude": -23.565,
+    "longitude": -46.705,
+    "uf": "SP",
+    "municipio": "São Paulo",
+    "rio": "Rio Pinheiros",
+    "operando": true,
+    "telemetrica": true,
+    "grandezas": [
+      "CHUVA",
+      "NIVEL",
+      "VAZAO"
+    ],
+    "severidade": "ATENCAO",
+    "severidade_rotulo": "Atenção",
+    "alerta": {
+      "id": "00000000-0000-0000-0000-000000000003",
+      "codigo_estacao": 90000006,
+      "severidade": "ATENCAO",
+      "severidade_rotulo": "Atenção",
+      "status": "ATIVO",
+      "mensagem": "Rio acima da cota de atenção (340 cm, limite 300 cm)",
+      "fatores": [
+        {
+          "descricao": "Rio acima da cota de atenção (340 cm, limite 300 cm)",
+          "severidade": "ATENCAO",
+          "severidade_rotulo": "Atenção"
+        }
+      ],
+      "emitido_em": "2026-01-10T12:00:00Z",
+      "encerrado_em": null
+    },
+    "distancia_km": 7.82
+  },
+  {
+    "codigo": 90000007,
+    "nome": "Ribeirão Jaguaré (exemplo)",
+    "tipo": "FLUVIOMETRICA",
+    "latitude": -23.556,
+    "longitude": -46.742,
+    "uf": "SP",
+    "municipio": "Osasco",
+    "rio": "Ribeirão Jaguaré",
+    "operando": true,
+    "telemetrica": true,
+    "grandezas": [
+      "CHUVA",
+      "NIVEL",
+      "VAZAO"
+    ],
+    "severidade": "EMERGENCIA",
+    "severidade_rotulo": "Emergência",
+    "alerta": {
+      "id": "00000000-0000-0000-0000-000000000004",
+      "codigo_estacao": 90000007,
+      "severidade": "EMERGENCIA",
+      "severidade_rotulo": "Emergência",
+      "status": "ATIVO",
+      "mensagem": "Rio acima da cota de inundação (540 cm, limite 500 cm)",
+      "fatores": [
+        {
+          "descricao": "Rio acima da cota de inundação (540 cm, limite 500 cm)",
+          "severidade": "EMERGENCIA",
+          "severidade_rotulo": "Emergência"
+        }
+      ],
+      "emitido_em": "2026-01-10T12:00:00Z",
+      "encerrado_em": null
+    },
+    "distancia_km": 11.44
+  },
+  {
+    "codigo": 90000008,
+    "nome": "Santos (exemplo)",
+    "tipo": "PLUVIOMETRICA",
+    "latitude": -23.96,
+    "longitude": -46.33,
+    "uf": "SP",
+    "municipio": "Santos",
+    "rio": null,
+    "operando": true,
+    "telemetrica": true,
+    "grandezas": [
+      "CHUVA"
+    ],
+    "severidade": "ATENCAO",
+    "severidade_rotulo": "Atenção",
+    "alerta": {
+      "id": "00000000-0000-0000-0000-000000000005",
+      "codigo_estacao": 90000008,
+      "severidade": "ATENCAO",
+      "severidade_rotulo": "Atenção",
+      "status": "ATIVO",
+      "mensagem": "Chuva acumulada de 38.4 mm em 24 h (limite de atenção: 30.0 mm)",
+      "fatores": [
+        {
+          "descricao": "Chuva acumulada de 38.4 mm em 24 h (limite de atenção: 30.0 mm)",
+          "severidade": "ATENCAO",
+          "severidade_rotulo": "Atenção"
+        }
+      ],
+      "emitido_em": "2026-01-10T12:00:00Z",
+      "encerrado_em": null
+    },
+    "distancia_km": 54.87
+  },
+  {
     "codigo": 90000002,
     "nome": "Campinas (exemplo)",
     "tipo": "PLUVIOMETRICA",
@@ -54,5 +163,26 @@
     "severidade_rotulo": "Normal",
     "alerta": null,
     "distancia_km": 83.64
+  },
+  {
+    "codigo": 90000010,
+    "nome": "Paraíba do Sul - São José dos Campos (exemplo)",
+    "tipo": "FLUVIOMETRICA",
+    "latitude": -23.18,
+    "longitude": -45.88,
+    "uf": "SP",
+    "municipio": "São José dos Campos",
+    "rio": "Rio Paraíba do Sul",
+    "operando": true,
+    "telemetrica": true,
+    "grandezas": [
+      "CHUVA",
+      "NIVEL",
+      "VAZAO"
+    ],
+    "severidade": "NORMAL",
+    "severidade_rotulo": "Normal",
+    "alerta": null,
+    "distancia_km": 86.91
   }
 ]

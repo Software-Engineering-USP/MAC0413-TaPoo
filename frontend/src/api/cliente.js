@@ -10,6 +10,12 @@ import {
   mockListStationAlertHistory,
   mockListStations,
   mockListStationMeasurements,
+  mockCadastrar,
+  mockEntrar,
+  mockObterConta,
+  mockEncerrarSessao,
+  mockListNotificationPreferences,
+  mockSaveNotificationPreference,
 } from "./mocks";
 import { ApiError } from "./erros";
 
@@ -28,6 +34,16 @@ const USA_MOCKS = import.meta.env.VITE_USAR_MOCKS === "true";
 
 export const usaApiReal = !USA_MOCKS;
 
+let callbackSessaoExpirada = null;
+
+/** Registra o callback que encerra a sessão quando uma rota autenticada retorna 401. */
+export function registrarCallbackSessaoExpirada(callback) {
+  callbackSessaoExpirada = callback;
+  return () => {
+    if (callbackSessaoExpirada === callback) callbackSessaoExpirada = null;
+  };
+}
+
 function formatApiDetail(detail) {
   if (typeof detail === "string") return detail;
   if (Array.isArray(detail)) {
@@ -39,7 +55,7 @@ function formatApiDetail(detail) {
   return null;
 }
 
-async function getJson(path, { params = {}, signal } = {}) {
+function montarUrl(path, params = {}) {
   const baseUrl = API_URL.startsWith("/")
     ? `${window.location.origin}${API_URL}/`
     : `${API_URL}/`;
@@ -49,22 +65,63 @@ async function getJson(path, { params = {}, signal } = {}) {
       url.searchParams.set(key, String(value));
     }
   });
+  return url;
+}
 
-  const response = await fetch(url, { signal });
-  if (!response.ok) {
-    let detail;
-    try {
-      detail = formatApiDetail((await response.json()).detail);
-    } catch {
-      // Mantém a mensagem HTTP se a resposta não tiver JSON válido.
-    }
+async function erroDaResposta(response) {
+  let detail;
+  try {
+    detail = formatApiDetail((await response.json()).detail);
+  } catch {
+    // Mantém a mensagem HTTP se a resposta não tiver JSON válido.
+  }
+  return new ApiError(
+    detail || `A API retornou um erro (HTTP ${response.status}).`,
+    response.status,
+  );
+}
+
+async function requisitarJson(
+  path,
+  { params = {}, signal, method = "GET", body, token } = {},
+) {
+  const url = montarUrl(path, params);
+  const headers = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  let response;
+  try {
+    response = await fetch(url, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
+    });
+  } catch (error) {
+    if (error.name === "AbortError") throw error;
     throw new ApiError(
-      detail || `A API retornou um erro (HTTP ${response.status}).`,
-      response.status,
+      "Não foi possível falar com o servidor. Verifique sua conexão.",
+      0,
     );
   }
 
-  return response.json();
+  if (!response.ok) {
+    if (response.status === 401 && token) {
+      callbackSessaoExpirada?.(token);
+    }
+    throw await erroDaResposta(response);
+  }
+
+  return response.status === 204 ? null : response.json();
+}
+
+function getJson(path, options) {
+  return requisitarJson(path, options);
+}
+
+function sendJson(path, options) {
+  return requisitarJson(path, options);
 }
 
 /** GET /health */
@@ -168,10 +225,10 @@ export function obterSituacaoMunicipio(uf, nome, { signal } = {}) {
 }
 
 /** GET /alertas */
-export function listarAlertasAtivos({ signal } = {}) {
+export function listarAlertasAtivos({ uf, signal } = {}) {
   return usaApiReal
-    ? getJson("/alertas", { signal })
-    : mockListActiveAlerts({ signal });
+    ? getJson("/alertas", { params: { uf }, signal })
+    : mockListActiveAlerts({ uf, signal });
 }
 
 /** GET /estacoes/{codigo}/alertas?limite= */
@@ -183,4 +240,51 @@ export function listarHistoricoAlertasEstacao(
   return usaApiReal
     ? getJson(path, { params: { limite }, signal })
     : mockListStationAlertHistory(codigo, { limite, signal });
+}
+
+/** POST /auth/cadastro */
+export function cadastrarConta({ nome, email, senha }) {
+  return usaApiReal
+    ? sendJson("/auth/cadastro", {
+        method: "POST",
+        body: { nome, email, senha },
+      })
+    : mockCadastrar({ nome, email, senha });
+}
+
+/** POST /auth/login */
+export function entrarConta({ email, senha }) {
+  return usaApiReal
+    ? sendJson("/auth/login", {
+        method: "POST",
+        body: { email, senha },
+      })
+    : mockEntrar({ email, senha });
+}
+
+/** GET /auth/me */
+export function obterConta(token) {
+  return usaApiReal ? sendJson("/auth/me", { token }) : mockObterConta(token);
+}
+
+/** POST /auth/logout */
+export function encerrarSessaoConta(token) {
+  return usaApiReal
+    ? sendJson("/auth/logout", { method: "POST", token })
+    : mockEncerrarSessao(token);
+}
+
+/** GET /me/notificacoes */
+export function listarPreferenciasNotificacao(token) {
+  return usaApiReal
+    ? sendJson("/me/notificacoes", { token })
+    : mockListNotificationPreferences();
+}
+
+/** PUT /me/notificacoes/{canal} */
+export function salvarPreferenciaNotificacao(token, canal, preferencia) {
+  const caminho = `/me/notificacoes/${encodeURIComponent(canal)}`;
+  return usaApiReal
+    ? sendJson(caminho, { method: "PUT", body: preferencia, token })
+    : mockSaveNotificationPreference(canal, preferencia);
 }

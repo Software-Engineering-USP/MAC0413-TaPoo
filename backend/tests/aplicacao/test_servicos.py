@@ -138,6 +138,13 @@ def test_coleta_dispara_monitoramento_e_gera_alerta() -> None:
     assert alerta.severidade is Severidade.ALERTA
 
 
+def test_alertas_ativos_filtrados_pela_uf_da_estacao() -> None:
+    c = Cenario(niveis(300, 420))
+    c.coletar.executar(1)
+    assert [a.codigo_estacao for a in c.consulta.alertas_ativos("sp")] == [1]
+    assert c.consulta.alertas_ativos("MG") == []
+
+
 def test_monitoramento_persiste_mudanca_de_fatores_sem_escalar(monkeypatch) -> None:
     c = Cenario(niveis(450))
     c.coletar.executar(1)

@@ -55,9 +55,10 @@ call.
   that triggered it.
 - Rainfall of the current month compared with the INMET 1991–2020 climatological normal
   of the nearest INMET station.
-- Active alerts panel, most severe first.
-- Saved places (stored in the browser) with the worst situation of stations within
-  10 km.
+- Active alerts panel, most severe first, and 5 km alert-area overlays on the map.
+- Saved places (in the browser or synced to an optional user account) with the worst
+  situation of stations within 5 km, browser geolocation ("My location"), and browser
+  or email alert notifications.
 - Emergency page: 112, 190, 192, 193 and 199 as `tel:` links, health guidance from the
   Ministry of Health, and a fixed notice that the site does not replace Civil Defense.
 - Background collection every `COLETA_INTERVALO_MINUTOS` minutes, alert escalation and
@@ -114,13 +115,20 @@ variables take precedence). Never commit `.env`.
 | Variable | Used by | Default | Description |
 |---|---|---|---|
 | `FONTE` | backend | blank | Hydrological source: `ana`, `fake`/`simulada`. Blank picks `ana` when credentials are set, otherwise the simulated source. Unknown values fail at startup |
+| `CENARIO_SIMULADO` | backend | `app/infra/fontes/dados/cenario-demo.json` | Custom JSON file for simulated stations and profiles |
+| `REGRAS_ARQUIVO` | backend | blank | Custom JSON file with alert thresholds (e.g. `app/infra/fontes/dados/regras-piloto-sgb-mundau.json` for ANA) |
 | `ANA_IDENTIFICADOR`, `ANA_SENHA` | backend | blank | ANA Hidro Webservice credentials; must be set together |
 | `ANA_BASE_URL` | backend | `https://www.ana.gov.br/hidrowebservice/EstacoesTelemetricas` | ANA API base URL |
 | `ANA_TIMEOUT_SEGUNDOS` | backend | `20` | Timeout of each ANA request, in seconds (> 0) |
-| `REPO` | backend | `memoria` (`sql` in Compose and Render) | Where stations, measurements and alerts are stored |
-| `DATABASE_URL` | backend | `sqlite:///tapoo.db` (Compose: its Postgres) | Database for `REPO=sql` |
+| `REPO` | backend | `memoria` (`sql` in Compose and Render) | Where stations, measurements, alerts and accounts are stored |
+| `DATABASE_URL` | backend | `sqlite:///tapoo.db` (Compose: its Postgres) | Database for `REPO=sql` (schema managed by Alembic migrations) |
 | `COLETA_INTERVALO_MINUTOS` | backend | `15` | Background collection interval; `0` turns it off |
 | `CORS_ORIGENS` | backend | `http://localhost:3000,http://localhost:5173` | Comma-separated origins allowed to call the API |
+| `SESSAO_DIAS` | backend | `30` | Session lifetime in days |
+| `LOCAIS_POR_USUARIO` | backend | `20` | Maximum saved places per user account |
+| `AVISO_INTERVALO_HORAS` | backend | `6` | Minimum interval between repeat alert notifications for the same place |
+| `CICLO_TOKEN` | backend | blank | Secret (32+ chars) authorizing `POST /interno/ciclo`; route returns 404 if unset |
+| `CANAL_EMAIL`, `SMTP_*`, `APP_URL`, `API_URL_PUBLICA`, `DESCADASTRO_SEGREDO` | backend | blank | Optional SMTP email notifications and signed unsubscribe links (see [Email channel](#email-channel)) |
 | `TEST_DATABASE_URL` | backend tests | unset | Runs the repository contract tests against PostgreSQL too |
 | `VITE_API_URL` | frontend build | `http://localhost:8000` | API base URL as seen by the **browser**; embedded at build time |
 | `VITE_USAR_MOCKS` | frontend build | `false` | `true` makes the frontend use `src/mocks/*.json` instead of the API |
@@ -203,6 +211,23 @@ unless it is upgraded.
    about one minute while the free Render service wakes from an idle state. Then
    use the deployed frontend to confirm it can search stations through the API.
 
+### Keeping the collection cycle running
+
+Render's free plan suspends the API after 15 minutes without traffic, and the
+background collection (and therefore alerts and notifications) stops with it. The
+`ciclo` workflow (`.github/workflows/ciclo.yml`) calls `POST /interno/ciclo` every
+15 minutes. Each call wakes the service and runs one cycle in the background. To
+turn it on:
+
+1. Generate a secret with `openssl rand -hex 32` and set it as `CICLO_TOKEN` in
+   Render (at least 32 characters). Without `CICLO_TOKEN`, the route answers 404.
+2. In the GitHub repository settings, add the secret `CICLO_TOKEN` with the same
+   value, the variable `API_URL` (e.g. `https://tapoo-api.onrender.com`) and the
+   variable `CICLO_ATIVO=true`.
+
+Keeping the service awake uses almost all of the 750 free instance hours Render
+grants per month. GitHub may delay scheduled runs by a few minutes.
+
 For Vercel Preview deployments, add their origins to `CORS_ORIGENS` if they should
 be allowed to call the production API, and set `VITE_API_URL` for the Preview
 environment too. `CORS_ORIGENS` accepts comma-separated exact origins.
@@ -211,13 +236,10 @@ environment too. `CORS_ORIGENS` accepts comma-separated exact origins.
 
 | Service | Production address |
 |---|---|
-| Frontend (Vercel) | Pending deployment confirmation |
+| Frontend (Vercel) | <https://mac0413-tapoo.vercel.app/> |
 | API (Render) | <https://tapoo-api.onrender.com> |
 | API documentation | <https://tapoo-api.onrender.com/docs> |
 | API healthcheck | <https://tapoo-api.onrender.com/health> → HTTP 200, `{"status":"ok"}` |
-
-After confirming the frontend deployment, replace its pending entry with the
-actual URL.
 
 ## Backend architecture
 
@@ -249,12 +271,29 @@ Modeling decisions (why `Estacao` uses `TipoEstacao` instead of subclasses, and 
 
 `app/infra/persistencia/modelos_orm.py` maps the tables and `repositorios_sql.py`
 implements the same ports as the in-memory repositories (`EstacaoRepositorioSql`,
-`MedicaoRepositorioSql`, `AlertaRepositorioSql`). Measurements are upserted by their
-natural key `(codigo_estacao, grandeza, data_hora_utc, origem)`, and dates are stored
-in UTC. Tables are created on startup if missing; there are no migrations yet. Alert
-rules still come from `regras_de_exemplo()` in memory until the seed (#67).
+`MedicaoRepositorioSql`, `AlertaRepositorioSql`, `UsuarioRepositorioSql`,
+`LocalSalvoRepositorioSql`). Measurements are upserted by their natural key
+`(codigo_estacao, grandeza, data_hora_utc, origem)`, and dates are stored in UTC.
+Alert rules come from the data source (`regras_iniciais()`): the simulated source reads
+the stations, measurement profiles, and thresholds of
+`backend/app/infra/fontes/dados/cenario-demo.json`, and the ANA source has none.
+`REGRAS_ARQUIVO`, when set, replaces them with the rules of that file.
 
-The repository contract tests (`tests/infra/test_repositorios_contrato.py`) run
+The schema is managed by Alembic migrations in
+`app/infra/persistencia/migracoes/versions`. Pending migrations are applied on startup;
+databases created before migrations existed are adopted at revision `0001` without
+losing data (see `docs/decisoes.md`, decision 4). After changing `modelos_orm.py`,
+create a revision from `backend/` and commit it with the model change:
+
+```bash
+uv run alembic revision --autogenerate -m "short description"
+uv run alembic upgrade head   # optional: apply it to DATABASE_URL by hand
+```
+
+`tests/infra/test_migracoes.py` fails if the models and the migrations diverge.
+
+The repository contract tests (`tests/infra/test_repositorios_contrato.py` and
+`tests/infra/test_repositorios_usuarios_contrato.py`) run
 against memory and SQLite, and also against PostgreSQL when `TEST_DATABASE_URL` is
 set, as in CI:
 
@@ -268,9 +307,46 @@ TEST_DATABASE_URL=postgresql://tapoo:tapoo@localhost:5432/tapoo_teste uv run pyt
 
 `FONTE` selects the hydrological source: `ana` uses the ANA API and requires both
 `ANA_IDENTIFICADOR` and `ANA_SENHA`; `fake` and `simulada` use fictional stations
-9000000x. If `FONTE` is blank, the backend selects ANA when credentials are present
-and the simulated source otherwise. Unknown values fail at startup instead of silently
-choosing a source. Do not commit `.env`; `.env.example` lists the available settings.
+9000000x from the JSON scenario. `fake` remains an alias for `simulada`. If `FONTE` is
+blank, the backend selects ANA when credentials are present and the simulated source
+otherwise. Unknown values fail at startup instead of silently choosing a source. Do
+not commit `.env`; `.env.example` lists the available settings.
+
+`CENARIO_SIMULADO` may point to a custom JSON file for the simulated stations and
+profiles. `REGRAS_ARQUIVO` points to a JSON file containing alert thresholds; when
+using ANA, set it to rules whose station codes match the ANA inventory. ANA starts
+with no rules if this setting is blank, so the fictional demo thresholds are never
+applied to real stations. A rules file contains a top-level `regras` list, following
+the format in `backend/app/infra/fontes/dados/cenario-demo.json`.
+
+For a real-station integration example, the repository includes
+`backend/app/infra/fontes/dados/regras-piloto-sgb-mundau.json`. It contains cota rules
+for eight stations in the Mundaú basin, based on the SGB/CPRM 2023 activity report
+(Table 6). The source values are in meters and are stored in the file in centimeters,
+as required by the alert rules. Three stations have no published inundation threshold
+in that table, so their rules stop at the alert level. The JSON records the source URL,
+reference date, station codes, and municipalities alongside the rules.
+
+To load this optional set with the ANA source, configure the root `.env` file and restart
+the backend:
+
+```dotenv
+FONTE=ana
+REGRAS_ARQUIVO=app/infra/fontes/dados/regras-piloto-sgb-mundau.json
+```
+
+The file is meant for the ANA source only: with `FONTE=simulada`, the demo scenario
+has none of these stations and the backend refuses to start. Its `estacoes_referencia`
+list documents the stations and is not read by the backend.
+
+The seed is a development pilot, not a general set of Brazilian thresholds. The report
+describes the 2023 operating season; verify the station codes and current reference
+levels with SGB and the relevant Civil Defense offices before operational use. The
+backend checks configured station codes against ANA during its collection cycle and
+logs a warning when ANA does not recognize one. The report identifies União dos
+Palmares and Murici as the municipalities receiving hydrological forecasts; the other
+stations in the file provide monitoring references, not a claim that the SGB issues
+municipal forecasts for all eight.
 
 `FonteAna` loads the ANA inventory and fetches a station's adopted measurements when
 its time-series route is requested. The API token is cached until shortly before
@@ -285,7 +361,9 @@ are fetched on demand through the station series route. ANA timestamps omit a
 timezone in the documented response; the adapter currently interprets these values
 in `America/Sao_Paulo` before converting them to UTC.
 
-### Routes (read-only, `GET` only)
+### Public routes
+
+The map data is public: these routes need no account.
 
 | Method | Path | Description |
 |---|---|---|
@@ -297,9 +375,76 @@ in `America/Sao_Paulo` before converting them to UTC.
 | GET | `/estacoes/{codigo}/limites` | Thresholds of the station's alert rules (`atencao`, `alerta`, `emergencia`); empty list when the station has no rule |
 | GET | `/estacoes/{codigo}/alertas?limite=50` | Alert history of one station (active and closed), newest first |
 | GET | `/estacoes/{codigo}/medicoes?grandeza=NIVEL&inicio=&fim=` | Time series (default: last 24 h, max 31 days, ISO 8601 with timezone) |
-| GET | `/estacoes/{codigo}/chuva-mensal` | Rain accumulated in the current month (Brasília calendar) compared to the 1991–2020 INMET climatological normal of the nearest INMET station: `percentual` and `classificacao` (`ABAIXO` < 80%, `NORMAL` 80–120%, `ACIMA` > 120%). 400 if the station does not measure rain |
-| GET | `/alertas` | Active alerts, most severe first |
+| GET | `/estacoes/{codigo}/chuva-mensal` | Rain accumulated in the current month (Brasília calendar) compared to the 1991–2020 INMET climatological normal of the nearest INMET station: `percentual` and `classificacao` (`SEM_DADOS`, `ABAIXO` < 80%, `NORMAL` 80–120%, `ACIMA` > 120%). 400 if the station does not measure rain |
+| GET | `/alertas?uf=` | Active alerts, most severe first (optional `uf` filter) |
 | GET | `/municipios/{uf}/{nome}/situacao` | Worst severity among the municipality's stations (name matched ignoring accents and case; 404 if none) |
+
+### Accounts and sessions
+
+Accounts are optional and only needed to save places (#200). Login opens a session and
+returns an opaque token; send it as `Authorization: Bearer <token>`. The database stores
+only the SHA-256 of the token and the argon2id hash of the password, so logout and
+account suspension take effect immediately (see `docs/decisoes.md`, decision 6).
+Sessions last `SESSAO_DIAS` days (default `30`); expired ones are deleted by the
+collection cycle.
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/auth/cadastro` | Create an account (`nome`, `email`, `senha` with 8–128 characters) and open a session. 409 if the email is taken |
+| POST | `/auth/login` | Open a session. 401 for a wrong email or password, without saying which; 403 if the account is suspended |
+| POST | `/auth/logout` | End the session of the token sent (204) |
+| GET | `/auth/me` | Owner of the session (401 without a valid session) |
+
+Routes under `/me` belong to the signed-in account and require the token. A saved place
+of another account answers 404, like an id that does not exist.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/me/locais` | Saved places, oldest first, each with its `situacao`: the worst severity among the stations within its radius (`severidade` is `null` when there are none) |
+| POST | `/me/locais` | Save a place (`rotulo` up to 40 characters, `latitude`, `longitude`, `raio_km` up to 50, default 10, optional `nome_local`). 422 above `LOCAIS_POR_USUARIO` places (default 20) |
+| GET | `/me/locais/{id}` | One saved place |
+| PATCH | `/me/locais/{id}` | Rename, move (`latitude` and `longitude` together) or change the radius; only the fields sent change |
+| DELETE | `/me/locais/{id}` | Remove a saved place (204) |
+| GET | `/me/notificacoes` | Notification preference per channel (starts disabled) |
+| PUT | `/me/notificacoes/{canal}` | Turn alerts on or off and set the minimum severity (above `NORMAL`) |
+
+### Alert notifications
+
+When a collection cycle opens an alert or raises its severity, the owners of saved
+places within the station's radius are notified (#209). Each person gets one notice
+per channel and alert change, listing all their affected places, only if the
+preference for that channel is on and the severity reaches its minimum. The same
+alert is never notified twice at the same severity, and each place gets at most one
+notice every `AVISO_INTERVALO_HORAS` hours (default `6`) unless the severity rises.
+Notices go out by email over SMTP (#210) when it is configured, and to the server log
+otherwise. See `docs/decisoes.md`, decisions 8 and 9.
+
+#### Email channel
+
+The app starts normally without email settings: notices are only logged. Setting
+`SMTP_HOST` (or `CANAL_EMAIL=smtp`) turns email on, and then these are required:
+
+| Variable | Meaning |
+|---|---|
+| `SMTP_HOST`, `SMTP_PORTA` | SMTP server; the port defaults to 587 (`starttls`) or 465 (`ssl`) |
+| `SMTP_SEGURANCA` | `starttls` (default) or `ssl`; there is no unencrypted mode |
+| `SMTP_USUARIO`, `SMTP_SENHA` | Login, if the server asks for one |
+| `SMTP_REMETENTE` | Sender address, e.g. `avisos@your-domain` |
+| `APP_URL` | Frontend URL, for the link to the station page |
+| `API_URL_PUBLICA` | Public API URL, for the unsubscribe link |
+| `DESCADASTRO_SEGREDO` | Secret (32+ characters) that signs the unsubscribe links |
+
+`CANAL_EMAIL=log` keeps email off even with `SMTP_HOST` set. Any SMTP provider with
+TLS works (Brevo, Mailgun, SES, or Gmail with an app password); the server certificate
+is verified. In development, leave `SMTP_HOST` empty and read the notices in the log.
+
+Each email lists the affected places with their distance to the station, the
+severity, the station, the time of the evaluation, the data source, a link to the
+station in the app and the Civil Defense disclaimer. It also carries a signed
+unsubscribe link (`/notificacoes/descadastro?token=...`) and the `List-Unsubscribe`
+headers, so mail clients show a one-click "unsubscribe" button. Opening the link shows
+a confirmation button instead of unsubscribing at once, because some mail scanners
+open every link. Without `DESCADASTRO_SEGREDO`, the unsubscribe page answers 404.
 
 The response formats, with parameters, fields and examples, are in
 `docs/contrato-api.md`. The same examples, complete, are in `frontend/src/mocks/*.json`
@@ -336,26 +481,24 @@ served by nginx in Docker (`frontend/nginx.conf`) and by Vercel in production.
 | `src/routes/` | One component per route; `StationDetailRoute.jsx` draws the charts and thresholds |
 | `src/components/` | Map (`MapView`), alerts card, monthly rain card, saved places, dialogs, Civil Defense notice |
 | `src/api/cliente.js` | The only module that calls the API; one function per route, with `AbortSignal` support, and mock mode (`VITE_USAR_MOCKS`) |
-| `src/api/mocks.js`, `src/mocks/*.json` | Mock responses generated from the real API (`scripts/gerar_contrato`) |
-| `src/hooks/useSituacaoLocais.js`, `src/situacaoLocal.js` | Situation of saved places from `/estacoes/proximas` |
+| `src/api/mocks.js`, `src/mocks/*.json` | Mock responses generated from the real API (`backend/scripts/gerar_contrato.py`) |
+| `src/hooks/` | `useSituacaoLocais.js` (saved-places situation within 5 km), `useNotificacoes.js` (browser notifications), `useMinhaLocalizacao.js` (browser geolocation) |
+| `src/**/*.test.{js,jsx}` | Automated unit and component test suite (Vitest + Testing Library, `npm run test:coverage`) |
 
 ## Limitations
 
-- **No real alert thresholds yet.** ANA does not publish alert levels, and TaPoo only
-  ships example rules for the simulated stations. With `FONTE=ana`, every station is
-  `NORMAL` and `/alertas` is empty; only the monthly rain comparison is meaningful with
-  real data. Loading per-station thresholds from a file is issue #67.
-- Alert rules live in memory even with `REPO=sql`; there are no database migrations.
+- **Pilot alert thresholds for real ANA data.** ANA does not publish alert levels.
+  With `FONTE=ana` and no `REGRAS_ARQUIVO`, stations stay `NORMAL` and `/alertas` is
+  empty; the repository ships a development pilot (`regras-piloto-sgb-mundau.json`,
+  eight stations in the Mundaú basin), not a national set of official thresholds.
+- Alert rules are loaded into memory from the configured source or `REGRAS_ARQUIVO`
+  rather than stored in SQL tables.
 - ANA stations are loaded per UF on demand; a search without UF only looks at stations
   already loaded. ANA timestamps are interpreted as `America/Sao_Paulo`.
 - Only river and rainfall risk is covered; landslides (geological risk) are out of scope.
 - The monthly rain comparison uses only the readings the API could collect for the
   month, and compares a month in progress with a full-month normal, so it tends to read
   `ABAIXO` early in the month.
-- "My location" centres the map on the first saved place; browser geolocation is not
-  used yet (#88).
-- The frontend has no automated tests (#109); the backend has 349 tests and about 98 %
-  coverage (see [the test report](docs/relatorio-testes.md)).
 - The free Render plan sleeps when idle (the first request can take about a minute) and
   the free Postgres database expires 30 days after creation.
 
@@ -367,12 +510,12 @@ checks. Configure these in the repository settings before enabling the workflow:
 - Secret: `SONAR_TOKEN`
 
 The project name and key are defined in `sonar-project.properties`. The backend job
-uploads `coverage.xml` for the scan and fails if total coverage (lines and branches)
-drops below 80%. The threshold is `fail_under` in `[tool.coverage.report]` of
-`backend/pyproject.toml`, so `uv run pytest --cov` enforces it locally too.
+uploads `backend/coverage.xml` (`fail_under = 80` in `backend/pyproject.toml`) and the
+frontend job uploads `frontend/coverage/lcov.info` (80% thresholds in
+`frontend/vite.config.js`).
 
 ## CI/CD
 
-Pull requests and pushes to `main` run the backend checks, frontend build, and
-SonarCloud analysis. Render builds the backend image from the repository when
-deploying; CI does not publish container images.
+Pull requests and pushes to `main` run the backend checks and tests, frontend lint,
+format, tests with coverage, build, and SonarCloud analysis. Render builds the backend
+image from the repository when deploying; CI does not publish container images.

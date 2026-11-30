@@ -1,0 +1,316 @@
+{
+  "estacoes": [
+    {
+      "codigo": 90000001,
+      "nome": "Rio Tietê - São Paulo (exemplo)",
+      "tipo": "FLUVIOMETRICA",
+      "latitude": -23.52,
+      "longitude": -46.63,
+      "uf": "SP",
+      "municipio": "São Paulo",
+      "rio": "Rio Tietê",
+      "telemetrica": true,
+      "operando": true,
+      "perfis": {
+        "nivel": {"tipo": "linear", "valor_atual": 440, "minimo": 250, "queda_por_hora": 4},
+        "vazao": {"tipo": "vazao_por_nivel", "perfil_nivel": "nivel", "coeficiente": 0.002, "expoente": 1.5},
+        "chuva": {"tipo": "senoide_positiva", "amplitude": 0.6, "periodo_horas": 3, "casas": 1}
+      }
+    },
+    {
+      "codigo": 90000002,
+      "nome": "Campinas (exemplo)",
+      "tipo": "PLUVIOMETRICA",
+      "latitude": -22.91,
+      "longitude": -47.06,
+      "uf": "SP",
+      "municipio": "Campinas",
+      "telemetrica": true,
+      "operando": true,
+      "perfis": {"chuva": {"tipo": "senoide_positiva", "amplitude": 0.6, "periodo_horas": 3, "casas": 1}}
+    },
+    {
+      "codigo": 90000003,
+      "nome": "Rio das Velhas - Belo Horizonte (exemplo)",
+      "tipo": "FLUVIOMETRICA",
+      "latitude": -19.92,
+      "longitude": -43.94,
+      "uf": "MG",
+      "municipio": "Belo Horizonte",
+      "rio": "Rio das Velhas",
+      "telemetrica": true,
+      "operando": true,
+      "perfis": {
+        "nivel": {"tipo": "senoide", "base": 150, "amplitude": 5, "periodo_horas": 6},
+        "vazao": {"tipo": "vazao_por_nivel", "perfil_nivel": "nivel", "coeficiente": 0.002, "expoente": 1.5},
+        "chuva": {"tipo": "constante", "valor": 0}
+      }
+    },
+    {
+      "codigo": 90000004,
+      "nome": "Petrópolis (exemplo)",
+      "tipo": "PLUVIOMETRICA",
+      "latitude": -22.51,
+      "longitude": -43.18,
+      "uf": "RJ",
+      "municipio": "Petrópolis",
+      "telemetrica": true,
+      "operando": true,
+      "perfis": {"chuva": {"tipo": "recente", "valor_recente": 4, "horas_recentes": 24, "valor_anterior": 0.2}}
+    },
+    {
+      "codigo": 90000005,
+      "nome": "Ouro Preto (exemplo)",
+      "tipo": "PLUVIOMETRICA",
+      "latitude": -20.39,
+      "longitude": -43.5,
+      "uf": "MG",
+      "municipio": "Ouro Preto",
+      "telemetrica": false,
+      "operando": true,
+      "perfis": {"chuva": {"tipo": "constante", "valor": 0}}
+    },
+    {
+      "codigo": 90000006,
+      "nome": "Rio Pinheiros - Butantã (exemplo)",
+      "tipo": "FLUVIOMETRICA",
+      "latitude": -23.565,
+      "longitude": -46.705,
+      "uf": "SP",
+      "municipio": "São Paulo",
+      "rio": "Rio Pinheiros",
+      "telemetrica": true,
+      "operando": true,
+      "perfis": {
+        "nivel": {"tipo": "senoide", "base": 340.0, "amplitude": 4, "periodo_horas": 5},
+        "vazao": {"tipo": "vazao_por_nivel", "perfil_nivel": "nivel", "coeficiente": 0.002, "expoente": 1.5},
+        "chuva": {"tipo": "senoide_positiva", "amplitude": 0.6, "periodo_horas": 3, "casas": 1}
+      }
+    },
+    {
+      "codigo": 90000007,
+      "nome": "Ribeirão Jaguaré (exemplo)",
+      "tipo": "FLUVIOMETRICA",
+      "latitude": -23.556,
+      "longitude": -46.742,
+      "uf": "SP",
+      "municipio": "Osasco",
+      "rio": "Ribeirão Jaguaré",
+      "telemetrica": true,
+      "operando": true,
+      "perfis": {
+        "nivel": {"tipo": "senoide", "base": 540.0, "amplitude": 4, "periodo_horas": 5},
+        "vazao": {"tipo": "vazao_por_nivel", "perfil_nivel": "nivel", "coeficiente": 0.002, "expoente": 1.5},
+        "chuva": {"tipo": "senoide_positiva", "amplitude": 0.6, "periodo_horas": 3, "casas": 1}
+      }
+    },
+    {
+      "codigo": 90000008,
+      "nome": "Santos (exemplo)",
+      "tipo": "PLUVIOMETRICA",
+      "latitude": -23.96,
+      "longitude": -46.33,
+      "uf": "SP",
+      "municipio": "Santos",
+      "telemetrica": true,
+      "operando": true,
+      "perfis": {"chuva": {"tipo": "recente", "valor_recente": 1.6, "horas_recentes": 24, "valor_anterior": 0}}
+    },
+    {
+      "codigo": 90000009,
+      "nome": "Ribeirão Preto (exemplo)",
+      "tipo": "PLUVIOMETRICA",
+      "latitude": -21.18,
+      "longitude": -47.81,
+      "uf": "SP",
+      "municipio": "Ribeirão Preto",
+      "telemetrica": true,
+      "operando": true,
+      "perfis": {"chuva": {"tipo": "recente", "valor_recente": 0.3, "horas_recentes": 24, "valor_anterior": 0}}
+    },
+    {
+      "codigo": 90000010,
+      "nome": "Paraíba do Sul - São José dos Campos (exemplo)",
+      "tipo": "FLUVIOMETRICA",
+      "latitude": -23.18,
+      "longitude": -45.88,
+      "uf": "SP",
+      "municipio": "São José dos Campos",
+      "rio": "Rio Paraíba do Sul",
+      "telemetrica": true,
+      "operando": true,
+      "perfis": {
+        "nivel": {"tipo": "senoide", "base": 200.0, "amplitude": 4, "periodo_horas": 5},
+        "vazao": {"tipo": "vazao_por_nivel", "perfil_nivel": "nivel", "coeficiente": 0.002, "expoente": 1.5},
+        "chuva": {"tipo": "senoide_positiva", "amplitude": 0.6, "periodo_horas": 3, "casas": 1}
+      }
+    },
+    {
+      "codigo": 90000011,
+      "nome": "Jacarepaguá - Rio de Janeiro (exemplo)",
+      "tipo": "PLUVIOMETRICA",
+      "latitude": -22.96,
+      "longitude": -43.37,
+      "uf": "RJ",
+      "municipio": "Rio de Janeiro",
+      "telemetrica": true,
+      "operando": true,
+      "perfis": {"chuva": {"tipo": "recente", "valor_recente": 2.6, "horas_recentes": 24, "valor_anterior": 0}}
+    },
+    {
+      "codigo": 90000012,
+      "nome": "Nova Friburgo (exemplo)",
+      "tipo": "PLUVIOMETRICA",
+      "latitude": -22.28,
+      "longitude": -42.53,
+      "uf": "RJ",
+      "municipio": "Nova Friburgo",
+      "telemetrica": true,
+      "operando": true,
+      "perfis": {"chuva": {"tipo": "recente", "valor_recente": 1.6, "horas_recentes": 24, "valor_anterior": 0}}
+    },
+    {
+      "codigo": 90000013,
+      "nome": "Rio Paraibuna - Juiz de Fora (exemplo)",
+      "tipo": "FLUVIOMETRICA",
+      "latitude": -21.76,
+      "longitude": -43.35,
+      "uf": "MG",
+      "municipio": "Juiz de Fora",
+      "rio": "Rio Paraibuna",
+      "telemetrica": true,
+      "operando": true,
+      "perfis": {
+        "nivel": {"tipo": "senoide", "base": 440.0, "amplitude": 4, "periodo_horas": 5},
+        "vazao": {"tipo": "vazao_por_nivel", "perfil_nivel": "nivel", "coeficiente": 0.002, "expoente": 1.5},
+        "chuva": {"tipo": "senoide_positiva", "amplitude": 0.6, "periodo_horas": 3, "casas": 1}
+      }
+    },
+    {
+      "codigo": 90000014,
+      "nome": "Lago Guaíba - Porto Alegre (exemplo)",
+      "tipo": "FLUVIOMETRICA",
+      "latitude": -30.03,
+      "longitude": -51.23,
+      "uf": "RS",
+      "municipio": "Porto Alegre",
+      "rio": "Lago Guaíba",
+      "telemetrica": true,
+      "operando": true,
+      "perfis": {
+        "nivel": {"tipo": "senoide", "base": 540.0, "amplitude": 4, "periodo_horas": 5},
+        "vazao": {"tipo": "vazao_por_nivel", "perfil_nivel": "nivel", "coeficiente": 0.002, "expoente": 1.5},
+        "chuva": {"tipo": "senoide_positiva", "amplitude": 0.6, "periodo_horas": 3, "casas": 1}
+      }
+    },
+    {
+      "codigo": 90000015,
+      "nome": "Caxias do Sul (exemplo)",
+      "tipo": "PLUVIOMETRICA",
+      "latitude": -29.17,
+      "longitude": -51.18,
+      "uf": "RS",
+      "municipio": "Caxias do Sul",
+      "telemetrica": true,
+      "operando": true,
+      "perfis": {"chuva": {"tipo": "recente", "valor_recente": 0.3, "horas_recentes": 24, "valor_anterior": 0}}
+    },
+    {
+      "codigo": 90000016,
+      "nome": "Rio Itajaí-Açu - Blumenau (exemplo)",
+      "tipo": "FLUVIOMETRICA",
+      "latitude": -26.92,
+      "longitude": -49.07,
+      "uf": "SC",
+      "municipio": "Blumenau",
+      "rio": "Rio Itajaí-Açu",
+      "telemetrica": true,
+      "operando": true,
+      "perfis": {
+        "nivel": {"tipo": "senoide", "base": 440.0, "amplitude": 4, "periodo_horas": 5},
+        "vazao": {"tipo": "vazao_por_nivel", "perfil_nivel": "nivel", "coeficiente": 0.002, "expoente": 1.5},
+        "chuva": {"tipo": "senoide_positiva", "amplitude": 0.6, "periodo_horas": 3, "casas": 1}
+      }
+    },
+    {
+      "codigo": 90000017,
+      "nome": "Rio Capibaribe - Recife (exemplo)",
+      "tipo": "FLUVIOMETRICA",
+      "latitude": -8.05,
+      "longitude": -34.9,
+      "uf": "PE",
+      "municipio": "Recife",
+      "rio": "Rio Capibaribe",
+      "telemetrica": true,
+      "operando": true,
+      "perfis": {
+        "nivel": {"tipo": "senoide", "base": 340.0, "amplitude": 4, "periodo_horas": 5},
+        "vazao": {"tipo": "vazao_por_nivel", "perfil_nivel": "nivel", "coeficiente": 0.002, "expoente": 1.5},
+        "chuva": {"tipo": "senoide_positiva", "amplitude": 0.6, "periodo_horas": 3, "casas": 1}
+      }
+    },
+    {
+      "codigo": 90000018,
+      "nome": "Salvador (exemplo)",
+      "tipo": "PLUVIOMETRICA",
+      "latitude": -12.97,
+      "longitude": -38.5,
+      "uf": "BA",
+      "municipio": "Salvador",
+      "telemetrica": true,
+      "operando": true,
+      "perfis": {"chuva": {"tipo": "recente", "valor_recente": 0.3, "horas_recentes": 24, "valor_anterior": 0}}
+    },
+    {
+      "codigo": 90000019,
+      "nome": "Rio Negro - Manaus (exemplo)",
+      "tipo": "FLUVIOMETRICA",
+      "latitude": -3.14,
+      "longitude": -60.02,
+      "uf": "AM",
+      "municipio": "Manaus",
+      "rio": "Rio Negro",
+      "telemetrica": true,
+      "operando": true,
+      "perfis": {
+        "nivel": {"tipo": "senoide", "base": 340.0, "amplitude": 4, "periodo_horas": 5},
+        "vazao": {"tipo": "vazao_por_nivel", "perfil_nivel": "nivel", "coeficiente": 0.002, "expoente": 1.5},
+        "chuva": {"tipo": "senoide_positiva", "amplitude": 0.6, "periodo_horas": 3, "casas": 1}
+      }
+    },
+    {
+      "codigo": 90000020,
+      "nome": "Curitiba (exemplo)",
+      "tipo": "PLUVIOMETRICA",
+      "latitude": -25.43,
+      "longitude": -49.27,
+      "uf": "PR",
+      "municipio": "Curitiba",
+      "telemetrica": true,
+      "operando": true,
+      "perfis": {"chuva": {"tipo": "recente", "valor_recente": 0.3, "horas_recentes": 24, "valor_anterior": 0}}
+    }
+  ],
+  "regras": [
+    {"tipo": "cota_referencia", "codigo_estacao": 90000001, "cota_atencao_cm": 300, "cota_alerta_cm": 400, "cota_inundacao_cm": 500},
+    {"tipo": "chuva_acumulada", "codigo_estacao": 90000002, "janela_horas": 24, "limite_moderado_mm": 30, "limite_alto_mm": 50, "limite_extremo_mm": 80},
+    {"tipo": "cota_referencia", "codigo_estacao": 90000003, "cota_atencao_cm": 250, "cota_alerta_cm": 320, "cota_inundacao_cm": 400},
+    {"tipo": "chuva_acumulada", "codigo_estacao": 90000004, "janela_horas": 24, "limite_moderado_mm": 30, "limite_alto_mm": 50, "limite_extremo_mm": 80},
+    {"tipo": "chuva_previsao", "codigo_estacao": 90000004, "latitude": -22.51, "longitude": -43.18, "janela_horas": 24, "limite_moderado_mm": 30, "limite_alto_mm": 50, "limite_extremo_mm": 80},
+    {"tipo": "cota_referencia", "codigo_estacao": 90000006, "cota_atencao_cm": 300, "cota_alerta_cm": 400, "cota_inundacao_cm": 500},
+    {"tipo": "cota_referencia", "codigo_estacao": 90000007, "cota_atencao_cm": 300, "cota_alerta_cm": 400, "cota_inundacao_cm": 500},
+    {"tipo": "chuva_acumulada", "codigo_estacao": 90000008, "janela_horas": 24, "limite_moderado_mm": 30, "limite_alto_mm": 50, "limite_extremo_mm": 80},
+    {"tipo": "chuva_acumulada", "codigo_estacao": 90000009, "janela_horas": 24, "limite_moderado_mm": 30, "limite_alto_mm": 50, "limite_extremo_mm": 80},
+    {"tipo": "cota_referencia", "codigo_estacao": 90000010, "cota_atencao_cm": 300, "cota_alerta_cm": 400, "cota_inundacao_cm": 500},
+    {"tipo": "chuva_acumulada", "codigo_estacao": 90000011, "janela_horas": 24, "limite_moderado_mm": 30, "limite_alto_mm": 50, "limite_extremo_mm": 80},
+    {"tipo": "chuva_acumulada", "codigo_estacao": 90000012, "janela_horas": 24, "limite_moderado_mm": 30, "limite_alto_mm": 50, "limite_extremo_mm": 80},
+    {"tipo": "cota_referencia", "codigo_estacao": 90000013, "cota_atencao_cm": 300, "cota_alerta_cm": 400, "cota_inundacao_cm": 500},
+    {"tipo": "cota_referencia", "codigo_estacao": 90000014, "cota_atencao_cm": 300, "cota_alerta_cm": 400, "cota_inundacao_cm": 500},
+    {"tipo": "chuva_acumulada", "codigo_estacao": 90000015, "janela_horas": 24, "limite_moderado_mm": 30, "limite_alto_mm": 50, "limite_extremo_mm": 80},
+    {"tipo": "cota_referencia", "codigo_estacao": 90000016, "cota_atencao_cm": 300, "cota_alerta_cm": 400, "cota_inundacao_cm": 500},
+    {"tipo": "cota_referencia", "codigo_estacao": 90000017, "cota_atencao_cm": 300, "cota_alerta_cm": 400, "cota_inundacao_cm": 500},
+    {"tipo": "chuva_acumulada", "codigo_estacao": 90000018, "janela_horas": 24, "limite_moderado_mm": 30, "limite_alto_mm": 50, "limite_extremo_mm": 80},
+    {"tipo": "cota_referencia", "codigo_estacao": 90000019, "cota_atencao_cm": 300, "cota_alerta_cm": 400, "cota_inundacao_cm": 500},
+    {"tipo": "chuva_acumulada", "codigo_estacao": 90000020, "janela_horas": 24, "limite_moderado_mm": 30, "limite_alto_mm": 50, "limite_extremo_mm": 80}
+  ]
+}

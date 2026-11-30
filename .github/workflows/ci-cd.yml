@@ -66,7 +66,14 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run format:check
+      - run: npm run test:coverage
+      - run: sed -i 's|^SF:|SF:frontend/|' coverage/lcov.info
       - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-coverage
+          path: frontend/coverage/lcov.info
+          if-no-files-found: error
 
   sonarqube:
     needs: [backend, frontend]
@@ -79,6 +86,10 @@ jobs:
         with:
           name: backend-coverage
           path: backend
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-coverage
+          path: frontend/coverage
       - name: SonarQube scan
         uses: SonarSource/sonarqube-scan-action@v7
         env:
