@@ -132,7 +132,7 @@ Uma revisão nova sai de `uv run alembic revision --autogenerate -m "..."`, roda
 - Cada pessoa recebe **um aviso por canal e por mudança**, com todos os locais dela afetados, e cada local avisado ganha uma `Notificacao` (tabela `notificacoes`, migração 0005).
 - `LimiteDeAvisos` (`backend/app/dominio/notificacao.py`) olha o último aviso do local naquele canal. O mesmo alerta nunca é avisado de novo com a mesma severidade. Um alerta mais grave que o último aviso sai na hora. Fora isso, há no máximo um aviso por local a cada `AVISO_INTERVALO_HORAS` (padrão 6).
 - Uma falha do canal vai para o log e não é registrada, então não conta como aviso entregue. A falha de um observador também vai para o log, e a coleta segue.
-- Até o #210, o único canal é o `CanalDeLog` (`backend/app/infra/notificacao/log.py`), que escreve o aviso no log do servidor sem o email nem o nome da pessoa.
+- Sem SMTP configurado, o canal é o `CanalDeLog` (`backend/app/infra/notificacao/log.py`), que escreve o aviso no log do servidor sem o email nem o nome da pessoa. O email chegou com o #210 (decisão 9).
 - **Operação.** `POST /interno/ciclo`, protegido pelo segredo `CICLO_TOKEN`, agenda um ciclo e responde 202 na hora. O workflow `.github/workflows/ciclo.yml` chama essa rota a cada 15 minutos. A chamada acorda o serviço, e o agendador volta a rodar junto. Uma trava no `Container` impede que a rota e o agendador rodem dois ciclos ao mesmo tempo.
 
 **Por quê.**
@@ -146,4 +146,27 @@ Uma revisão nova sai de `uv run alembic revision --autogenerate -m "..."`, roda
 - (−) A entrega é síncrona, dentro do ciclo. Um canal lento atrasa a coleta. Se isso aparecer, o canal pode enfileirar o envio sem mudar o serviço.
 - (−) Se o envio der certo e a gravação do registro falhar, o aviso pode sair de novo. Preferimos um aviso repetido a um aviso perdido.
 - (−) Manter o serviço acordado gasta quase todas as 750 horas mensais do plano gratuito do Render, e os agendamentos do GitHub Actions podem atrasar alguns minutos em horários de pico.
+
+## 9. Email por SMTP, descadastro por link assinado e sem confirmação de email (por enquanto)
+
+**Contexto.** A issue #210 pede o primeiro canal real de avisos, um link de descadastro que funcione sem login e que se avalie a necessidade de confirmar o email antes de mandar avisos.
+
+**Decisão.**
+- `CanalEmail` (`backend/app/infra/notificacao/email.py`) adapta `CanalDeNotificacao`: `montar_email` monta o texto e o HTML, e um `EnviadorDeEmail` entrega. O `EnviadorSmtp` usa a biblioteca padrão (`smtplib`), sem dependência nova, e serve para qualquer provedor. A conexão é sempre protegida por TLS (`starttls` ou `ssl`, com o certificado verificado): não há modo em texto puro, porque a mensagem leva o email da pessoa e o link de descadastro, e o login do SMTP iria aberto.
+- O canal é escolhido pela configuração, como a fonte de dados: com `SMTP_HOST` (ou `CANAL_EMAIL=smtp`), email; sem ele, `CanalDeLog`. Email ligado com configuração incompleta impede a API de subir, com a lista do que falta.
+- O link de descadastro leva um token `dados.assinatura`: os dados são o id do usuário e o canal, e a assinatura é um HMAC-SHA256 com `DESCADASTRO_SEGREDO` (`backend/app/infra/seguranca/tokens.py`, porta `TokensDeDescadastro`). O token não expira e não fica no banco.
+- `GET /notificacoes/descadastro` só confere o token e mostra um botão; o `POST` desliga a preferência (`Descadastrar`). O `POST` também atende o botão "cancelar inscrição" dos clientes de email (`List-Unsubscribe-Post`, RFC 8058).
+- **Não confirmamos o email por enquanto.**
+
+**Por quê.**
+- **SMTP** porque todo provedor transacional oferece, e trocar de provedor vira troca de variáveis de ambiente. Uma API HTTP de um provedor específico seria mais um adaptador, sem ganho agora.
+- **Token assinado, e não guardado:** não há tabela nem limpeza de tokens, e o link de um email antigo continua valendo. Trocar o segredo invalida todos os links, que é o que se quer se ele vazar.
+- **Confirmar antes de descadastrar:** antivírus e proxies de email abrem os links das mensagens; um `GET` que descadastrasse desligaria os avisos de alguém sem ela pedir.
+- **Sem confirmação de email**, depois de avaliar o risco de mandar avisos a um endereço de outra pessoa: os avisos começam desligados e só a dona da conta liga (decisão 7); cada local recebe no máximo um aviso por alerta e por intervalo (decisão 8); todo email tem o descadastro com um clique. Quem recebe por engano para os avisos com um clique, sem conta. Confirmar o email exigiria um token de confirmação, um envio no cadastro, um estado novo em `Usuario` e uma migração, e não é pedido pelos critérios de aceite.
+
+**Consequências.**
+- (+) Sem SMTP, a aplicação sobe e avisa só no log, como antes.
+- (+) Um provedor por API HTTP seria outro `EnviadorDeEmail`, sem mexer no canal nem no template.
+- (−) Alguém pode cadastrar o email de outra pessoa e ligar os avisos. A pessoa recebe no máximo os avisos de alerta dos locais cadastrados, sempre com o descadastro. Se isso virar problema, a confirmação de email entra antes de ligar os avisos.
+- (−) O envio é síncrono, dentro do ciclo (decisão 8): um servidor SMTP lento atrasa a coleta.
 

@@ -198,3 +198,101 @@ def test_token_do_ciclo_curto_e_recusado(monkeypatch, tmp_path) -> None:
 
     with pytest.raises(RuntimeError, match="CICLO_TOKEN"):
         configuracao.token_do_ciclo()
+
+
+VARIAVEIS_EMAIL = (
+    "CANAL_EMAIL",
+    "SMTP_HOST",
+    "SMTP_PORTA",
+    "SMTP_USUARIO",
+    "SMTP_SENHA",
+    "SMTP_REMETENTE",
+    "SMTP_SEGURANCA",
+    "APP_URL",
+    "API_URL_PUBLICA",
+    "DESCADASTRO_SEGREDO",
+)
+
+
+@pytest.fixture
+def ambiente_email(monkeypatch, tmp_path):
+    monkeypatch.setattr(configuracao, "_ARQUIVO_ENV", tmp_path / "ausente")
+    for nome in VARIAVEIS_EMAIL:
+        monkeypatch.delenv(nome, raising=False)
+
+    def completo(**extra: str) -> None:
+        valores = {
+            "SMTP_HOST": "smtp.test",
+            "SMTP_REMETENTE": "avisos@aquawatch.test",
+            "APP_URL": "https://app.test",
+            "API_URL_PUBLICA": "https://api.test",
+            "DESCADASTRO_SEGREDO": "s" * 32,
+            **extra,
+        }
+        for nome, valor in valores.items():
+            monkeypatch.setenv(nome, valor)
+
+    return completo
+
+
+def test_sem_smtp_o_email_fica_so_no_log(ambiente_email) -> None:
+    assert configuracao.configuracao_email() is None
+    assert configuracao.segredo_descadastro() is None
+
+
+def test_canal_log_ignora_o_smtp_configurado(ambiente_email, monkeypatch) -> None:
+    ambiente_email()
+    monkeypatch.setenv("CANAL_EMAIL", "log")
+    assert configuracao.configuracao_email() is None
+
+
+def test_smtp_completo_com_porta_padrao_por_seguranca(ambiente_email, monkeypatch) -> None:
+    ambiente_email(SMTP_USUARIO="u", SMTP_SENHA="p")
+    config = configuracao.configuracao_email()
+    assert config is not None
+    assert (config.host, config.porta, config.seguranca) == ("smtp.test", 587, "starttls")
+    assert (config.usuario, config.senha) == ("u", "p")
+    assert (config.url_app, config.url_api) == ("https://app.test", "https://api.test")
+
+    monkeypatch.setenv("SMTP_SEGURANCA", "SSL")
+    assert configuracao.configuracao_email().porta == 465
+    monkeypatch.setenv("SMTP_PORTA", "2525")
+    assert configuracao.configuracao_email().porta == 2525
+
+
+def test_smtp_exige_o_que_falta(ambiente_email, monkeypatch) -> None:
+    monkeypatch.setenv("CANAL_EMAIL", "smtp")
+    with pytest.raises(RuntimeError) as erro:
+        configuracao.configuracao_email()
+    for nome in (
+        "SMTP_HOST",
+        "SMTP_REMETENTE",
+        "APP_URL",
+        "API_URL_PUBLICA",
+        "DESCADASTRO_SEGREDO",
+    ):
+        assert nome in str(erro.value)
+
+    monkeypatch.delenv("CANAL_EMAIL")
+    monkeypatch.setenv("SMTP_HOST", "smtp.test")  # o host sozinho já liga o email
+    with pytest.raises(RuntimeError, match="SMTP_REMETENTE"):
+        configuracao.configuracao_email()
+
+
+@pytest.mark.parametrize(
+    ("variavel", "valor", "mensagem"),
+    [
+        ("CANAL_EMAIL", "pombo", "CANAL_EMAIL"),
+        ("SMTP_SEGURANCA", "tls", "SMTP_SEGURANCA"),
+        ("SMTP_SEGURANCA", "nenhuma", "SMTP_SEGURANCA"),
+        ("SMTP_PORTA", "abc", "SMTP_PORTA"),
+        ("DESCADASTRO_SEGREDO", "curto", "32 caracteres"),
+    ],
+)
+def test_configuracao_de_email_invalida(
+    ambiente_email, monkeypatch, variavel: str, valor: str, mensagem: str
+) -> None:
+    ambiente_email()
+    monkeypatch.setenv(variavel, valor)
+    with pytest.raises(RuntimeError, match=mensagem):
+        configuracao.configuracao_email()

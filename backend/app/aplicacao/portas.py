@@ -259,6 +259,17 @@ class ObservadorDeAlertas(ABC):
     def ao_mudar(self, mudanca: MudancaDeAlerta) -> None: ...
 
 
+class TokensDeDescadastro(ABC):
+    """Links de descadastro: dizem de quem é o aviso e o canal, sem exigir login (#210)."""
+
+    @abstractmethod
+    def gerar(self, usuario_id: UUID, canal: CanalNotificacao) -> str: ...
+
+    @abstractmethod
+    def ler(self, token: str) -> tuple[UUID, CanalNotificacao]:
+        """Devolve o dono e o canal do token, ou lança `TokenInvalido`."""
+
+
 class CanalDeNotificacao(ABC):
     """Entrega avisos por um meio (email no #210). Cada canal atende um `CanalNotificacao`."""
 

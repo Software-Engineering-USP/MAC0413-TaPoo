@@ -28,6 +28,10 @@ class PreferenciaDeNotificacao:
         self.severidade_minima = _exigir_severidade(severidade_minima)
         self.ativa = ativa
 
+    def desligar(self) -> None:
+        """Para de avisar por este canal, mantendo a severidade escolhida."""
+        self.ativa = False
+
     def avisa(self, severidade: Severidade) -> bool:
         """Se um alerta com esta severidade deve gerar aviso por este canal."""
         return self.ativa and severidade >= self.severidade_minima

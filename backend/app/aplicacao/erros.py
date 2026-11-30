@@ -90,3 +90,10 @@ class NormalNaoEncontrada(RecursoNaoEncontrado):
     def __init__(self, mes: int) -> None:
         super().__init__(f"nenhuma normal climatológica disponível para o mês {mes}")
         self.mes = mes
+
+
+class TokenInvalido(ErroAplicacao):
+    """Link de descadastro adulterado, truncado ou gerado com outro segredo."""
+
+    def __init__(self) -> None:
+        super().__init__("link de descadastro inválido")

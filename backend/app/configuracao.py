@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import os
+from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 
@@ -158,3 +159,83 @@ def token_do_ciclo() -> str | None:
 
 # Um token aleatório de 32 caracteres (ex.: `openssl rand -hex 16`) não é adivinhável.
 TAMANHO_MINIMO_TOKEN_CICLO = 32
+
+
+# Mesmo critério do CICLO_TOKEN: 32 caracteres aleatórios não são adivinháveis.
+TAMANHO_MINIMO_SEGREDO_DESCADASTRO = 32
+
+
+def segredo_descadastro() -> str | None:
+    """Segredo que assina os links de descadastro (`DESCADASTRO_SEGREDO`).
+
+    Sem ele, a rota de descadastro responde 404 e não há canal de email.
+    """
+    _carregar_env_local()
+    segredo = os.getenv("DESCADASTRO_SEGREDO", "").strip()
+    if segredo and len(segredo) < TAMANHO_MINIMO_SEGREDO_DESCADASTRO:
+        raise RuntimeError(
+            "DESCADASTRO_SEGREDO precisa ter ao menos "
+            f"{TAMANHO_MINIMO_SEGREDO_DESCADASTRO} caracteres."
+        )
+    return segredo or None
+
+
+@dataclass(frozen=True, slots=True)
+class ConfigEmail:
+    host: str
+    porta: int
+    remetente: str
+    usuario: str | None
+    senha: str | None
+    seguranca: str
+    url_app: str
+    url_api: str
+    segredo_descadastro: str
+
+
+def configuracao_email() -> ConfigEmail | None:
+    """Canal de email por `CANAL_EMAIL=smtp|log`; `None` quer dizer "só no log".
+
+    Sem `CANAL_EMAIL`, o email liga sozinho quando `SMTP_HOST` está definido, como a
+    `FONTE` faz com as credenciais da ANA. Ligado, ele exige o remetente, as URLs do app
+    e da API (para os links) e o segredo dos links de descadastro.
+    """
+    _carregar_env_local()
+    escolha = os.getenv("CANAL_EMAIL", "").strip().casefold()
+    if escolha not in ("", "log", "smtp"):
+        raise RuntimeError("CANAL_EMAIL precisa ser log ou smtp.")
+    host = os.getenv("SMTP_HOST", "").strip()
+    if escolha == "log" or (escolha == "" and not host):
+        return None
+
+    valores = {
+        nome: os.getenv(nome, "").strip()
+        for nome in ("SMTP_HOST", "SMTP_REMETENTE", "APP_URL", "API_URL_PUBLICA")
+    }
+    faltando = [nome for nome, valor in valores.items() if not valor]
+    segredo = segredo_descadastro()
+    if segredo is None:
+        faltando.append("DESCADASTRO_SEGREDO")
+    if faltando:
+        raise RuntimeError("O canal de email (SMTP) exige: " + ", ".join(faltando) + ".")
+
+    seguranca = os.getenv("SMTP_SEGURANCA", "starttls").strip().casefold() or "starttls"
+    if seguranca not in ("starttls", "ssl"):
+        raise RuntimeError("SMTP_SEGURANCA precisa ser starttls ou ssl.")
+    porta_padrao = "465" if seguranca == "ssl" else "587"
+    try:
+        porta = int(os.getenv("SMTP_PORTA", "").strip() or porta_padrao)
+    except ValueError as erro:
+        raise RuntimeError("SMTP_PORTA precisa ser um número inteiro.") from erro
+
+    return ConfigEmail(
+        host=valores["SMTP_HOST"],
+        porta=porta,
+        remetente=valores["SMTP_REMETENTE"],
+        usuario=os.getenv("SMTP_USUARIO", "").strip() or None,
+        senha=os.getenv("SMTP_SENHA") or None,
+        seguranca=seguranca,
+        url_app=valores["APP_URL"],
+        url_api=valores["API_URL_PUBLICA"],
+        segredo_descadastro=segredo,
+    )
