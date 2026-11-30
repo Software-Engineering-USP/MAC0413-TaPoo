@@ -77,6 +77,26 @@ call.
 | [docs/demo.md](docs/demo.md) | Demo script with a guaranteed emergency scenario (`FONTE=simulada`) |
 | [docs/diagramas-de-classe-ana.md](docs/diagramas-de-classe-ana.md), [docs/class-diagrams.md](docs/class-diagrams.md) | Design proposals written before the implementation (historical) |
 
+## Delivery checklist
+
+The nine items required by the course assignment, each with where to find it:
+
+| # | Required item | Where |
+|---|---|---|
+| 1 | Complete source code, organized and versioned | This repository: [`backend/`](backend) (FastAPI, layered), [`frontend/`](frontend) (React + Vite), history and reviews in the [pull requests](https://github.com/Software-Engineering-USP/MAC0413-TaPoo/pulls?q=is%3Apr), CI in [`.github/workflows/`](.github/workflows) |
+| 2 | Application running on a server, at a reachable URL | Frontend: <https://mac0413-tapoo.vercel.app/>; API: <https://tapoo-api.onrender.com> ([docs](https://tapoo-api.onrender.com/docs), [health](https://tapoo-api.onrender.com/health)); see [Production URLs](#production-urls-and-healthcheck) |
+| 3 | Complete project documentation: overview, how to run, socioeconomic problem | This README: [overview](#tapoo--flood-risk-monitoring-from-public-hydrological-data), [the problem](#the-problem) with cited sources, [Docker](#run-with-docker-compose) and [local](#run-locally) execution, [environment variables](#environment-variables), [limitations](#limitations) |
+| 4 | Class diagram (UML) reflecting the implemented classes | [`docs/uml/`](docs/uml/README.md): [domain](docs/uml/classes-dominio.md), [application](docs/uml/classes-aplicacao.md), [infrastructure](docs/uml/classes-infra.md), [API](docs/uml/classes-api.md) |
+| 5 | Use case diagram (UML) with actors and main use cases | [`docs/uml/casos-de-uso.md`](docs/uml/casos-de-uso.md) (PlantUML source: [`casos-de-uso.puml`](docs/uml/casos-de-uso.puml)) |
+| 6 | Report on programming and OOP best practices | [`docs/relatorio-poo.md`, "Princípios de projeto e boas práticas"](docs/relatorio-poo.md#princípios-de-projeto-e-boas-práticas), with a table linking each practice to the code |
+| 7 | Catalogue of design patterns, with code examples and trade-offs | [`docs/relatorio-poo.md`, "Catálogo de padrões"](docs/relatorio-poo.md#catálogo-de-padrões-presentes-no-código) (Padrão / Problema / Alternativa / Trade-off table, plus patterns considered and not adopted) |
+| 8 | Report on the software tests | [`docs/relatorio-testes.md`](docs/relatorio-testes.md): strategy, tools, coverage with CI evidence, scope, bugs fixed and the manual checklist |
+| 9 | Report on the OOP concepts used | [`docs/relatorio-poo.md`, "Conceitos de POO"](docs/relatorio-poo.md#conceitos-de-programação-orientada-a-objetos): abstraction, encapsulation, inheritance, polymorphism, and where they were deliberately not applied |
+
+Supporting documents: [`docs/decisoes.md`](docs/decisoes.md) (modelling decisions),
+[`docs/apis.md`](docs/apis.md) (data sources) and [`docs/demo.md`](docs/demo.md) (demo
+script).
+
 ## Requirements
 
 - Docker with Compose v2, **or**

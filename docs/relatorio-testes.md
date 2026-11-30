@@ -44,6 +44,21 @@ acima registra uma refatoração histórica; atualmente, os handlers estão cent
 `backend/app/api/erros.py`, registrados por `registrar_handlers()`, e não implementados
 em `main.py`.
 
+## Estratégia de testes
+
+O projeto usa três níveis de teste, todos rodados no CI a cada pull request, exceto o
+último:
+
+| Nível | O que verifica | Onde | Dublês usados |
+|---|---|---|---|
+| Unitário | Regras do domínio (invariantes, regras de alerta, avaliação, sessão, preferência, limite de avisos) e casos de uso isolados; no frontend, componentes, hooks e o cliente da API | `backend/tests/dominio/`, `backend/tests/aplicacao/`, `frontend/src/**/*.test.{js,jsx}` | Fontes e repositórios falsos (`tests/aplicacao/fakes.py`), relógio fixo, `fetch` e geolocalização simulados no frontend |
+| Integração | A API HTTP inteira com o container real (rotas, erros, autenticação, CORS, ciclo de coleta), os repositórios SQL contra SQLite e PostgreSQL, as migrações Alembic, os adaptadores da ANA e do Open-Meteo com respostas gravadas, e o envio de email com um servidor falso | `backend/tests/api/`, `backend/tests/infra/`, `backend/tests/test_contrato.py` | Respostas HTTP gravadas em `tests/fixtures/ana/`, `TestClient` do FastAPI, enviador de email em memória |
+| Aceitação | Os fluxos do ponto de vista de quem usa: abrir o mapa, buscar, abrir a estação, ver o alerta, a página de emergência, a conta e os avisos | Roteiro manual abaixo e [`demo.md`](demo.md) | Fonte simulada com resultado garantido |
+
+O teste de contrato (`tests/test_contrato.py`) liga os dois lados: ele falha se
+`docs/contrato-api.md` ou os mocks do frontend (`frontend/src/mocks/`) deixarem de
+corresponder às respostas reais da API.
+
 ## Testes existentes e ferramentas
 
 | Tipo | Exemplos no projeto | Ferramenta/observação |
@@ -68,6 +83,21 @@ Execução de referência no CI (`.github/workflows/ci-cd.yml`, `main` em `8cc98
 |---|---|---|
 | Backend | **783 passaram, 1 pulado** | **98 %** do pacote `app` (3.960 instruções, 57 não executadas; 704 ramos, 45 parciais) |
 | Frontend | **145 testes** em 24 arquivos | **97 %** das linhas, 95 % das instruções, 94,5 % das funções e 88,3 % dos ramos |
+
+Evidência: execução [46489112152](https://github.com/Software-Engineering-USP/MAC0413-TaPoo/actions/runs/46489112152)
+do workflow CI/CD (sucesso, 30/11/2026). Trechos do log:
+
+```text
+backend   | TOTAL                       3960     57    704     45    98%
+backend   | Required test coverage of 80.0% reached. Total coverage: 97.77%
+backend   | ======================= 783 passed, 1 skipped in 24.44s ========================
+frontend  |  Test Files  24 passed (24)
+frontend  |       Tests  145 passed (145)
+frontend  | All files          |   94.97 |    88.31 |   94.54 |   97.01 |
+```
+
+Para reproduzir localmente: `uv run pytest --cov=app` em `backend/` e
+`npm run test:coverage` em `frontend/` (relatório HTML em `frontend/coverage/`).
 
 O teste pulado no CI só faz sentido em memória (`só o SQL grava em etapas que podem
 falhar separadamente`). Localmente, sem `TEST_DATABASE_URL`, também são pulados os 62
@@ -126,6 +156,22 @@ Com a ANA, só há regras de alerta para as estações de `REGRAS_ARQUIVO`. O re
 traz as cotas de oito estações-piloto do rio Mundaú (SGB/CPRM 2023,
 `regras-piloto-sgb-mundau.json`, #231); as demais estações reais aparecem como `NORMAL`.
 Os testes de alerta usam a fonte simulada ou regras montadas nos próprios testes.
+
+## O que ficou fora do escopo
+
+- **Chamadas reais às APIs externas nos testes.** Os testes não chamam a ANA, o
+  Open-Meteo nem um servidor SMTP: usam respostas gravadas (duas delas capturadas da
+  ANA real) e dublês. Mudanças no formato da ANA só seriam percebidas em produção.
+- **Testes ponta a ponta automatizados no navegador.** Não há Playwright/Cypress; os
+  fluxos completos são verificados pelo roteiro manual. O teste ponta a ponta na URL
+  pública (#17, #115–#117) ainda não foi registrado.
+- **Desempenho e carga.** Não há testes de carga; o plano gratuito do Render limita o
+  serviço e dorme quando ocioso.
+- **Acessibilidade e compatibilidade de navegadores.** Verificadas só manualmente
+  (rótulos `aria-*` e foco são cobertos em alguns testes de componente).
+- **Segurança.** Há testes para senha errada, sessão expirada, conta suspensa, isolamento
+  entre contas (404 para local de outra conta) e link de descadastro adulterado, mas não
+  houve teste de intrusão.
 
 ## Bugs encontrados e corrigidos
 

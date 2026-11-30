@@ -120,9 +120,18 @@ A aplicação tem outra hierarquia, para recursos que não foram encontrados:
 
 ```text
 ErroAplicacao
-└── RecursoNaoEncontrado
-    ├── EstacaoNaoEncontrada
-    └── MunicipioNaoEncontrado
+├── RecursoNaoEncontrado
+│   ├── EstacaoNaoEncontrada, MunicipioNaoEncontrado, NormalNaoEncontrada
+│   └── UsuarioNaoEncontrado, LocalSalvoNaoEncontrado
+├── NaoAutenticado
+│   ├── CredenciaisInvalidas
+│   └── SessaoInvalida
+├── Conflito
+│   └── EmailJaCadastrado
+├── ContaSuspensa
+├── LimiteDeLocaisAtingido
+├── EstacaoSemChuva
+└── TokenInvalido
 ```
 
 Em `backend/app/api/erros.py`, `registrar_handlers` traduz as exceções-base sem conhecer
@@ -132,14 +141,28 @@ Isso faz com que qualquer fonte que lance `FonteIndisponivel` receba o mesmo tra
 
 | Exceção tratada | Resposta HTTP |
 |---|---|
-| `RecursoNaoEncontrado` | 404 |
+| `NaoAutenticado` | 401 e `WWW-Authenticate: Bearer` |
+| `ContaSuspensa` | 403 |
+| `RecursoNaoEncontrado` | 404 (um local de outra conta também responde 404) |
+| `Conflito` | 409 |
 | `ErroAplicacao` (demais erros) | 400 |
-| `DadoInvalido` e `RequestValidationError` | 422 |
+| `DadoInvalido`, `LimiteDeLocaisAtingido` e `RequestValidationError` | 422 |
 | `FonteIndisponivel` | 503 e `Retry-After: 60` |
 
 As classes estão em `backend/app/dominio/erros.py`, `backend/app/aplicacao/erros.py` e
 `backend/app/infra/fontes/ana.py`; o registro central fica em
 `backend/app/api/erros.py`.
+
+### Onde os conceitos não foram aplicados de propósito
+
+| Conceito | Onde não foi aplicado | Por quê |
+|---|---|---|
+| Herança | `Estacao` não tem subclasses por tipo; usa `TipoEstacao` (ver a seção seguinte). | O tipo e a telemetria variam de forma independente, e as subclasses quase não teriam comportamento próprio. |
+| Herança | `Alerta` não tem subclasses por severidade; `Severidade` é um enum ordenável. | O alerta muda de severidade ao longo do tempo (`escalar`); com subclasses, o objeto teria de ser trocado a cada mudança. |
+| Encapsulamento | `SerieTemporal.medicoes` é uma lista pública. | Simplifica a leitura pelos repositórios e esquemas; a escrita normal passa por `adicionar`. É um limite conhecido, citado acima. |
+| Associação por referência | `LocalSalvo`, `Sessao`, `PreferenciaDeNotificacao` e `Notificacao` guardam `usuario_id`, não o objeto `Usuario`. | Espelha o banco e evita carregar a conta inteira (e o grafo de objetos) para cada local; quem precisa do usuário o busca no repositório. |
+| Polimorfismo | A severidade mínima de aviso é um campo de `PreferenciaDeNotificacao`, não uma estratégia. | Só existe um critério (comparar severidades); uma hierarquia não traria ganho. |
+| Classes e herança no frontend | O frontend só define uma classe (`ApiError extends Error`, em `src/api/erros.js`); o resto são funções, componentes e hooks React. | É o estilo idiomático do React; a separação vem de módulos (`src/api/cliente.js` como único ponto de acesso à API) e a reutilização, de hooks. |
 
 ## Decisão de modelagem: `Estacao` e `TipoEstacao`
 
@@ -198,6 +221,18 @@ deve ser motivada por requisitos concretos; hoje a combinação de `TipoEstacao`
 
 ## Catálogo de padrões presentes no código
 
+Resumo no modelo pedido pelo enunciado (seção 2.5.2). Cada padrão tem, abaixo, uma
+ficha com onde ele fica no código e um trecho real.
+
+| Padrão | Problema no projeto | Alternativa considerada | Trade-off da escolha |
+|---|---|---|---|
+| Strategy | Classificar a situação de uma estação por critérios diferentes (cota do rio, chuva acumulada, chuva prevista) e combinar os resultados. | Um avaliador único com `if`/`elif` por tipo de regra. | Uma regra nova é uma classe nova, sem mexer no avaliador; em troca, há mais classes, e a regra de previsão obrigou o contrato a ganhar `ContextoAvaliacao` e `usa_serie`. |
+| Repository | Casos de uso precisam salvar e consultar estações, medições, alertas, contas e locais sem depender de um banco. | Serviços acessando dicionários em memória ou o SQLAlchemy direto. | Memória nos testes e SQL em produção pelo mesmo contrato, verificado por testes de contrato; cada operação nova precisa ser implementada nos dois lados. |
+| Adapter | A ANA, o Open-Meteo, o SMTP e o HMAC têm formatos e erros próprios. | Converter o JSON da ANA nas rotas ou nos casos de uso. | O formato externo fica num só arquivo e o resto vê objetos de domínio; o adaptador precisa acompanhar mudanças da API externa, que não tipa `items`. |
+| Injeção de dependências + Composition Root | Escolher fonte, repositórios, canais e hasher pela configuração e entregá-los aos serviços e rotas. | Cada serviço criar suas dependências, ou um Singleton global. | Testes montam um container com fakes e um relógio fixo; o módulo de composição conhece todas as classes concretas e cresce com o sistema. |
+| Factory (funções de fábrica) | Montar regras de alerta a partir de JSON, e escolher fonte e repositórios pela configuração. | Uma hierarquia de fábricas abstratas, ou construir regras no ponto de uso. | Funções simples resolvem os dois perfis atuais (simulado e ANA); se surgissem muitos perfis, uma fábrica explícita seria mais clara. |
+| Observer | Avisar donos de locais salvos quando um alerta abre ou se agrava, sem que o monitoramento conheça usuários e canais. | Chamar o serviço de avisos direto do monitoramento, ou uma fila/barramento de eventos. | Um observador novo entra sem mudar o monitoramento, e a falha de um não derruba a coleta; a entrega é síncrona, então um canal lento atrasa o ciclo. |
+
 ### Strategy — regras de alerta
 
 | Ficha | Descrição |
@@ -209,6 +244,28 @@ deve ser motivada por requisitos concretos; hoje a combinação de `TipoEstacao`
 | Trade-off | Novas regras podem ser adicionadas sem concentrar todas as condições em um método; há mais classes e a ordem de composição das regras ainda precisa ser configurada. |
 | Onde fica | `backend/app/dominio/alerta.py`. |
 
+O avaliador só conhece o contrato. Trecho de `AvaliadorAlertas.avaliar_regras`:
+
+```python
+for regra in self.regras:
+    if not regra.possui_dados(contexto):
+        # A previsão é complementar: sem ela, as regras observadas ainda decidem.
+        if regra.usa_serie:
+            sem_dados += 1
+        continue
+    severidade = regra.avaliar(contexto)
+    if severidade > Severidade.NORMAL:
+        fatores.append(
+            FatorAvaliacao(
+                regra.descrever(severidade, contexto),
+                severidade,
+                regra.codigo_estacao,
+                regra.medicao_gatilho(contexto),
+            )
+        )
+return AvaliacaoDeSituacao(tuple(fatores), regras_sem_dados=sem_dados)
+```
+
 A subida rápida ainda não é uma regra de alerta implementada. `SerieTemporal.variacao`,
 em `backend/app/dominio/medicao.py`, fornece uma operação que poderia ser usada por uma
 futura estratégia desse tipo.
@@ -218,11 +275,28 @@ futura estratégia desse tipo.
 | Ficha | Descrição |
 |---|---|
 | Problema | Separar os casos de uso dos detalhes de armazenar e consultar estações, medições e alertas. |
-| Contratos | `EstacaoRepositorio`, `MedicaoRepositorio`, `AlertaRepositorio` e `RegraRepositorio`. |
+| Contratos | `EstacaoRepositorio`, `MedicaoRepositorio`, `AlertaRepositorio`, `RegraRepositorio`, e, para as contas, `UsuarioRepositorio`, `CredencialRepositorio`, `SessaoRepositorio`, `LocalSalvoRepositorio`, `PreferenciaRepositorio` e `NotificacaoRepositorio`. |
 | Implementações atuais | Repositórios em memória (`backend/app/infra/memoria/repositorios.py`) e SQL (`backend/app/infra/persistencia/repositorios_sql.py`). |
 | Alternativas | Acessar diretamente estruturas em memória nos serviços ou acoplar os serviços a um banco específico. |
 | Trade-off | A porta facilita substituição e testes, mas precisa permanecer alinhada às operações que os casos de uso realmente precisam. |
 | Onde fica | Contratos em `backend/app/aplicacao/portas.py`; implementações em `backend/app/infra/memoria/repositorios.py` e `backend/app/infra/persistencia/repositorios_sql.py`. |
+
+A versão SQL de todos os repositórios é montada num só lugar (`dependencias.py`):
+
+```python
+def repositorios_sql(banco: BancoDeDados, regras: Iterable[RegraAlerta] = ()) -> Repositorios:
+    """Repositórios SQL sobre `banco`, aplicando antes as migrações pendentes."""
+    banco.migrar()
+    return Repositorios(
+        EstacaoRepositorioSql(banco),
+        MedicaoRepositorioSql(banco),
+        AlertaRepositorioSql(banco),
+        RegraRepositorioMemoria(regras),
+        UsuarioRepositorioSql(banco),
+        LocalSalvoRepositorioSql(banco),
+        ...
+    )
+```
 
 `criar_repositorios()` escolhe a implementação por `REPO=memoria|sql`. Os serviços usam
 a mesma porta nos dois casos. Com `REPO=sql`, estações, medições e alertas usam SQL; as
@@ -244,6 +318,32 @@ exemplo pelas cotas das estações-piloto reais. O contrato comum é exercitado 
 | Trade-off | O restante do sistema recebe modelos próprios e pode usar outra fonte; o adaptador precisa acompanhar mudanças no formato externo. |
 | Onde fica | Porta em `backend/app/aplicacao/portas.py`; adaptadores em `backend/app/infra/fontes/`. |
 
+A conversão do inventário da ANA para o domínio fica em `FonteAna._mapear_estacao`
+(trecho reduzido):
+
+```python
+tipo_texto = str(item.get("Tipo_Estacao", "")).casefold()
+if "fluvi" in tipo_texto:
+    tipo = TipoEstacao.FLUVIOMETRICA
+elif "pluv" in tipo_texto:
+    tipo = TipoEstacao.PLUVIOMETRICA
+else:
+    raise DadoInvalido("tipo de estação desconhecido")
+codigo = int(item["codigoestacao"])
+latitude, longitude = float(item["Latitude"]), float(item["Longitude"])
+return Estacao(
+    codigo=codigo,
+    nome=str(item.get("Estacao_Nome") or f"Estação {codigo}").strip(),
+    tipo=tipo,
+    coordenada=Coordenada(latitude, longitude),
+    municipio=Municipio(
+        str(item.get("Municipio_Nome") or "Não informado"),
+        str(item.get("UF_Estacao") or uf_padrao),
+    ),
+    ...
+)
+```
+
 O mesmo padrão aparece nos avisos: `CanalEmail` adapta a porta `CanalDeNotificacao`
 ao SMTP (`backend/app/infra/notificacao/email.py`), e `TokensDeDescadastroHmac`
 adapta `TokensDeDescadastro` ao HMAC da biblioteca padrão. O serviço de avisos não sabe
@@ -260,6 +360,17 @@ configurado (`docs/decisoes.md`, decisão 9).
 | Trade-off | A composição explícita facilita testes e substituição; o arquivo de composição conhece as implementações concretas e precisa ser atualizado quando a configuração muda. |
 | Onde fica | `backend/app/api/dependencias.py` e `backend/app/main.py`. |
 
+As rotas autenticadas recebem o usuário pronto, sem saber como a sessão é validada:
+
+```python
+def usuario_atual(
+    token: Annotated[str, Depends(token_atual)],
+    autenticacao: Annotated[Autenticacao, Depends(get_autenticacao)],
+) -> Usuario:
+    """Dono da sessão do token: 401 sem sessão válida, 403 se a conta está suspensa."""
+    return autenticacao.usuario_da_sessao(token)
+```
+
 ### Factory — construção de regras de exemplo
 
 `regras_de_exemplo()` em `backend/app/infra/fontes/simulada.py` lê um arquivo JSON de
@@ -267,7 +378,16 @@ regras (o cenário de demonstração ou o de `REGRAS_ARQUIVO`) e o converte em o
 domínio. `regras_configuradas()`, em `dependencias.py`, escolhe entre esse arquivo e
 as regras da fonte.
 `criar_repositorios()` centraliza a escolha entre memória e SQL; `criar_fonte()` faz
-a seleção da fonte pela configuração, sem uma classe de fábrica separada.
+a seleção da fonte pela configuração, sem uma classe de fábrica separada:
+
+```python
+if var == "ana":
+    if credencial is None:
+        raise RuntimeError("FONTE=ana exige ANA_IDENTIFICADOR e ANA_SENHA.")
+    return FonteAna(*credencial, base_url=base_url_ana(), timeout=timeout_ana())
+if var in ("fake", "simulada"):
+    return FonteSimulada(relogio(), arquivo=arquivo_cenario_simulado() or ARQUIVO_CENARIO)
+```
 
 | Ficha | Descrição |
 |---|---|
@@ -293,11 +413,48 @@ perto da estação, avisado por email (#210) e, no futuro, por outros canais.
 | Trade-off | O monitoramento só conhece a interface do observador, e um observador novo (um painel, um webhook) entra sem mudar o monitoramento. A entrega continua síncrona, dentro do ciclo de coleta: cada observador é isolado com `try/except` para que uma falha não derrube a coleta, e um canal lento atrasa o ciclo. Uma fila só valeria a pena com muitos avisos por ciclo. |
 | Onde fica | Evento em `backend/app/dominio/notificacao.py`; portas em `backend/app/aplicacao/portas.py`; sujeito em `backend/app/aplicacao/monitoramento.py`; observador em `backend/app/aplicacao/avisos.py`. |
 
+O sujeito publica sem conhecer os observadores (`MonitorarEstacoes`):
+
+```python
+resultado = AvaliadorAlertas(regras).avaliar(series, ativo, agora, previsoes)
+if resultado is not None:
+    self._alertas.salvar(resultado)
+    mudanca = MudancaDeAlerta.entre(anterior, resultado, agora)
+    if mudanca is not None:
+        self._publicar(mudanca)
+
+def _publicar(self, mudanca: MudancaDeAlerta) -> None:
+    for observador in self._observadores:
+        try:
+            observador.ao_mudar(mudanca)
+        except Exception:
+            logger.exception("%s falhou ao tratar a mudança do alerta %s", ...)
+```
+
 A `MudancaDeAlerta` é um retrato imutável do alerta no momento da mudança. O avaliador
 altera o alerta ativo no lugar, então `MonitorarEstacoes` lê a severidade anterior antes
 de avaliar. A decisão 8 de `docs/decisoes.md` descreve o limite de frequência dos avisos.
 
 ## Princípios de projeto e boas práticas
+
+Resumo das práticas e de onde cada uma está no código (seção 2.5.1 do enunciado). As
+subseções seguintes detalham as principais.
+
+| Prática | Onde está aplicada |
+|---|---|
+| Separação em camadas, dependências apontando para dentro | `backend/app/dominio` não importa `aplicacao`, `infra` nem `api`; `aplicacao` não importa `infra` nem `api`; FastAPI só aparece em `backend/app/api`. |
+| Responsabilidade única e alta coesão | Um caso de uso por classe em `backend/app/aplicacao/` (`ColetarMedicoes`, `Autenticacao`, `GerenciarLocaisSalvos`, `AvisarLocaisAfetados`); o formato da ANA só em `infra/fontes/ana.py`; rotas finas em `api/routers/`. |
+| Aberto/fechado | Regras de alerta novas implementam `RegraAlerta` sem mudar `AvaliadorAlertas` (`dominio/alerta.py`); observadores novos implementam `ObservadorDeAlertas` sem mudar `MonitorarEstacoes`. |
+| Substituição de Liskov | Subclasses de `Medicao` usadas como `Medicao` em `SerieTemporal` (`dominio/medicao.py`); repositórios em memória e SQL passam pelos mesmos testes de contrato (`tests/infra/test_repositorios_contrato.py`). |
+| Segregação de interfaces | Portas pequenas por papel em `aplicacao/portas.py`; o hash da senha tem porta própria (`CredencialRepositorio`), separada de `UsuarioRepositorio`. |
+| Inversão de dependência e baixo acoplamento | Casos de uso recebem portas no construtor; `montar_container` (`api/dependencias.py`) escolhe as implementações. |
+| Invariantes no próprio objeto | `Periodo`, `Coordenada`, `SerieTemporal.adicionar`, `LocalSalvo.alterar_raio`, `PreferenciaDeNotificacao.configurar` lançam `DadoInvalido`; datas exigem UTC (`dominio/tempo.py::exigir_utc`). |
+| Tratamento de erros nas bordas | Exceções nomeadas no domínio e na aplicação, traduzidas para HTTP só em `api/erros.py`; `FonteAna` converte erros de rede em `ErroFonteAna`; no frontend, `src/api/cliente.js` converte respostas em `ApiError` e trata o 401 num só lugar. |
+| Validação de entrada na borda | Esquemas Pydantic em `api/schemas.py` (tamanho do rótulo, raio, coordenadas, senha). |
+| Nomenclatura consistente | Domínio em português e com os termos do problema (`Estacao`, `RegraCotaReferencia`, `MudancaDeAlerta`); métodos com verbos (`salvar_varias`, `avaliar`, `ao_mudar`). No frontend, componentes React em inglês (`MapView`, `AccountDialog`) e hooks e funções de dados em português (`useSessao`, `listarEstacoes`). |
+| Tempo injetável | Casos de uso recebem `relogio: Callable[[], datetime]`; os testes usam um relógio fixo. |
+| Configuração e segredos fora do código | Variáveis lidas em `backend/app/configuracao.py`; `.env` não é versionado e `.env.example` lista as opções. |
+| Segurança das credenciais | Senha com argon2id (`infra/seguranca/argon2.py`), token de sessão guardado só como SHA-256 (`Sessao.token_hash`), link de descadastro assinado com HMAC (`infra/seguranca/tokens.py`). |
 
 ### Responsabilidade única e coesão
 
@@ -346,7 +503,10 @@ da ANA.
 As portas ainda têm mais de uma operação quando elas pertencem ao mesmo papel — por
 exemplo, buscar e listar são responsabilidades relacionadas de `EstacaoRepositorio`.
 O objetivo não é criar uma interface para cada método, mas evitar contratos grandes que
-obriguem implementações a oferecer capacidades sem relação entre si.
+obriguem implementações a oferecer capacidades sem relação entre si. Nas contas, o hash
+da senha ficou numa porta própria (`CredencialRepositorio`) em vez de um método de
+`UsuarioRepositorio`: listar ou exibir um usuário nunca carrega o hash
+(`docs/decisoes.md`, decisão 5).
 
 ### Inversão de dependência
 
@@ -436,8 +596,8 @@ O workflow `.github/workflows/ci-cd.yml` roda em todo pull request e push para a
 | Job | Verificações |
 |---|---|
 | `backend` | `uv sync --locked --extra dev`, `ruff check .`, `ruff format --check .` e `pytest --cov=app`, com um Postgres de verdade para os testes de contrato dos repositórios |
-| `frontend` | `npm ci`, `npm run lint` (ESLint, `--max-warnings 0`), `npm run format:check` (Prettier) e `npm run build` |
-| `sonarqube` | roda depois dos dois jobs; envia o código e o `coverage.xml` do backend ao SonarCloud |
+| `frontend` | `npm ci`, `npm run lint` (ESLint, `--max-warnings 0`), `npm run format:check` (Prettier), `npm run test:coverage` (Vitest, mínimo de 80 %) e `npm run build` |
+| `sonarqube` | roda depois dos dois jobs; envia o código, o `coverage.xml` do backend e o `lcov.info` do frontend ao SonarCloud |
 
 - **Ruff** (`line-length = 100`) cuida de erros estáticos e da formatação do Python.
 - **ESLint** cuida do JavaScript/React; qualquer aviso falha o job.
