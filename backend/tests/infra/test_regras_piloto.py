@@ -1,17 +1,9 @@
 import json
-from pathlib import Path
 
 from app.dominio.alerta import RegraCotaReferencia
-from app.infra.fontes.simulada import regras_de_exemplo
+from app.infra.fontes.simulada import ARQUIVO_CENARIO, regras_de_exemplo
 
-ARQUIVO_REGRAS_PILOTO = (
-    Path(__file__).resolve().parents[2]
-    / "app"
-    / "infra"
-    / "fontes"
-    / "dados"
-    / "regras-piloto-sgb-mundau.json"
-)
+ARQUIVO_REGRAS_PILOTO = ARQUIVO_CENARIO.parent / "regras-piloto-sgb-mundau.json"
 
 
 def test_regras_piloto_sao_carregadas_com_cotas_documentadas() -> None:
@@ -19,8 +11,8 @@ def test_regras_piloto_sao_carregadas_com_cotas_documentadas() -> None:
     regras = regras_de_exemplo(ARQUIVO_REGRAS_PILOTO)
 
     assert dados["metadados"]["data_referencia"] == "2023-11"
-    assert len(dados["estacoes"]) == len(regras) == 8
-    assert {estacao["codigo_estacao"] for estacao in dados["estacoes"]} == {
+    assert len(dados["estacoes_referencia"]) == len(regras) == 8
+    assert {estacao["codigo_estacao"] for estacao in dados["estacoes_referencia"]} == {
         regra.codigo_estacao for regra in regras
     }
     assert all(isinstance(regra, RegraCotaReferencia) for regra in regras)

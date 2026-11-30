@@ -232,6 +232,10 @@ FONTE=ana
 REGRAS_ARQUIVO=app/infra/fontes/dados/regras-piloto-sgb-mundau.json
 ```
 
+The file is meant for the ANA source only: with `FONTE=simulada`, the demo scenario
+has none of these stations and the backend refuses to start. Its `estacoes_referencia`
+list documents the stations and is not read by the backend.
+
 The seed is a development pilot, not a general set of Brazilian thresholds. The report
 describes the 2023 operating season; verify the station codes and current reference
 levels with SGB and the relevant Civil Defense offices before operational use. The

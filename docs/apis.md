@@ -26,6 +26,11 @@ para estação que o cenário não tem impede a API de subir; com a ANA, o ciclo
 traz as estações das regras e registra no log, uma vez, os códigos que a ANA não
 conhece.
 
+Para testar com estações reais, `backend/app/infra/fontes/dados/regras-piloto-sgb-mundau.json`
+traz as cotas de referência de oito estações da bacia do rio Mundaú (SGB/CPRM,
+relatório de atividades de 2023). Use com `FONTE=ana` e
+`REGRAS_ARQUIVO=app/infra/fontes/dados/regras-piloto-sgb-mundau.json`.
+
 ## Contrato e tratamento de falhas
 
 Os adaptadores convertem as respostas externas para as entidades do domínio e

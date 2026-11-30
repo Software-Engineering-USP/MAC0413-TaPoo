@@ -9,7 +9,7 @@
     "unidade_regras": "cm",
     "aviso": "Confirme os limiares atuais com a Defesa Civil e o SGB antes de uso operacional."
   },
-  "estacoes": [
+  "estacoes_referencia": [
     {
       "codigo_estacao": 39715000,
       "nome": "Palmeirina",
