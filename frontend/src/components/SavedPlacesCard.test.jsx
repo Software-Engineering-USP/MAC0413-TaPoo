@@ -114,4 +114,35 @@ describe("SavedPlacesCard", () => {
       behavior: "smooth",
     });
   });
+
+  it("pede as estações próximas de um local salvo", () => {
+    const onShowNearby = vi.fn();
+    render(
+      <SavedPlacesCard
+        places={places}
+        onSelect={vi.fn()}
+        onRemove={vi.fn()}
+        onSave={vi.fn()}
+        onShowNearby={onShowNearby}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Estações próximas de Trabalho" }),
+    );
+    expect(onShowNearby).toHaveBeenCalledWith(places[1]);
+  });
+
+  it("sem a ação, não mostra o botão de estações próximas", () => {
+    render(
+      <SavedPlacesCard
+        places={places}
+        onSelect={vi.fn()}
+        onRemove={vi.fn()}
+        onSave={vi.fn()}
+      />,
+    );
+    expect(
+      screen.queryByRole("button", { name: /Estações próximas de/ }),
+    ).toBeNull();
+  });
 });

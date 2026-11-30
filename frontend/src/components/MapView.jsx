@@ -10,7 +10,8 @@ import {
   usaApiReal,
 } from "../api/cliente";
 import { rivers } from "../mapData";
-import { stateOptions } from "../ufs";
+import useMinhaLocalizacao from "../hooks/useMinhaLocalizacao";
+import { descreverUf, stateOptions } from "../ufs";
 import {
   INTERVALO_ATUALIZACAO_MS,
   RAIO_LOCAL_KM,
@@ -26,7 +27,8 @@ const stationSeverities = {
   EMERGENCIA: { abbreviation: "E", className: "emergencia" },
 };
 
-const RAIO_BUSCA_PROXIMA_KM = 5;
+const RAIOS_BUSCA_PROXIMA_KM = [5, 10, 25, 50];
+const ZOOM_MINHA_LOCALIZACAO = 13;
 
 const ORDEM_SEVERIDADE = ["NORMAL", "ATENCAO", "ALERTA", "EMERGENCIA"];
 
@@ -193,16 +195,14 @@ function stationSearchSummary(total, shown, uf) {
   return `${countStations(shown, "estação encontrada", "estações encontradas")} em ${uf}. Selecione um marcador para ver os detalhes.`;
 }
 
-function nearbySearchMessage(stationCount, stationCountLabel) {
+function nearbySearchMessage(stationCount, radiusKm, label) {
   if (stationCount === 0) {
-    return `Nenhuma esta\u00e7\u00e3o encontrada em at\u00e9 ${RAIO_BUSCA_PROXIMA_KM} km da sua localiza\u00e7\u00e3o.`;
+    return `Nenhuma estação encontrada em até ${radiusKm} km de ${label}.`;
   }
-
-  const stationLabel =
-    stationCount === 1
-      ? "esta\u00e7\u00e3o encontrada"
-      : "esta\u00e7\u00f5es encontradas";
-  return `${stationCountLabel} ${stationLabel} em at\u00e9 ${RAIO_BUSCA_PROXIMA_KM} km da sua localiza\u00e7\u00e3o.`;
+  const count = new Intl.NumberFormat("pt-BR").format(stationCount);
+  const stations =
+    stationCount === 1 ? "estação encontrada" : "estações encontradas";
+  return `${count} ${stations} em até ${radiusKm} km de ${label}.`;
 }
 
 function savedPlaceIcon(situacao) {
@@ -240,10 +240,16 @@ export default function MapView({
   searchSlot,
   selectedUf,
   onUfChange,
+  nearbyRequest,
 }) {
   const mapContainerRef = useRef(null);
   const stationLayerRef = useRef(null);
-  const locationLayerRef = useRef(null);
+  // Centro e raio da busca por proximidade; some ao voltar para a UF.
+  const nearbyLayerRef = useRef(null);
+  // Posição do usuário; continua no mapa ao trocar de UF ou buscar.
+  const userLocationLayerRef = useRef(null);
+  const lastNearbyRef = useRef(null);
+  const centerOnFixRef = useRef(false);
   const alertAreaLayerRef = useRef(null);
   const isDesktop = useIsDesktop();
   const searchInSidebar = isDesktop && Boolean(searchSlot);
@@ -252,7 +258,10 @@ export default function MapView({
     message: "",
     state: "empty",
   });
+  const localizacao = useMinhaLocalizacao();
+  const [radiusKm, setRadiusKm] = useState(RAIOS_BUSCA_PROXIMA_KM[0]);
   const [isLocating, setIsLocating] = useState(false);
+  const [ufSuggestion, setUfSuggestion] = useState(null);
   const searchIndicator =
     searchStatus.message &&
     {
@@ -301,7 +310,8 @@ export default function MapView({
       maxClusterRadius: 50,
       iconCreateFunction: clusterIcon,
     }).addTo(mapInstance);
-    locationLayerRef.current = L.layerGroup().addTo(mapInstance);
+    nearbyLayerRef.current = L.layerGroup().addTo(mapInstance);
+    userLocationLayerRef.current = L.layerGroup().addTo(mapInstance);
 
     rivers.forEach((river) => {
       L.polyline(river.coordinates, {
@@ -328,7 +338,8 @@ export default function MapView({
       window.removeEventListener("resize", syncScrollWheelZoom);
       stationRequestRef.current?.abort();
       stationLayerRef.current = null;
-      locationLayerRef.current = null;
+      nearbyLayerRef.current = null;
+      userLocationLayerRef.current = null;
       alertAreaLayerRef.current = null;
       mapRef.current = null;
       mapInstance.remove();
@@ -337,6 +348,8 @@ export default function MapView({
 
   const loadStations = async (uf, query) => {
     stationRequestRef.current?.abort();
+    lastNearbyRef.current = null;
+    setUfSuggestion(null);
     const request = new AbortController();
     stationRequestRef.current = request;
     setSearchStatus({
@@ -364,7 +377,7 @@ export default function MapView({
         )
         .filter(Boolean);
       layer.clearLayers();
-      locationLayerRef.current?.clearLayers();
+      nearbyLayerRef.current?.clearLayers();
       layer.addLayers(markers);
 
       const bounds = layer.getBounds();
@@ -436,138 +449,222 @@ export default function MapView({
     await loadStations(selectedUf, query);
   };
 
-  const handleNearbySearch = () => {
+  // Estações em volta de um ponto: a posição do usuário ou um local salvo.
+  const searchNearby = async (
+    center,
+    { label, isUser = false, radius = radiusKm },
+  ) => {
     stationRequestRef.current?.abort();
+    const request = new AbortController();
+    stationRequestRef.current = request;
+    lastNearbyRef.current = { center, label, isUser };
     onSelectStation?.(null);
-    setIsLocating(false);
+    setUfSuggestion(null);
+    stationLayerRef.current?.clearLayers();
+    nearbyLayerRef.current?.clearLayers();
+    setSearchStatus({
+      message: `Buscando estações em até ${radius} km de ${label}…`,
+      state: "loading",
+    });
+
+    try {
+      const stations = await listarEstacoesProximas({
+        lat: center[0],
+        lon: center[1],
+        raioKm: radius,
+        signal: request.signal,
+      });
+      if (request.signal.aborted) return;
+
+      const layer = stationLayerRef.current;
+      const nearbyLayer = nearbyLayerRef.current;
+      const map = mapRef.current;
+      if (!layer || !nearbyLayer || !map) return;
+
+      nearbyLayer.addLayer(
+        L.circle(center, {
+          radius: radius * 1000,
+          color: "#0284c7",
+          weight: 1.5,
+          dashArray: "6 6",
+          fill: false,
+          interactive: false,
+        }),
+      );
+      if (!isUser) {
+        nearbyLayer.addLayer(
+          L.circleMarker(center, {
+            radius: 7,
+            color: "#ffffff",
+            weight: 3,
+            fillColor: "#0f172a",
+            fillOpacity: 1,
+          }).bindPopup(label),
+        );
+      }
+
+      const markers = [];
+      stations.forEach((station) => {
+        const marker = stationMarker(station, onOpenStation, onSelectStation);
+        if (!marker) return;
+        marker.bindTooltip(`${station.distancia_km} km`, {
+          direction: "top",
+          offset: [0, -14],
+        });
+        markers.push(marker);
+      });
+      layer.addLayers(markers);
+      map.fitBounds(L.latLng(center).toBounds(radius * 2000), {
+        padding: [40, 40],
+      });
+
+      setSearchStatus({
+        message: nearbySearchMessage(markers.length, radius, label),
+        state: markers.length === 0 ? "empty" : "success",
+      });
+      // A estação mais próxima indica em que UF a pessoa está.
+      const nearestUf = stations.find((station) => station.uf)?.uf;
+      if (isUser && nearestUf && nearestUf !== selectedUf) {
+        setUfSuggestion(nearestUf);
+      }
+      searchInputRef.current?.blur();
+    } catch (error) {
+      if (error.name === "AbortError") return;
+      setSearchStatus({
+        message: `Não foi possível carregar as estações próximas: ${error.message}`,
+        state: "error",
+      });
+    }
+  };
+  const searchNearbyRef = useRef(searchNearby);
+  searchNearbyRef.current = searchNearby;
+
+  const userCenter = localizacao.posicao && [
+    localizacao.posicao.lat,
+    localizacao.posicao.lon,
+  ];
+
+  const handleNearbySearch = () => {
     searchInputRef.current?.setCustomValidity("");
     onSearchChange("");
 
-    if (!navigator.geolocation) {
+    if (!localizacao.suportada) {
       setSearchStatus({
         message: "Este navegador não oferece suporte à localização.",
         state: "error",
       });
       return;
     }
-
-    const request = new AbortController();
-    stationRequestRef.current = request;
+    if (userCenter) {
+      void searchNearby(userCenter, { label: "sua localização", isUser: true });
+      return;
+    }
+    // A busca roda quando a primeira posição chegar (efeito abaixo).
     setIsLocating(true);
-    setSearchStatus({
-      message: "Obtendo sua localização…",
-      state: "loading",
-    });
-    stationLayerRef.current?.clearLayers();
-    locationLayerRef.current?.clearLayers();
-
-    navigator.geolocation.getCurrentPosition(
-      async ({ coords }) => {
-        if (request.signal.aborted) return;
-
-        setSearchStatus({
-          message: `Buscando estações em até ${RAIO_BUSCA_PROXIMA_KM} km…`,
-          state: "loading",
-        });
-
-        try {
-          const stations = await listarEstacoesProximas({
-            lat: coords.latitude,
-            lon: coords.longitude,
-            raioKm: RAIO_BUSCA_PROXIMA_KM,
-            signal: request.signal,
-          });
-          if (request.signal.aborted) return;
-
-          const layer = stationLayerRef.current;
-          const locationLayer = locationLayerRef.current;
-          const map = mapRef.current;
-          if (!layer || !locationLayer || !map) return;
-
-          const locationMarker = L.circleMarker(
-            [coords.latitude, coords.longitude],
-            {
-              radius: 8,
-              color: "#ffffff",
-              weight: 3,
-              fillColor: "#0284c7",
-              fillOpacity: 1,
-            },
-          ).bindPopup("Sua localização");
-          locationLayer.addLayer(locationMarker);
-
-          const markers = [];
-          stations.forEach((station) => {
-            const marker = stationMarker(
-              station,
-              onOpenStation,
-              onSelectStation,
-            );
-            if (marker) {
-              markers.push(marker);
-              marker.bindTooltip(`${station.distancia_km} km`, {
-                direction: "top",
-                offset: [0, -14],
-              });
-            }
-          });
-          layer.addLayers(markers);
-          const stationCount = markers.length;
-
-          const bounds = layer.getBounds();
-          bounds.extend(locationMarker.getLatLng());
-          if (bounds.isValid()) {
-            map.fitBounds(bounds, { padding: [40, 40], maxZoom: 12 });
-          }
-
-          const stationCountLabel = new Intl.NumberFormat("pt-BR").format(
-            stationCount,
-          );
-          setSearchStatus({
-            message: nearbySearchMessage(stationCount, stationCountLabel),
-            state: stationCount === 0 ? "empty" : "success",
-          });
-          searchInputRef.current?.blur();
-        } catch (error) {
-          if (error.name === "AbortError") return;
-          setSearchStatus({
-            message: `Não foi possível carregar as estações próximas: ${error.message}`,
-            state: "error",
-          });
-        } finally {
-          if (!request.signal.aborted) setIsLocating(false);
-        }
-      },
-      (error) => {
-        if (request.signal.aborted) return;
-
-        const messages = {
-          1: "Permita o acesso à localização para encontrar estações próximas.",
-          2: "Não foi possível determinar sua localização. Tente novamente.",
-          3: "A localização demorou demais. Tente novamente.",
-        };
-        setSearchStatus({
-          message:
-            messages[error.code] || "Não foi possível obter sua localização.",
-          state: "error",
-        });
-        setIsLocating(false);
-      },
-      { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 },
-    );
+    localizacao.ativar();
+    setSearchStatus({ message: "Obtendo sua localização…", state: "loading" });
   };
 
-  const handleUfChange = (event) => {
-    const uf = event.target.value;
-    onUfChange(uf);
+  useEffect(() => {
+    if (!isLocating) return;
+    if (localizacao.posicao) {
+      setIsLocating(false);
+      const { lat, lon } = localizacao.posicao;
+      void searchNearbyRef.current([lat, lon], {
+        label: "sua localização",
+        isUser: true,
+      });
+    } else if (localizacao.erro) {
+      setIsLocating(false);
+      setSearchStatus({ message: localizacao.erro, state: "error" });
+    }
+  }, [isLocating, localizacao.posicao, localizacao.erro]);
+
+  // Locais salvos pedem a busca pelo App ("Estações próximas").
+  useEffect(() => {
+    if (!nearbyRequest) return;
+    void searchNearbyRef.current(nearbyRequest.center, {
+      label: nearbyRequest.label,
+    });
+  }, [nearbyRequest]);
+
+  const handleRadiusChange = (event) => {
+    const radius = Number(event.target.value);
+    setRadiusKm(radius);
+    const last = lastNearbyRef.current;
+    if (last) void searchNearby(last.center, { ...last, radius });
+  };
+
+  const changeUf = (uf) => {
     stationRequestRef.current?.abort();
+    lastNearbyRef.current = null;
+    setUfSuggestion(null);
+    onUfChange(uf);
     onSelectStation?.(null);
     setIsLocating(false);
     stationLayerRef.current?.clearLayers();
-    locationLayerRef.current?.clearLayers();
+    nearbyLayerRef.current?.clearLayers();
     searchInputRef.current?.setCustomValidity("");
     onSearchChange("");
   };
+
+  const handleUfChange = (event) => changeUf(event.target.value);
+
+  // Desenha a posição do usuário (ponto e círculo de precisão) a cada leitura.
+  useEffect(() => {
+    const layer = userLocationLayerRef.current;
+    if (!layer) return;
+    layer.clearLayers();
+    const posicao = localizacao.posicao;
+    if (!posicao) return;
+
+    const center = [posicao.lat, posicao.lon];
+    if (posicao.precisao > 0) {
+      layer.addLayer(
+        L.circle(center, {
+          radius: posicao.precisao,
+          color: "#0284c7",
+          weight: 1,
+          fillColor: "#0284c7",
+          fillOpacity: 0.12,
+          interactive: false,
+        }),
+      );
+    }
+    layer.addLayer(
+      L.circleMarker(center, {
+        radius: 8,
+        color: "#ffffff",
+        weight: 3,
+        fillColor: "#0284c7",
+        fillOpacity: 1,
+      }).bindPopup("Sua localização"),
+    );
+    if (centerOnFixRef.current) {
+      centerOnFixRef.current = false;
+      const map = mapRef.current;
+      map?.setView(center, Math.max(map.getZoom(), ZOOM_MINHA_LOCALIZACAO));
+    }
+  }, [localizacao.posicao, mapRef]);
+
+  const handleLocationControl = () => {
+    if (!localizacao.ativa) {
+      centerOnFixRef.current = true;
+      localizacao.ativar();
+      return;
+    }
+    const map = mapRef.current;
+    if (userCenter && map) {
+      map.setView(userCenter, Math.max(map.getZoom(), ZOOM_MINHA_LOCALIZACAO));
+    }
+  };
+
+  let locationControlLabel = "Mostrar minha localização no mapa";
+  if (localizacao.ativa) {
+    locationControlLabel = userCenter
+      ? "Centralizar o mapa na minha localização"
+      : "Obtendo sua localização…";
+  }
 
   // Pinta, em todo o país, a área em volta de cada estação com alerta ativo.
   // O raio é o mesmo usado para a situação dos locais salvos.
@@ -672,7 +769,7 @@ export default function MapView({
         searchInSidebar ? "map-search-controls-sidebar" : ""
       }`}
     >
-      <div className="map-state-filter mb-2 flex items-center gap-2 rounded-2xl bg-white px-3 py-2 text-xs shadow-lg">
+      <div className="map-state-filter mb-2 flex flex-wrap items-center gap-2 rounded-2xl bg-white px-3 py-2 text-xs shadow-lg">
         <label
           htmlFor="stateInput"
           className="shrink-0 font-semibold text-slate-600"
@@ -691,6 +788,7 @@ export default function MapView({
             </option>
           ))}
         </select>
+
         {!usaApiReal && (
           <span
             className="demo-data-badge"
@@ -700,6 +798,31 @@ export default function MapView({
             DEMO
           </span>
         )}
+        <div className="map-radius-filter flex w-full items-center gap-2">
+          <label
+            htmlFor="radiusInput"
+            className="shrink-0 font-semibold text-slate-600"
+            title="Raio da busca por estações próximas"
+          >
+            Raio
+          </label>
+          <select
+            id="radiusInput"
+            value={radiusKm}
+            onChange={handleRadiusChange}
+            aria-label="Raio da busca por estações próximas"
+            className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100"
+          >
+            {RAIOS_BUSCA_PROXIMA_KM.map((radius) => (
+              <option key={radius} value={radius}>
+                {radius} km
+              </option>
+            ))}
+          </select>
+          <span className="text-slate-500">
+            para “perto de mim” e locais salvos
+          </span>
+        </div>
       </div>
       <form
         role="search"
@@ -757,6 +880,16 @@ export default function MapView({
             {searchStatus.message}
           </output>
         )}
+      {ufSuggestion && (
+        <div className="map-uf-suggestion">
+          <span>
+            As estações perto de você são de {descreverUf(ufSuggestion)}.
+          </span>
+          <button type="button" onClick={() => changeUf(ufSuggestion)}>
+            Ver {ufSuggestion} no mapa e nos alertas
+          </button>
+        </div>
+      )}
     </div>
   );
 
@@ -786,6 +919,44 @@ export default function MapView({
           </span>
         ))}
       </div>
+      {localizacao.suportada && (
+        <div className="map-location-control">
+          {localizacao.erro && !isLocating && (
+            <p className="map-location-error" role="alert">
+              {localizacao.erro}
+            </p>
+          )}
+          <div className="map-location-buttons">
+            <button
+              type="button"
+              onClick={handleLocationControl}
+              aria-pressed={localizacao.ativa}
+              title={locationControlLabel}
+              aria-label={locationControlLabel}
+              className={localizacao.ativa ? "is-active" : ""}
+            >
+              <i
+                className={`fa-solid ${
+                  localizacao.ativa && !userCenter
+                    ? "fa-spinner fa-spin"
+                    : "fa-location-crosshairs"
+                }`}
+                aria-hidden="true"
+              />
+            </button>
+            {localizacao.ativa && (
+              <button
+                type="button"
+                onClick={localizacao.desativar}
+                title="Desligar minha localização"
+                aria-label="Desligar minha localização"
+              >
+                <i className="fa-solid fa-xmark" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       <div
         ref={mapContainerRef}
         className="interactive-map"

@@ -55,6 +55,8 @@ export default function App() {
   const [selectedStation, setSelectedStation] = useState(null);
   // UF do mapa: as estações exibidas e os alertas da barra lateral seguem a mesma.
   const [selectedUf, setSelectedUf] = useState("SP");
+  // Pedido de "estações próximas" de um local salvo; a chave repete o mesmo local.
+  const [nearbyRequest, setNearbyRequest] = useState(null);
   const [searchSlot, setSearchSlot] = useState(null);
   const situacoes = useSituacaoLocais(savedPlaces);
   const notificacoes = useNotificacoes(savedPlaces, situacoes);
@@ -257,6 +259,15 @@ export default function App() {
     sairDaSessao();
   }, [sairDaSessao]);
 
+  const showNearbyStations = (place) => {
+    setNearbyRequest({
+      center: place.center,
+      label: place.name,
+      key: Date.now(),
+    });
+    if (window.matchMedia("(max-width: 767px)").matches) navigate("/");
+  };
+
   return (
     <div className="app-shell" ref={appShellRef} onScroll={handleShellScroll}>
       <Sidebar
@@ -272,6 +283,7 @@ export default function App() {
           mapRef.current?.flyTo(place.center, place.zoom)
         }
         onRequestRemovePlace={setPlaceToRemove}
+        onShowNearbyPlace={showNearbyStations}
         onSearchSlot={setSearchSlot}
         notificacoes={notificacoes}
       >
@@ -286,6 +298,7 @@ export default function App() {
             onRequestRemovePlace: setPlaceToRemove,
             selectedStation,
             selectedUf,
+            onShowNearbyPlace: showNearbyStations,
           }}
         />
       </Sidebar>
@@ -303,6 +316,7 @@ export default function App() {
         searchSlot={searchSlot}
         selectedUf={selectedUf}
         onUfChange={setSelectedUf}
+        nearbyRequest={nearbyRequest}
       />
       <MobileNavigation
         isInfoSheetOpen={isInfoSheetOpen}

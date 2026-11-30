@@ -10,6 +10,7 @@ export default function Sidebar({
   situacoes,
   onSavePlace,
   onSelectPlace,
+  onShowNearbyPlace,
   onRequestRemovePlace,
   onSearchSlot,
   notificacoes,
@@ -80,6 +81,7 @@ export default function Sidebar({
         onSave={onSavePlace}
         onSelect={onSelectPlace}
         onRemove={onRequestRemovePlace}
+        onShowNearby={onShowNearbyPlace}
       />
       <div
         id="dashboardSheet"
