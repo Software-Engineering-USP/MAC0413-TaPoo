@@ -216,6 +216,35 @@ with no rules if this setting is blank, so the fictional demo thresholds are nev
 applied to real stations. A rules file contains a top-level `regras` list, following
 the format in `backend/app/infra/fontes/dados/cenario-demo.json`.
 
+For a real-station integration example, the repository includes
+`backend/app/infra/fontes/dados/regras-piloto-sgb-mundau.json`. It contains cota rules
+for eight stations in the Mundaú basin, based on the SGB/CPRM 2023 activity report
+(Table 6). The source values are in meters and are stored in the file in centimeters,
+as required by the alert rules. Three stations have no published inundation threshold
+in that table, so their rules stop at the alert level. The JSON records the source URL,
+reference date, station codes, and municipalities alongside the rules.
+
+To load this optional set with the ANA source, configure the root `.env` file and restart
+the backend:
+
+```dotenv
+FONTE=ana
+REGRAS_ARQUIVO=app/infra/fontes/dados/regras-piloto-sgb-mundau.json
+```
+
+The file is meant for the ANA source only: with `FONTE=simulada`, the demo scenario
+has none of these stations and the backend refuses to start. Its `estacoes_referencia`
+list documents the stations and is not read by the backend.
+
+The seed is a development pilot, not a general set of Brazilian thresholds. The report
+describes the 2023 operating season; verify the station codes and current reference
+levels with SGB and the relevant Civil Defense offices before operational use. The
+backend checks configured station codes against ANA during its collection cycle and
+logs a warning when ANA does not recognize one. The report identifies União dos
+Palmares and Murici as the municipalities receiving hydrological forecasts; the other
+stations in the file provide monitoring references, not a claim that the SGB issues
+municipal forecasts for all eight.
+
 `FonteAna` loads the ANA inventory and fetches a station's adopted measurements when
 its time-series route is requested. The API token is cached until shortly before
 expiration. Rainfall alerts also use hourly precipitation forecasts from Open-Meteo;
