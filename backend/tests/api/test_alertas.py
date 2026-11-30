@@ -17,6 +17,26 @@ def test_alertas_ativos_ordenados_por_severidade(client: TestClient) -> None:
     assert "Chuva acumulada" in corpo[0]["mensagem"]
 
 
+def test_alertas_filtrados_pela_uf_da_estacao(client: TestClient) -> None:
+    corpo = client.get("/alertas", params={"uf": "SP"}).json()
+    assert [(a["codigo_estacao"], a["severidade"]) for a in corpo] == [
+        (90000007, "EMERGENCIA"),
+        (90000001, "ALERTA"),
+        (90000006, "ATENCAO"),
+        (90000008, "ATENCAO"),
+    ]
+    assert (
+        client.get("/alertas", params={"uf": "rj"}).json()
+        == client.get("/alertas", params={"uf": "RJ"}).json()
+    )
+    assert client.get("/alertas", params={"uf": "TO"}).json() == []
+
+
+def test_alertas_validam_a_uf(client: TestClient) -> None:
+    assert client.get("/alertas", params={"uf": "S"}).status_code == 422
+    assert client.get("/alertas", params={"uf": "SPX"}).status_code == 422
+
+
 def test_alertas_trazem_rotulo_da_severidade(client: TestClient) -> None:
     rotulos = [a["severidade_rotulo"] for a in client.get("/alertas").json()]
     assert set(rotulos) == {"Emergência", "Alerta", "Atenção"}

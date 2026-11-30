@@ -76,8 +76,13 @@ class ConsultarDados:
         self.estacao(codigo)
         return self._medicoes.serie(codigo, grandeza, periodo)
 
-    def alertas_ativos(self) -> list[Alerta]:
-        return sorted(self._alertas.ativos(), key=lambda a: a.severidade, reverse=True)
+    def alertas_ativos(self, uf: str | None = None) -> list[Alerta]:
+        """Alertas ativos, do mais grave para o menos grave; com `uf`, só os das estações dela."""
+        alertas = self._alertas.ativos()
+        if uf is not None:
+            da_uf = {e.codigo for e in self._estacoes.buscar(FiltroEstacoes(uf=uf))}
+            alertas = [a for a in alertas if a.codigo_estacao in da_uf]
+        return sorted(alertas, key=lambda a: a.severidade, reverse=True)
 
     def regras_estacao(self, codigo: int) -> list[RegraAlerta]:
         """Regras de classificação cadastradas para a estação, se houver."""

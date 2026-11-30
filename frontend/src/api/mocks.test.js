@@ -150,6 +150,16 @@ describe("API simulada", () => {
     await expect(mockListActiveAlerts()).resolves.toHaveLength(
       alertasSimulados.length,
     );
+    const ufPorCodigo = new Map(
+      estacoesSimuladas.map((station) => [station.codigo, station.uf]),
+    );
+    const doRio = await mockListActiveAlerts({ uf: "rj" });
+    expect(doRio.length).toBeGreaterThan(0);
+    expect(doRio.length).toBeLessThan(alertasSimulados.length);
+    expect(
+      doRio.every((alert) => ufPorCodigo.get(alert.codigo_estacao) === "RJ"),
+    ).toBe(true);
+    await expect(mockListActiveAlerts({ uf: "TO" })).resolves.toEqual([]);
     await expect(mockListStationAlertHistory(90000001)).resolves.toHaveLength(
       1,
     );

@@ -455,6 +455,10 @@ Exemplo: `GET /estacoes/90000004/alertas`. Histórico de alertas (ativos e encer
 
 Alertas ativos, do mais grave para o menos grave.
 
+| Parâmetro | Onde | Obrigatório | Tipo | Restrições | Padrão | Descrição |
+|---|---|---|---|---|---|---|
+| `uf` | query | não | `string` \| `null` | tamanho ≥ 2, tamanho ≤ 2 |  | Só os alertas das estações desta UF (ex.: SP). |
+
 **Resposta 200:** lista de [`AlertaOut`](#alertaout)
 
 Exemplo: `GET /alertas`. Alertas ativos, do mais grave para o menos grave. Resposta completa em `frontend/src/mocks/alertas.json`; trecho:

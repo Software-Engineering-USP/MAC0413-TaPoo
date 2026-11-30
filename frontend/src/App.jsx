@@ -28,6 +28,8 @@ export default function App() {
   const [savedPlaces, setSavedPlaces] = useState(loadSavedPlaces);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedStation, setSelectedStation] = useState(null);
+  // UF do mapa: as estações exibidas e os alertas da barra lateral seguem a mesma.
+  const [selectedUf, setSelectedUf] = useState("SP");
   const [searchSlot, setSearchSlot] = useState(null);
   const situacoes = useSituacaoLocais(savedPlaces);
   const notificacoes = useNotificacoes(savedPlaces, situacoes);
@@ -242,6 +244,7 @@ export default function App() {
             onSelectSavedPlace: selectSavedPlace,
             onRequestRemovePlace: setPlaceToRemove,
             selectedStation,
+            selectedUf,
           }}
         />
       </Sidebar>
@@ -257,6 +260,8 @@ export default function App() {
         onSelectStation={setSelectedStation}
         onOpenStation={(codigo) => navigate(`/estacoes/${codigo}`)}
         searchSlot={searchSlot}
+        selectedUf={selectedUf}
+        onUfChange={setSelectedUf}
       />
       <MobileNavigation
         isInfoSheetOpen={isInfoSheetOpen}
