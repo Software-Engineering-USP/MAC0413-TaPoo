@@ -77,6 +77,10 @@ export default function ActiveAlertsCard() {
           </span>
         )}
       </div>
+      <p className="-mt-1 mb-3 text-[11px] leading-relaxed text-slate-500">
+        Todas as estações telemétricas acompanhadas pelo sistema, de qualquer
+        estado — não depende da UF selecionada no mapa.
+      </p>
 
       {status === "carregando" && (
         <output className="block text-xs text-slate-500">

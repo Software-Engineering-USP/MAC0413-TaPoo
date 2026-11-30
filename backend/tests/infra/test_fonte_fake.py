@@ -6,7 +6,12 @@ from app.aplicacao.monitoramento import MonitorarEstacoes
 from app.aplicacao.sincronizacao import SincronizarEstacoes
 from app.dominio.enums import Severidade
 from app.dominio.periodo import Periodo
-from app.infra.fontes.fake import FonteFake, regras_de_exemplo
+from app.infra.fontes.fake import (
+    CODIGOS_ESTACOES_SIMULADAS,
+    ESTACOES_EXTRAS,
+    FonteFake,
+    regras_de_exemplo,
+)
 from app.infra.memoria.repositorios import (
     AlertaRepositorioMemoria,
     EstacaoRepositorioMemoria,
@@ -39,8 +44,19 @@ def test_cenario_de_exemplo_gera_alertas_esperados() -> None:
     relogio = lambda: AGORA
     monitorar = MonitorarEstacoes(medicoes, regras, alertas, relogio=relogio)
 
-    assert SincronizarEstacoes(fonte, estacoes).executar(FiltroEstacoes()) == 5
+    total = SincronizarEstacoes(fonte, estacoes).executar(FiltroEstacoes())
+    assert total == len(CODIGOS_ESTACOES_SIMULADAS) == 20
     ColetarMedicoes(fonte, estacoes, medicoes, monitorar, relogio=relogio).executar_todas()
 
     severidades = {a.codigo_estacao: a.severidade for a in alertas.ativos()}
-    assert severidades == {90000001: Severidade.ALERTA, 90000004: Severidade.EMERGENCIA}
+    esperadas = {90000001: Severidade.ALERTA, 90000004: Severidade.EMERGENCIA} | {
+        codigo: Severidade(severidade)
+        for codigo, *_, severidade in ESTACOES_EXTRAS
+        if severidade != "NORMAL"
+    }
+    assert severidades == esperadas
+    assert set(severidades.values()) == {
+        Severidade.ATENCAO,
+        Severidade.ALERTA,
+        Severidade.EMERGENCIA,
+    }

@@ -1,0 +1,8 @@
+[
+  {
+    "canal": "EMAIL",
+    "ativa": false,
+    "severidade_minima": "ALERTA",
+    "severidade_minima_rotulo": "Alerta"
+  }
+]

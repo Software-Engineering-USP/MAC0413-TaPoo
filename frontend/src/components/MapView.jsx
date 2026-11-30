@@ -1,12 +1,17 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import L from "leaflet";
 import {
+  listarAlertasAtivos,
   listarEstacoes,
   listarEstacoesProximas,
+  obterEstacao,
   usaApiReal,
 } from "../api/cliente";
 import { rivers } from "../mapData";
 import {
+  INTERVALO_ATUALIZACAO_MS,
+  RAIO_LOCAL_KM,
   chaveLocal,
   classeSituacao,
   descreverSituacao,
@@ -20,6 +25,54 @@ const stationSeverities = {
 };
 
 const RAIO_BUSCA_PROXIMA_KM = 5;
+
+// Cores das áreas sob alerta; as mesmas dos marcadores de estação.
+const alertAreaColors = {
+  ATENCAO: "#eab308",
+  ALERTA: "#c2410c",
+  EMERGENCIA: "#dc2626",
+};
+
+const alertAreaLegend = [
+  ["ATENCAO", "Atenção"],
+  ["ALERTA", "Alerta"],
+  ["EMERGENCIA", "Emergência"],
+];
+
+function useIsDesktop() {
+  const query = "(min-width: 768px)";
+  const [isDesktop, setIsDesktop] = useState(
+    () => window.matchMedia(query).matches,
+  );
+  useEffect(() => {
+    const media = window.matchMedia(query);
+    const update = () => setIsDesktop(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  return isDesktop;
+}
+
+function alertAreaPopup(station, alert) {
+  const popup = document.createElement("div");
+  const title = document.createElement("strong");
+  title.textContent = `${alert.severidade_rotulo} — ${
+    station.nome || `Estação ${station.codigo}`
+  }`;
+  popup.appendChild(title);
+  [
+    [station.municipio, station.uf].filter(Boolean).join(" — "),
+    alert.mensagem,
+    `Área estimada: raio de ${RAIO_LOCAL_KM} km em volta da estação.`,
+  ]
+    .filter(Boolean)
+    .forEach((text) => {
+      const row = document.createElement("div");
+      row.textContent = text;
+      popup.appendChild(row);
+    });
+  return popup;
+}
 
 const stateOptions = [
   ["AC", "Acre"],
@@ -185,9 +238,13 @@ export default function MapView({
   onSearch,
   onOpenStation,
   onSelectStation,
+  searchSlot,
 }) {
   const mapContainerRef = useRef(null);
   const stationLayerRef = useRef(null);
+  const alertAreaLayerRef = useRef(null);
+  const isDesktop = useIsDesktop();
+  const searchInSidebar = isDesktop && Boolean(searchSlot);
   const stationRequestRef = useRef(null);
   const [selectedUf, setSelectedUf] = useState("SP");
   const [searchStatus, setSearchStatus] = useState({
@@ -234,6 +291,7 @@ export default function MapView({
     }).addTo(mapInstance);
 
     const riverLayer = L.layerGroup().addTo(mapInstance);
+    alertAreaLayerRef.current = L.layerGroup().addTo(mapInstance);
     stationLayerRef.current = L.featureGroup().addTo(mapInstance);
 
     rivers.forEach((river) => {
@@ -261,56 +319,27 @@ export default function MapView({
       window.removeEventListener("resize", syncScrollWheelZoom);
       stationRequestRef.current?.abort();
       stationLayerRef.current = null;
+      alertAreaLayerRef.current = null;
       mapRef.current = null;
       mapInstance.remove();
     };
   }, [mapRef]);
 
-  const handleSearch = async (event) => {
-    event.preventDefault();
+  const loadStations = async (uf, query) => {
     stationRequestRef.current?.abort();
-    setIsLocating(false);
-
-    const query = searchQuery.trim();
-    onSelectStation?.(null);
-    const normalizedQuery = query.toLocaleLowerCase("pt-BR");
-    const matchingPlaces =
-      query.length >= 2
-        ? savedPlaces.filter((place) =>
-            place.name.toLocaleLowerCase("pt-BR").includes(normalizedQuery),
-          )
-        : [];
-
-    if (matchingPlaces.length === 1) {
-      const place = matchingPlaces[0];
-      onSearch(event);
-      setSearchStatus({
-        message: `Mapa centralizado em “${place.name}”.`,
-        state: "success",
-      });
-      return;
-    }
-
-    if (query.length < 2) {
-      setSearchStatus({
-        message: "Informe ao menos 2 caracteres para pesquisar.",
-        state: "error",
-      });
-      searchInputRef.current?.focus();
-      return;
-    }
-
     const request = new AbortController();
     stationRequestRef.current = request;
     setSearchStatus({
-      message: `Buscando “${query}” em ${selectedUf}...`,
+      message: query
+        ? `Buscando “${query}” em ${uf}...`
+        : `Carregando estações de ${uf}...`,
       state: "loading",
     });
 
     try {
       const stations = await listarEstacoes({
-        texto: query,
-        uf: selectedUf,
+        texto: query || undefined,
+        uf,
         apenasTelemetricas: true,
         signal: request.signal,
       });
@@ -351,11 +380,11 @@ export default function MapView({
           stationsWithCoordinates.length,
           stationsWithoutCoordinates,
           layer.getLayers().length,
-          selectedUf,
+          uf,
         ),
         state: layer.getLayers().length > 0 ? "success" : "empty",
       });
-      searchInputRef.current?.blur();
+      if (query) searchInputRef.current?.blur();
     } catch (error) {
       if (error.name === "AbortError") return;
       setSearchStatus({
@@ -363,6 +392,56 @@ export default function MapView({
         state: "error",
       });
     }
+  };
+
+  // Mostra as estações da UF assim que o mapa abre e a cada troca de UF;
+  // a busca por texto só refina dentro da UF escolhida.
+  const loadStationsRef = useRef(loadStations);
+  loadStationsRef.current = loadStations;
+  useEffect(() => {
+    void loadStationsRef.current(selectedUf, "");
+  }, [selectedUf]);
+
+  const handleSearch = async (event) => {
+    event.preventDefault();
+    stationRequestRef.current?.abort();
+    setIsLocating(false);
+
+    const query = searchQuery.trim();
+    onSelectStation?.(null);
+    const normalizedQuery = query.toLocaleLowerCase("pt-BR");
+    const matchingPlaces =
+      query.length >= 2
+        ? savedPlaces.filter((place) =>
+            place.name.toLocaleLowerCase("pt-BR").includes(normalizedQuery),
+          )
+        : [];
+
+    if (matchingPlaces.length === 1) {
+      const place = matchingPlaces[0];
+      onSearch(event);
+      setSearchStatus({
+        message: `Mapa centralizado em “${place.name}”.`,
+        state: "success",
+      });
+      return;
+    }
+
+    if (query.length === 0) {
+      await loadStations(selectedUf, "");
+      return;
+    }
+
+    if (query.length < 2) {
+      setSearchStatus({
+        message: "Informe ao menos 2 caracteres para pesquisar.",
+        state: "error",
+      });
+      searchInputRef.current?.focus();
+      return;
+    }
+
+    await loadStations(selectedUf, query);
   };
 
   const handleNearbySearch = () => {
@@ -491,11 +570,75 @@ export default function MapView({
     stationLayerRef.current?.clearLayers();
     searchInputRef.current?.setCustomValidity("");
     onSearchChange("");
-    setSearchStatus({
-      message: "",
-      state: "empty",
-    });
   };
+
+  // Pinta, em todo o país, a área em volta de cada estação com alerta ativo.
+  // O raio é o mesmo usado para a situação dos locais salvos.
+  useEffect(() => {
+    const coordinatesByStation = new Map();
+    let controller = null;
+
+    const draw = async () => {
+      controller?.abort();
+      controller = new AbortController();
+      const { signal } = controller;
+      try {
+        const alerts = (await listarAlertasAtivos({ signal })).filter(
+          (alert) => alertAreaColors[alert.severidade],
+        );
+        const areas = await Promise.all(
+          alerts.map(async (alert) => {
+            const codigo = alert.codigo_estacao;
+            if (!coordinatesByStation.has(codigo)) {
+              try {
+                coordinatesByStation.set(
+                  codigo,
+                  await obterEstacao(codigo, { signal }),
+                );
+              } catch (error) {
+                if (error.name === "AbortError") throw error;
+                coordinatesByStation.set(codigo, null);
+              }
+            }
+            const station = coordinatesByStation.get(codigo);
+            const center = station && stationCoordinates(station);
+            return center ? { alert, station, center } : null;
+          }),
+        );
+        const layer = alertAreaLayerRef.current;
+        if (signal.aborted || !layer) return;
+
+        layer.clearLayers();
+        // Menos graves primeiro, para a emergência ficar por cima.
+        areas
+          .filter(Boolean)
+          .reverse()
+          .forEach(({ alert, station, center }) => {
+            const color = alertAreaColors[alert.severidade];
+            L.circle(center, {
+              radius: RAIO_LOCAL_KM * 1000,
+              color,
+              weight: 1.5,
+              fillColor: color,
+              fillOpacity: alert.severidade === "EMERGENCIA" ? 0.28 : 0.18,
+            })
+              .bindPopup(alertAreaPopup(station, alert))
+              .addTo(layer);
+          });
+      } catch (error) {
+        if (error.name !== "AbortError") {
+          console.error("Unable to draw alert areas.", error);
+        }
+      }
+    };
+
+    void draw();
+    const interval = window.setInterval(draw, INTERVALO_ATUALIZACAO_MS);
+    return () => {
+      window.clearInterval(interval);
+      controller?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -526,98 +669,125 @@ export default function MapView({
     };
   }, [mapRef, savedPlaces, situacoes]);
 
+  const searchControls = (
+    <div
+      className={`map-search-controls ${
+        searchInSidebar ? "map-search-controls-sidebar" : ""
+      }`}
+    >
+      <div className="map-state-filter mb-2 flex items-center gap-2 rounded-2xl bg-white px-3 py-2 text-xs shadow-lg">
+        <label
+          htmlFor="stateInput"
+          className="shrink-0 font-semibold text-slate-600"
+        >
+          Estado das estações
+        </label>
+        <select
+          id="stateInput"
+          value={selectedUf}
+          onChange={handleUfChange}
+          className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100"
+        >
+          {stateOptions.map(([uf, name]) => (
+            <option key={uf} value={uf}>
+              {name} ({uf})
+            </option>
+          ))}
+        </select>
+        {!usaApiReal && (
+          <span
+            className="demo-data-badge"
+            title="Dados de demonstração: não representam alertas reais."
+            aria-label="Dados de demonstração"
+          >
+            DEMO
+          </span>
+        )}
+      </div>
+      <form
+        role="search"
+        className="map-search-form relative flex items-center"
+        onSubmit={handleSearch}
+      >
+        <i
+          className={`fa-solid ${searchIndicator?.icon || "fa-magnifying-glass text-slate-400"} absolute left-3.5 text-sm`}
+          title={searchIndicator ? searchStatus.message : undefined}
+          aria-hidden="true"
+        />
+        <input
+          ref={searchInputRef}
+          type="text"
+          value={searchQuery}
+          onChange={(event) => onSearchChange(event.target.value)}
+          aria-label="Buscar local salvo, estação por cidade, nome ou rio"
+          placeholder="Local salvo, município, estação ou rio..."
+          maxLength={100}
+          className="w-full rounded-2xl border border-slate-200 bg-white py-3 pl-10 pr-28 text-sm shadow-lg transition placeholder:text-slate-400 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100"
+        />
+        <button
+          type="button"
+          onClick={handleNearbySearch}
+          disabled={isLocating}
+          className="absolute right-20 rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-sky-700 disabled:cursor-wait disabled:opacity-60"
+          title="Encontrar estações perto de mim"
+          aria-label="Encontrar estações perto de mim"
+        >
+          <i
+            className={`fa-solid ${
+              isLocating ? "fa-spinner fa-spin" : "fa-location-arrow"
+            } text-xs`}
+            aria-hidden="true"
+          />
+        </button>
+        <button
+          type="submit"
+          className="absolute right-2 rounded-xl bg-sky-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-800"
+        >
+          Buscar
+        </button>
+      </form>
+      {(searchInSidebar ||
+        ["loading", "error", "empty"].includes(searchStatus.state)) &&
+        searchStatus.message && (
+          <output
+            className={`map-search-feedback map-search-feedback-${searchStatus.state}`}
+            aria-live={searchStatus.state === "error" ? "assertive" : "polite"}
+          >
+            <i
+              className={`fa-solid ${searchIndicator?.icon || "fa-circle-info"}`}
+              aria-hidden="true"
+            />
+            {searchStatus.message}
+          </output>
+        )}
+    </div>
+  );
+
   return (
     <main
       ref={mapViewRef}
       className="app-main mobile-map-view flex-1 h-full relative z-0 bg-[#eaf4f8]"
     >
-      <div className="map-search-controls">
-        <div className="map-state-filter mb-2 flex items-center gap-2 rounded-2xl bg-white px-3 py-2 text-xs shadow-lg">
-          <label
-            htmlFor="stateInput"
-            className="shrink-0 font-semibold text-slate-600"
-          >
-            Estado das estações
-          </label>
-          <select
-            id="stateInput"
-            value={selectedUf}
-            onChange={handleUfChange}
-            className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100"
-          >
-            {stateOptions.map(([uf, name]) => (
-              <option key={uf} value={uf}>
-                {name} ({uf})
-              </option>
-            ))}
-          </select>
-          {!usaApiReal && (
+      {searchInSidebar
+        ? createPortal(searchControls, searchSlot)
+        : searchControls}
+      <div
+        className="alert-area-legend"
+        aria-label="Legenda das áreas sob alerta"
+      >
+        <span className="alert-area-legend-title">
+          Áreas sob alerta ({RAIO_LOCAL_KM} km)
+        </span>
+        {alertAreaLegend.map(([severity, label]) => (
+          <span key={severity} className="alert-area-legend-item">
             <span
-              className="demo-data-badge"
-              title="Dados de demonstração: não representam alertas reais."
-              aria-label="Dados de demonstração"
-            >
-              DEMO
-            </span>
-          )}
-        </div>
-        <form
-          role="search"
-          className="map-search-form relative flex items-center"
-          onSubmit={handleSearch}
-        >
-          <i
-            className={`fa-solid ${searchIndicator?.icon || "fa-magnifying-glass text-slate-400"} absolute left-3.5 text-sm`}
-            title={searchIndicator ? searchStatus.message : undefined}
-            aria-hidden="true"
-          />
-          <input
-            ref={searchInputRef}
-            type="text"
-            value={searchQuery}
-            onChange={(event) => onSearchChange(event.target.value)}
-            aria-label="Buscar local salvo, estação por cidade, nome ou rio"
-            placeholder="Local salvo, município, estação ou rio..."
-            maxLength={100}
-            className="w-full rounded-2xl border border-slate-200 bg-white py-3 pl-10 pr-28 text-sm shadow-lg transition placeholder:text-slate-400 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100"
-          />
-          <button
-            type="button"
-            onClick={handleNearbySearch}
-            disabled={isLocating}
-            className="absolute right-20 rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-sky-700 disabled:cursor-wait disabled:opacity-60"
-            title="Encontrar estações perto de mim"
-            aria-label="Encontrar estações perto de mim"
-          >
-            <i
-              className={`fa-solid ${
-                isLocating ? "fa-spinner fa-spin" : "fa-location-arrow"
-              } text-xs`}
+              className="alert-area-legend-swatch"
+              style={{ background: alertAreaColors[severity] }}
               aria-hidden="true"
             />
-          </button>
-          <button
-            type="submit"
-            className="absolute right-2 rounded-xl bg-sky-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-800"
-          >
-            Buscar
-          </button>
-        </form>
-        {["loading", "error", "empty"].includes(searchStatus.state) &&
-          searchStatus.message && (
-            <output
-              className={`map-search-feedback map-search-feedback-${searchStatus.state}`}
-              aria-live={
-                searchStatus.state === "error" ? "assertive" : "polite"
-              }
-            >
-              <i
-                className={`fa-solid ${searchIndicator?.icon || "fa-circle-info"}`}
-                aria-hidden="true"
-              />
-              {searchStatus.message}
-            </output>
-          )}
+            {label}
+          </span>
+        ))}
       </div>
       <div
         ref={mapContainerRef}
