@@ -117,6 +117,12 @@ function stationIcon(severity) {
   });
 }
 
+function clusterSize(count) {
+  if (count < 10) return 34;
+  if (count < 100) return 40;
+  return 46;
+}
+
 // O grupo herda a cor da estação mais grave entre as agrupadas, para um
 // alerta não sumir dentro de um cluster de estações normais.
 function clusterIcon(cluster) {
@@ -132,7 +138,7 @@ function clusterIcon(cluster) {
     );
   const style = stationSeverities[severity] || stationSeverities.NORMAL;
   const count = cluster.getChildCount();
-  const size = count < 10 ? 34 : count < 100 ? 40 : 46;
+  const size = clusterSize(count);
   return L.divIcon({
     className: `station-marker station-cluster station-marker-${style.className}`,
     html: `<span>${count}</span>`,
