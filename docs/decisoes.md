@@ -106,3 +106,19 @@ Uma revisão nova sai de `uv run alembic revision --autogenerate -m "..."`, roda
 - (−) O token fica no `localStorage` do front, onde um script injetado (XSS) conseguiria lê-lo. Por isso o front não deve inserir HTML sem escapar, como já faz o `escapeHtml` do `MapView`.
 - Ainda não há limite de tentativas de login. Se for preciso, ele entra como um serviço à parte, sem mudar `Autenticacao`.
 
+## 7. Preferência de notificação por conta e canal, e não por local
+
+**Contexto.** O diagrama 2 liga `PreferenciaDeNotificacao` (ativa, severidade mínima, canal) ao `Usuario`. A issue #208 pedia para decidir se cada `LocalSalvo` também pode ligar ou desligar os próprios avisos.
+
+**Decisão.** A preferência vale para a conta inteira, com no máximo uma por canal (`uq_preferencias_usuario_canal`). `GerenciarPreferencias.listar` devolve sempre uma preferência por canal: os canais nunca configurados aparecem desligados, e nada é gravado até a pessoa configurar. Contas novas começam com os avisos desligados (opt-in), e a severidade mínima precisa ser acima de NORMAL. `PreferenciaDeNotificacao.avisa(severidade)` é a regra que o gerador de avisos (#209) vai usar.
+
+**Por quê.**
+- **Segue o diagrama**, que liga a preferência ao usuário e não ao local.
+- **Uma configuração por local** exigiria uma coluna em `locais_salvos` e uma tela por local, antes de existir um único aviso. Se a necessidade aparecer, ela entra como uma lista de locais silenciados, sem mudar a preferência por canal.
+- **Ninguém recebe email sem pedir.** Por isso os avisos começam desligados.
+
+**Consequências.**
+- (+) A API é simples: `GET /me/notificacoes` e `PUT /me/notificacoes/{canal}`.
+- (+) Um canal novo é um valor a mais em `CanalNotificacao`.
+- (−) Não dá para silenciar só um dos locais. A pessoa pode remover o local ou subir a severidade mínima.
+

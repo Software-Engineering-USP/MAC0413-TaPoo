@@ -18,8 +18,15 @@ from app.infra.persistencia.repositorios_sql import (
 )
 
 URL_POSTGRES = os.getenv("TEST_DATABASE_URL")
-REVISAO_ATUAL = "0003"
-TABELAS_NOVAS = {"usuarios", "localizacoes", "locais_salvos", "credenciais", "sessoes"}
+REVISAO_ATUAL = "0004"
+TABELAS_NOVAS = {
+    "usuarios",
+    "localizacoes",
+    "locais_salvos",
+    "credenciais",
+    "sessoes",
+    "preferencias_notificacao",
+}
 
 
 @pytest.fixture(

@@ -33,6 +33,11 @@ Datas estão em ISO 8601 com fuso (UTC). Os `id` nos exemplos são fixos e o tok
 | `auth-cadastro.json` | `POST /auth/cadastro` | 201 | Cria a conta e já devolve uma sessão. |
 | `auth-login.json` | `POST /auth/login` | 200 | Abre uma sessão com email e senha. |
 | `auth-me.json` | `GET /auth/me` | 200 | Dono da sessão do token enviado. |
+| `locais-criar.json` | `POST /me/locais` | 201 | Salva um local e devolve a situação das estações no raio. |
+| `locais.json` | `GET /me/locais` | 200 | Locais da conta, cada um com a sua situação. |
+| `locais-atualizar.json` | `PATCH /me/locais/{local}` | 200 | Renomeia o local e diminui o raio; o resto fica como estava. |
+| `notificacoes.json` | `GET /me/notificacoes` | 200 | Preferências por canal; uma conta nova começa com os avisos desligados. |
+| `notificacoes-email.json` | `PUT /me/notificacoes/EMAIL` | 200 | Liga os avisos por email a partir de ALERTA. |
 | `erro-404.json` | `GET /estacoes/1` | 404 | Recurso inexistente. |
 | `erro-422.json` | `GET /estacoes/proximas?lat=200&lon=0` | 422 | Parâmetro inválido: `detail` legível e `erros` detalhados. |
 | `erro-401.json` | `GET /auth/me` | 401 | Rota que exige conta, chamada sem token; vem com `WWW-Authenticate: Bearer`. |
@@ -631,6 +636,310 @@ Exemplo: `GET /auth/me`. Dono da sessão do token enviado. Resposta completa em 
 }
 ```
 
+### `GET /me/locais`
+
+Locais da conta, do mais antigo para o mais recente, com a situação de cada um.
+
+**Autenticação:** cabeçalho `Authorization: Bearer <token>`.
+
+**Resposta 200:** lista de [`LocalSalvoOut`](#localsalvoout)
+
+Exemplo: `GET /me/locais`. Locais da conta, cada um com a sua situação. Resposta completa em `frontend/src/mocks/locais.json`; trecho:
+
+```json
+[
+  {
+    "id": "00000000-0000-0000-0000-000000000004",
+    "rotulo": "Casa",
+    "latitude": -23.55,
+    "longitude": -46.63,
+    "nome_local": "Sé, São Paulo",
+    "raio_km": 10.0,
+    "criado_em": "2026-01-10T12:00:00Z",
+    "situacao": {
+      "severidade": "ALERTA",
+      "severidade_rotulo": "Alerta",
+      "quantidade_estacoes": 1,
+      "estacoes": [
+        {
+          "codigo": 90000001,
+          "nome": "Rio Tietê - São Paulo (exemplo)",
+          "tipo": "FLUVIOMETRICA",
+          "latitude": -23.52,
+          "longitude": -46.63,
+          "uf": "SP",
+          "municipio": "São Paulo",
+          "rio": "Rio Tietê",
+          "operando": true,
+          "telemetrica": true,
+          "grandezas": [
+            "CHUVA",
+            "NIVEL",
+            "VAZAO"
+          ],
+          "severidade": "ALERTA",
+          "severidade_rotulo": "Alerta",
+          "alerta": {
+            "id": "00000000-0000-0000-0000-000000000001",
+            "codigo_estacao": 90000001,
+            "severidade": "ALERTA",
+            "severidade_rotulo": "Alerta",
+            "status": "ATIVO",
+            "mensagem": "Rio acima da cota de alerta (440 cm, limite 400 cm)",
+            "fatores": [
+              {
+                "descricao": "Rio acima da cota de alerta (440 cm, limite 400 cm)",
+                "severidade": "ALERTA",
+                "severidade_rotulo": "Alerta"
+              }
+            ],
+            "emitido_em": "2026-01-10T12:00:00Z",
+            "encerrado_em": null
+          },
+          "distancia_km": 3.34
+        }
+      ]
+    }
+  }
+]
+```
+
+### `POST /me/locais`
+
+Salva um local. 422 se a conta já tem o máximo de locais (`LOCAIS_POR_USUARIO`).
+
+**Autenticação:** cabeçalho `Authorization: Bearer <token>`.
+
+**Corpo (JSON):** [`LocalSalvoIn`](#localsalvoin)
+
+**Resposta 201:** [`LocalSalvoOut`](#localsalvoout)
+
+Exemplo: `POST /me/locais` com o corpo:
+
+```json
+{
+  "rotulo": "Casa",
+  "latitude": -23.55,
+  "longitude": -46.63,
+  "raio_km": 10,
+  "nome_local": "Sé, São Paulo"
+}
+```
+
+Salva um local e devolve a situação das estações no raio. Resposta completa em `frontend/src/mocks/locais-criar.json`; trecho:
+
+```json
+{
+  "id": "00000000-0000-0000-0000-000000000004",
+  "rotulo": "Casa",
+  "latitude": -23.55,
+  "longitude": -46.63,
+  "nome_local": "Sé, São Paulo",
+  "raio_km": 10.0,
+  "criado_em": "2026-01-10T12:00:00Z",
+  "situacao": {
+    "severidade": "ALERTA",
+    "severidade_rotulo": "Alerta",
+    "quantidade_estacoes": 1,
+    "estacoes": [
+      {
+        "codigo": 90000001,
+        "nome": "Rio Tietê - São Paulo (exemplo)",
+        "tipo": "FLUVIOMETRICA",
+        "latitude": -23.52,
+        "longitude": -46.63,
+        "uf": "SP",
+        "municipio": "São Paulo",
+        "rio": "Rio Tietê",
+        "operando": true,
+        "telemetrica": true,
+        "grandezas": [
+          "CHUVA",
+          "NIVEL",
+          "VAZAO"
+        ],
+        "severidade": "ALERTA",
+        "severidade_rotulo": "Alerta",
+        "alerta": {
+          "id": "00000000-0000-0000-0000-000000000001",
+          "codigo_estacao": 90000001,
+          "severidade": "ALERTA",
+          "severidade_rotulo": "Alerta",
+          "status": "ATIVO",
+          "mensagem": "Rio acima da cota de alerta (440 cm, limite 400 cm)",
+          "fatores": [
+            {
+              "descricao": "Rio acima da cota de alerta (440 cm, limite 400 cm)",
+              "severidade": "ALERTA",
+              "severidade_rotulo": "Alerta"
+            }
+          ],
+          "emitido_em": "2026-01-10T12:00:00Z",
+          "encerrado_em": null
+        },
+        "distancia_km": 3.34
+      }
+    ]
+  }
+}
+```
+
+### `GET /me/locais/{local_id}`
+
+**Autenticação:** cabeçalho `Authorization: Bearer <token>`.
+
+| Parâmetro | Onde | Obrigatório | Tipo | Restrições | Padrão | Descrição |
+|---|---|---|---|---|---|---|
+| `local_id` | path | sim | `string` (uuid) |  |  | `id` do local salvo. |
+
+**Resposta 200:** [`LocalSalvoOut`](#localsalvoout)
+
+### `PATCH /me/locais/{local_id}`
+
+Renomeia, move ou muda o raio. Só os campos enviados mudam.
+
+**Autenticação:** cabeçalho `Authorization: Bearer <token>`.
+
+| Parâmetro | Onde | Obrigatório | Tipo | Restrições | Padrão | Descrição |
+|---|---|---|---|---|---|---|
+| `local_id` | path | sim | `string` (uuid) |  |  | `id` do local salvo. |
+
+**Corpo (JSON):** [`LocalSalvoPatch`](#localsalvopatch)
+
+**Resposta 200:** [`LocalSalvoOut`](#localsalvoout)
+
+Exemplo: `PATCH /me/locais/{local}` com o corpo:
+
+```json
+{
+  "rotulo": "Casa da família",
+  "raio_km": 5
+}
+```
+
+Renomeia o local e diminui o raio; o resto fica como estava. Resposta completa em `frontend/src/mocks/locais-atualizar.json`; trecho:
+
+```json
+{
+  "id": "00000000-0000-0000-0000-000000000004",
+  "rotulo": "Casa da família",
+  "latitude": -23.55,
+  "longitude": -46.63,
+  "nome_local": "Sé, São Paulo",
+  "raio_km": 5.0,
+  "criado_em": "2026-01-10T12:00:00Z",
+  "situacao": {
+    "severidade": "ALERTA",
+    "severidade_rotulo": "Alerta",
+    "quantidade_estacoes": 1,
+    "estacoes": [
+      {
+        "codigo": 90000001,
+        "nome": "Rio Tietê - São Paulo (exemplo)",
+        "tipo": "FLUVIOMETRICA",
+        "latitude": -23.52,
+        "longitude": -46.63,
+        "uf": "SP",
+        "municipio": "São Paulo",
+        "rio": "Rio Tietê",
+        "operando": true,
+        "telemetrica": true,
+        "grandezas": [
+          "CHUVA",
+          "NIVEL",
+          "VAZAO"
+        ],
+        "severidade": "ALERTA",
+        "severidade_rotulo": "Alerta",
+        "alerta": {
+          "id": "00000000-0000-0000-0000-000000000001",
+          "codigo_estacao": 90000001,
+          "severidade": "ALERTA",
+          "severidade_rotulo": "Alerta",
+          "status": "ATIVO",
+          "mensagem": "Rio acima da cota de alerta (440 cm, limite 400 cm)",
+          "fatores": [
+            {
+              "descricao": "Rio acima da cota de alerta (440 cm, limite 400 cm)",
+              "severidade": "ALERTA",
+              "severidade_rotulo": "Alerta"
+            }
+          ],
+          "emitido_em": "2026-01-10T12:00:00Z",
+          "encerrado_em": null
+        },
+        "distancia_km": 3.34
+      }
+    ]
+  }
+}
+```
+
+### `DELETE /me/locais/{local_id}`
+
+**Autenticação:** cabeçalho `Authorization: Bearer <token>`.
+
+| Parâmetro | Onde | Obrigatório | Tipo | Restrições | Padrão | Descrição |
+|---|---|---|---|---|---|---|
+| `local_id` | path | sim | `string` (uuid) |  |  | `id` do local salvo. |
+
+**Resposta 204:** sem corpo
+
+### `GET /me/notificacoes`
+
+Uma preferência por canal. Canais nunca configurados aparecem desligados.
+
+**Autenticação:** cabeçalho `Authorization: Bearer <token>`.
+
+**Resposta 200:** lista de [`PreferenciaOut`](#preferenciaout)
+
+Exemplo: `GET /me/notificacoes`. Preferências por canal; uma conta nova começa com os avisos desligados. Resposta completa em `frontend/src/mocks/notificacoes.json`; trecho:
+
+```json
+[
+  {
+    "canal": "EMAIL",
+    "ativa": false,
+    "severidade_minima": "ALERTA",
+    "severidade_minima_rotulo": "Alerta"
+  }
+]
+```
+
+### `PUT /me/notificacoes/{canal}`
+
+Liga ou desliga os avisos do canal e define a severidade mínima (acima de NORMAL).
+
+**Autenticação:** cabeçalho `Authorization: Bearer <token>`.
+
+| Parâmetro | Onde | Obrigatório | Tipo | Restrições | Padrão | Descrição |
+|---|---|---|---|---|---|---|
+| `canal` | path | sim | [`CanalNotificacao`](#canalnotificacao) |  |  |  |
+
+**Corpo (JSON):** [`PreferenciaIn`](#preferenciain)
+
+**Resposta 200:** [`PreferenciaOut`](#preferenciaout)
+
+Exemplo: `PUT /me/notificacoes/EMAIL` com o corpo:
+
+```json
+{
+  "ativa": true,
+  "severidade_minima": "ALERTA"
+}
+```
+
+Liga os avisos por email a partir de ALERTA. Resposta completa em `frontend/src/mocks/notificacoes-email.json`; trecho:
+
+```json
+{
+  "canal": "EMAIL",
+  "ativa": true,
+  "severidade_minima": "ALERTA",
+  "severidade_minima_rotulo": "Alerta"
+}
+```
+
 ## Erros
 
 Toda resposta de erro tem o formato `{"detail": "<mensagem>"}` (`app/api/erros.py`). Erros de validação trazem também `erros`, a lista detalhada do FastAPI.
@@ -718,6 +1027,12 @@ Exemplo 409: `POST /auth/cadastro`. Cadastro com um email que já tem conta. (`f
 | `nome` | `string` | sim |
 | `email` | `string` | sim |
 | `senha` | `string` | sim |
+
+<a id="canalnotificacao"></a>
+
+### `CanalNotificacao`
+
+Valores: `EMAIL`.
 
 <a id="chuvamensalout"></a>
 
@@ -817,6 +1132,45 @@ Valores: `CHUVA`, `NIVEL`, `VAZAO`.
 | `alerta` | `number` | sim |
 | `emergencia` | `number` \| `null` | sim |
 
+<a id="localsalvoin"></a>
+
+### `LocalSalvoIn`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `rotulo` | `string` | sim |
+| `latitude` | `number` | sim |
+| `longitude` | `number` | sim |
+| `raio_km` | `number` | não |
+| `nome_local` | `string` \| `null` | não |
+
+<a id="localsalvoout"></a>
+
+### `LocalSalvoOut`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `id` | `string` (uuid) | sim |
+| `rotulo` | `string` | sim |
+| `latitude` | `number` | sim |
+| `longitude` | `number` | sim |
+| `nome_local` | `string` \| `null` | sim |
+| `raio_km` | `number` | sim |
+| `criado_em` | `string` (date-time) | sim |
+| `situacao` | [`SituacaoLocalOut`](#situacaolocalout) | sim |
+
+<a id="localsalvopatch"></a>
+
+### `LocalSalvoPatch`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `rotulo` | `string` \| `null` | não |
+| `latitude` | `number` \| `null` | não |
+| `longitude` | `number` \| `null` | não |
+| `raio_km` | `number` \| `null` | não |
+| `nome_local` | `string` \| `null` | não |
+
 <a id="loginin"></a>
 
 ### `LoginIn`
@@ -865,6 +1219,26 @@ Valores: `BRUTO`, `CONSISTIDO`.
 
 Valores: `TELEMETRICA`, `CONVENCIONAL`, `SATELITE`.
 
+<a id="preferenciain"></a>
+
+### `PreferenciaIn`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `ativa` | `boolean` | sim |
+| `severidade_minima` | [`Severidade`](#severidade) | não |
+
+<a id="preferenciaout"></a>
+
+### `PreferenciaOut`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `canal` | [`CanalNotificacao`](#canalnotificacao) | sim |
+| `ativa` | `boolean` | sim |
+| `severidade_minima` | [`Severidade`](#severidade) | sim |
+| `severidade_minima_rotulo` | `string` | sim |
+
 <a id="serieout"></a>
 
 ### `SerieOut`
@@ -895,6 +1269,17 @@ Valores: `TELEMETRICA`, `CONVENCIONAL`, `SATELITE`.
 ### `Severidade`
 
 Valores: `NORMAL`, `ATENCAO`, `ALERTA`, `EMERGENCIA`.
+
+<a id="situacaolocalout"></a>
+
+### `SituacaoLocalOut`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `severidade` | [`Severidade`](#severidade) \| `null` | sim |
+| `severidade_rotulo` | `string` \| `null` | sim |
+| `quantidade_estacoes` | `integer` | sim |
+| `estacoes` | lista de [`EstacaoProximaOut`](#estacaoproximaout) | sim |
 
 <a id="situacaomunicipioout"></a>
 

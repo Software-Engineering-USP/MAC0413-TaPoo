@@ -18,6 +18,7 @@ from app.aplicacao.chuva_mensal import CompararChuvaComNormal
 from app.aplicacao.coleta import ColetarMedicoes
 from app.aplicacao.consulta import ConsultarDados
 from app.aplicacao.erros import NaoAutenticado
+from app.aplicacao.locais_salvos import GerenciarLocaisSalvos
 from app.aplicacao.monitoramento import MonitorarEstacoes
 from app.aplicacao.portas import (
     AlertaRepositorio,
@@ -29,15 +30,18 @@ from app.aplicacao.portas import (
     LocalSalvoRepositorio,
     MedicaoRepositorio,
     NormaisClimatologicas,
+    PreferenciaRepositorio,
     RegraRepositorio,
     SessaoRepositorio,
     UsuarioRepositorio,
 )
+from app.aplicacao.preferencias import GerenciarPreferencias
 from app.aplicacao.sincronizacao import SincronizarEstacoes
 from app.configuracao import (
     base_url_ana,
     credenciais_ana,
     duracao_sessao,
+    limite_de_locais,
     timeout_ana,
     tipo_repositorio,
     url_banco,
@@ -56,6 +60,7 @@ from app.infra.memoria.repositorios import (
     EstacaoRepositorioMemoria,
     LocalSalvoRepositorioMemoria,
     MedicaoRepositorioMemoria,
+    PreferenciaRepositorioMemoria,
     RegraRepositorioMemoria,
     SessaoRepositorioMemoria,
     UsuarioRepositorioMemoria,
@@ -68,6 +73,7 @@ from app.infra.persistencia.repositorios_sql import (
     EstacaoRepositorioSql,
     LocalSalvoRepositorioSql,
     MedicaoRepositorioSql,
+    PreferenciaRepositorioSql,
     SessaoRepositorioSql,
     UsuarioRepositorioSql,
 )
@@ -81,6 +87,8 @@ class Container:
     coletar: ColetarMedicoes
     chuva_mensal: CompararChuvaComNormal
     autenticacao: Autenticacao
+    locais_salvos: GerenciarLocaisSalvos
+    preferencias: GerenciarPreferencias
     relogio: Callable[[], datetime]
     carregar_na_inicializacao: bool = True
     origem_dados: OrigemDados = OrigemDados.REAL
@@ -96,6 +104,7 @@ class Repositorios:
     locais: LocalSalvoRepositorio
     credenciais: CredencialRepositorio
     sessoes: SessaoRepositorio
+    preferencias: PreferenciaRepositorio
 
 
 def criar_fonte(relogio: Callable[[], datetime] = agora_utc) -> FonteDadosHidrologicos:
@@ -141,6 +150,7 @@ def criar_repositorios(
         LocalSalvoRepositorioMemoria(usuarios),
         CredencialRepositorioMemoria(usuarios),
         SessaoRepositorioMemoria(usuarios),
+        PreferenciaRepositorioMemoria(usuarios),
     )
 
 
@@ -156,6 +166,7 @@ def repositorios_sql(banco: BancoDeDados, regras: Iterable[RegraAlerta] = ()) ->
         LocalSalvoRepositorioSql(banco),
         CredencialRepositorioSql(banco),
         SessaoRepositorioSql(banco),
+        PreferenciaRepositorioSql(banco),
     )
 
 
@@ -167,6 +178,7 @@ def montar_container(
     normais: NormaisClimatologicas | None = None,
     hasher: HasherDeSenha | None = None,
     duracao_da_sessao: timedelta | None = None,
+    limite_de_locais_por_usuario: int | None = None,
 ) -> Container:
     if fonte is None:
         fonte = criar_fonte(relogio)
@@ -189,13 +201,14 @@ def montar_container(
         monitorar,
         relogio=relogio,
     )
+    consulta = ConsultarDados(
+        repositorios.estacoes,
+        repositorios.medicoes,
+        repositorios.alertas,
+        repositorios.regras,
+    )
     return Container(
-        consulta=ConsultarDados(
-            repositorios.estacoes,
-            repositorios.medicoes,
-            repositorios.alertas,
-            repositorios.regras,
-        ),
+        consulta=consulta,
         sincronizar=SincronizarEstacoes(fonte, repositorios.estacoes, relogio=relogio),
         coletar=coletar,
         chuva_mensal=CompararChuvaComNormal(
@@ -213,6 +226,13 @@ def montar_container(
             duracao_sessao=duracao_da_sessao or duracao_sessao(),
             relogio=relogio,
         ),
+        locais_salvos=GerenciarLocaisSalvos(
+            repositorios.locais,
+            consulta,
+            limite_por_usuario=limite_de_locais_por_usuario or limite_de_locais(),
+            relogio=relogio,
+        ),
+        preferencias=GerenciarPreferencias(repositorios.preferencias),
         relogio=relogio,
         carregar_na_inicializacao=fonte.carregar_na_inicializacao,
         origem_dados=fonte.origem_dados,
@@ -268,6 +288,14 @@ def get_autenticacao(request: Request) -> Autenticacao:
     return _container(request).autenticacao
 
 
+def get_locais_salvos(request: Request) -> GerenciarLocaisSalvos:
+    return _container(request).locais_salvos
+
+
+def get_preferencias(request: Request) -> GerenciarPreferencias:
+    return _container(request).preferencias
+
+
 # `auto_error=False`: sem o cabeçalho, quem responde é o handler de `NaoAutenticado`, no
 # formato de erro da API, e não o 403 padrão do FastAPI.
 _bearer = HTTPBearer(auto_error=False, description="Token devolvido pelo cadastro ou login.")
@@ -297,3 +325,5 @@ ChuvaDoMes = Annotated[CompararChuvaComNormal, Depends(get_chuva_mensal)]
 Autenticar = Annotated[Autenticacao, Depends(get_autenticacao)]
 TokenAtual = Annotated[str, Depends(token_atual)]
 UsuarioAtual = Annotated[Usuario, Depends(usuario_atual)]
+LocaisSalvos = Annotated[GerenciarLocaisSalvos, Depends(get_locais_salvos)]
+Preferencias = Annotated[GerenciarPreferencias, Depends(get_preferencias)]

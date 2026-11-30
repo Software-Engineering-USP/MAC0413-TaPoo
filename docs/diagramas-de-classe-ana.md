@@ -527,6 +527,23 @@ classDiagram
       +verificar(senha_hash: str, senha: str) bool
       +precisa_atualizar(senha_hash: str) bool
     }
+    class PreferenciaRepositorio {
+      <<interface>>
+      +salvar(preferencia: PreferenciaDeNotificacao)
+      +do_usuario(usuario_id: UUID) list~PreferenciaDeNotificacao~
+      +do_canal(usuario_id: UUID, canal: CanalNotificacao) PreferenciaDeNotificacao
+    }
+    class GerenciarLocaisSalvos {
+      +listar(usuario) list~LocalSalvo~
+      +criar(usuario, rotulo, latitude, longitude, raio_km, nome_local) LocalSalvo
+      +atualizar(usuario, local_id, ...) LocalSalvo
+      +remover(usuario, local_id)
+      +situacoes(locais) list~SituacaoLocal~
+    }
+    class GerenciarPreferencias {
+      +listar(usuario) list~PreferenciaDeNotificacao~
+      +configurar(usuario, canal, ativa, severidade_minima) PreferenciaDeNotificacao
+    }
     class Autenticacao {
       +cadastrar(nome, email, senha) SessaoAberta
       +entrar(email, senha) SessaoAberta
@@ -567,6 +584,9 @@ classDiagram
     FonteAna --> SerieConvencionalAna
     FonteAna --> MapeadorAna
 
+    GerenciarLocaisSalvos --> LocalSalvoRepositorio
+    GerenciarLocaisSalvos --> ConsultarDados : estações no raio
+    GerenciarPreferencias --> PreferenciaRepositorio
     Autenticacao --> UsuarioRepositorio
     Autenticacao --> CredencialRepositorio
     Autenticacao --> SessaoRepositorio

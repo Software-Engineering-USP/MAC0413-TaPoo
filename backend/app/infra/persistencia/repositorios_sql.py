@@ -37,17 +37,19 @@ from app.aplicacao.portas import (
     EstacaoRepositorio,
     LocalSalvoRepositorio,
     MedicaoRepositorio,
+    PreferenciaRepositorio,
     SessaoRepositorio,
     UsuarioRepositorio,
 )
 from app.dominio.alerta import Alerta, FatorAvaliacao
-from app.dominio.enums import Grandeza, StatusAlerta
+from app.dominio.enums import CanalNotificacao, Grandeza, StatusAlerta
 from app.dominio.estacao import Estacao
 from app.dominio.geografia import Coordenada
 from app.dominio.local_salvo import Localizacao, LocalSalvo
 from app.dominio.medicao import Medicao, SerieTemporal, classe_de_medicao
 from app.dominio.municipio import Municipio
 from app.dominio.periodo import Periodo
+from app.dominio.preferencia import PreferenciaDeNotificacao
 from app.dominio.sessao import Sessao
 from app.dominio.usuario import Usuario, normalizar_email
 from app.infra.persistencia.modelos_orm import (
@@ -60,6 +62,7 @@ from app.infra.persistencia.modelos_orm import (
     LocalizacaoModelo,
     LocalSalvoModelo,
     MedicaoModelo,
+    PreferenciaModelo,
     SessaoModelo,
     UsuarioModelo,
 )
@@ -666,3 +669,50 @@ class SessaoRepositorioSql(SessaoRepositorio):
     def _apagar(self, criterio) -> int:
         with self._sessoes.begin() as sessao:
             return sessao.execute(delete(SessaoModelo).where(criterio)).rowcount or 0
+
+
+class PreferenciaRepositorioSql(PreferenciaRepositorio):
+    """As preferências saem junto com o usuário pelo ON DELETE CASCADE."""
+
+    def __init__(self, banco: BancoDeDados) -> None:
+        self._sessoes = banco.sessoes
+
+    def salvar(self, preferencia: PreferenciaDeNotificacao) -> None:
+        with self._sessoes.begin() as sessao:
+            _exigir_usuario(sessao, preferencia.usuario_id)
+            modelo = sessao.scalar(
+                select(PreferenciaModelo).filter_by(
+                    usuario_id=preferencia.usuario_id, canal=preferencia.canal
+                )
+            )
+            if modelo is None:
+                modelo = PreferenciaModelo(
+                    id=preferencia.id, usuario_id=preferencia.usuario_id, canal=preferencia.canal
+                )
+                sessao.add(modelo)
+            modelo.ativa = preferencia.ativa
+            modelo.severidade_minima = preferencia.severidade_minima
+
+    def do_usuario(self, usuario_id: UUID) -> list[PreferenciaDeNotificacao]:
+        with self._sessoes() as sessao:
+            modelos = sessao.scalars(select(PreferenciaModelo).filter_by(usuario_id=usuario_id))
+            por_canal = {m.canal: self._para_preferencia(m) for m in modelos}
+        return [por_canal[c] for c in CanalNotificacao if c in por_canal]
+
+    def do_canal(
+        self, usuario_id: UUID, canal: CanalNotificacao
+    ) -> PreferenciaDeNotificacao | None:
+        consulta = select(PreferenciaModelo).filter_by(usuario_id=usuario_id, canal=canal)
+        with self._sessoes() as sessao:
+            modelo = sessao.scalar(consulta)
+            return self._para_preferencia(modelo) if modelo is not None else None
+
+    @staticmethod
+    def _para_preferencia(modelo: PreferenciaModelo) -> PreferenciaDeNotificacao:
+        return PreferenciaDeNotificacao(
+            modelo.usuario_id,
+            modelo.canal,
+            ativa=modelo.ativa,
+            severidade_minima=modelo.severidade_minima,
+            id=modelo.id,
+        )

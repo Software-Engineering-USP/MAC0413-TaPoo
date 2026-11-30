@@ -232,6 +232,19 @@ collection cycle.
 | POST | `/auth/logout` | End the session of the token sent (204) |
 | GET | `/auth/me` | Owner of the session (401 without a valid session) |
 
+Routes under `/me` belong to the signed-in account and require the token. A saved place
+of another account answers 404, like an id that does not exist.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/me/locais` | Saved places, oldest first, each with its `situacao`: the worst severity among the stations within its radius (`severidade` is `null` when there are none) |
+| POST | `/me/locais` | Save a place (`rotulo` up to 40 characters, `latitude`, `longitude`, `raio_km` up to 50, default 10, optional `nome_local`). 422 above `LOCAIS_POR_USUARIO` places (default 20) |
+| GET | `/me/locais/{id}` | One saved place |
+| PATCH | `/me/locais/{id}` | Rename, move (`latitude` and `longitude` together) or change the radius; only the fields sent change |
+| DELETE | `/me/locais/{id}` | Remove a saved place (204) |
+| GET | `/me/notificacoes` | Notification preference per channel (starts disabled) |
+| PUT | `/me/notificacoes/{canal}` | Turn alerts on or off and set the minimum severity (above `NORMAL`) |
+
 The response formats, with parameters, fields and examples, are in
 `docs/contrato-api.md`. The same examples, complete, are in `frontend/src/mocks/*.json`
 so the frontend can run without the backend. Both are generated from the running API:

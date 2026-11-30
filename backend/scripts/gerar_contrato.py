@@ -51,7 +51,8 @@ class Exemplo:
     """Uma chamada à API. Os exemplos rodam em ordem, no mesmo cliente.
 
     `autenticado` manda o token da última sessão aberta (cadastro ou login) no cabeçalho
-    `Authorization`.
+    `Authorization`. `guardar_id_como` guarda o `id` da resposta para os exemplos
+    seguintes usarem na URL, como `/me/locais/{local}`.
     """
 
     arquivo: str
@@ -61,6 +62,7 @@ class Exemplo:
     metodo: str = "GET"
     corpo: dict[str, Any] | None = None
     autenticado: bool = False
+    guardar_id_como: str | None = None
 
     @property
     def requisicao(self) -> str:
@@ -133,6 +135,50 @@ EXEMPLOS = (
         corpo=LOGIN_DE_EXEMPLO,
     ),
     Exemplo("auth-me.json", "/auth/me", "Dono da sessão do token enviado.", autenticado=True),
+    Exemplo(
+        "locais-criar.json",
+        "/me/locais",
+        "Salva um local e devolve a situação das estações no raio.",
+        status=201,
+        metodo="POST",
+        corpo={
+            "rotulo": "Casa",
+            "latitude": -23.55,
+            "longitude": -46.63,
+            "raio_km": 10,
+            "nome_local": "Sé, São Paulo",
+        },
+        autenticado=True,
+        guardar_id_como="local",
+    ),
+    Exemplo(
+        "locais.json",
+        "/me/locais",
+        "Locais da conta, cada um com a sua situação.",
+        autenticado=True,
+    ),
+    Exemplo(
+        "locais-atualizar.json",
+        "/me/locais/{local}",
+        "Renomeia o local e diminui o raio; o resto fica como estava.",
+        metodo="PATCH",
+        corpo={"rotulo": "Casa da família", "raio_km": 5},
+        autenticado=True,
+    ),
+    Exemplo(
+        "notificacoes.json",
+        "/me/notificacoes",
+        "Preferências por canal; uma conta nova começa com os avisos desligados.",
+        autenticado=True,
+    ),
+    Exemplo(
+        "notificacoes-email.json",
+        "/me/notificacoes/EMAIL",
+        "Liga os avisos por email a partir de ALERTA.",
+        metodo="PUT",
+        corpo={"ativa": True, "severidade_minima": "ALERTA"},
+        autenticado=True,
+    ),
     Exemplo("erro-404.json", "/estacoes/1", "Recurso inexistente.", status=404),
     Exemplo(
         "erro-422.json",
@@ -223,11 +269,15 @@ def coletar_respostas() -> tuple[dict[str, Any], dict[str, Any]]:
     """Corpo de cada exemplo (por arquivo) e o documento OpenAPI."""
     respostas: dict[str, Any] = {}
     token: str | None = None
+    ids: dict[str, str] = {}
     with _cliente() as cliente:
         for exemplo in EXEMPLOS:
             cabecalhos = {"Authorization": f"Bearer {token}"} if exemplo.autenticado else {}
             resposta = cliente.request(
-                exemplo.metodo, exemplo.url, json=exemplo.corpo, headers=cabecalhos
+                exemplo.metodo,
+                exemplo.url.format_map(ids),
+                json=exemplo.corpo,
+                headers=cabecalhos,
             )
             if resposta.status_code != exemplo.status:
                 raise RuntimeError(
@@ -236,6 +286,8 @@ def coletar_respostas() -> tuple[dict[str, Any], dict[str, Any]]:
             corpo = resposta.json()
             if isinstance(corpo, dict) and "token" in corpo:
                 token = corpo["token"]
+            if exemplo.guardar_id_como is not None:
+                ids[exemplo.guardar_id_como] = corpo["id"]
             respostas[exemplo.arquivo] = _token_estavel(corpo)
         openapi = cliente.get("/openapi.json").json()
     return _ids_estaveis(respostas), openapi

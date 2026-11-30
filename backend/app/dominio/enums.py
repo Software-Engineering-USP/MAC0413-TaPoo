@@ -107,3 +107,9 @@ class StatusUsuario(StrEnum):
 
     ATIVO = "ATIVO"
     SUSPENSO = "SUSPENSO"
+
+
+class CanalNotificacao(StrEnum):
+    """Por onde os avisos chegam (#207). O email é o primeiro canal (#210)."""
+
+    EMAIL = "EMAIL"

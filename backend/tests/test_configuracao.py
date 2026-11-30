@@ -139,3 +139,21 @@ def test_duracao_sessao_rejeita_valores_invalidos(monkeypatch, tmp_path, valor) 
 
     with pytest.raises(RuntimeError, match="SESSAO_DIAS"):
         configuracao.duracao_sessao()
+
+
+def test_limite_de_locais_padrao_e_valor(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(configuracao, "_ARQUIVO_ENV", tmp_path / "ausente")
+    monkeypatch.delenv("LOCAIS_POR_USUARIO", raising=False)
+    assert configuracao.limite_de_locais() == 20
+
+    monkeypatch.setenv("LOCAIS_POR_USUARIO", " 5 ")
+    assert configuracao.limite_de_locais() == 5
+
+
+@pytest.mark.parametrize("valor", ["invalido", "2.5", "0", "-1"])
+def test_limite_de_locais_rejeita_valores_invalidos(monkeypatch, tmp_path, valor) -> None:
+    monkeypatch.setattr(configuracao, "_ARQUIVO_ENV", tmp_path / "ausente")
+    monkeypatch.setenv("LOCAIS_POR_USUARIO", valor)
+
+    with pytest.raises(RuntimeError, match="LOCAIS_POR_USUARIO"):
+        configuracao.limite_de_locais()

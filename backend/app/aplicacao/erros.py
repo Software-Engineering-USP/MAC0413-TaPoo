@@ -28,6 +28,22 @@ class UsuarioNaoEncontrado(RecursoNaoEncontrado):
         self.usuario_id = usuario_id
 
 
+class LocalSalvoNaoEncontrado(RecursoNaoEncontrado):
+    """Também para o local de outra conta: a resposta não revela que ele existe."""
+
+    def __init__(self, local_id: UUID) -> None:
+        super().__init__(f"local salvo {local_id} não encontrado")
+        self.local_id = local_id
+
+
+class LimiteDeLocaisAtingido(ErroAplicacao):
+    """Traduzido em 422: a conta já tem o máximo de locais salvos."""
+
+    def __init__(self, limite: int) -> None:
+        super().__init__(f"cada conta pode ter no máximo {limite} locais salvos")
+        self.limite = limite
+
+
 class Conflito(ErroAplicacao):
     """Base dos erros traduzidos em 409: o pedido colide com dados que já existem."""
 
