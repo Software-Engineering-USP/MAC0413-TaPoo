@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import MapView from "./MapView";
 
-const { layer, map, mapFactory, featureGroup, marker, circleMarker } =
+const { layer, map, mapFactory, featureGroup, marker, circleMarker, circle } =
   vi.hoisted(() => {
     const layer = {
       layers: [],
@@ -36,6 +36,7 @@ const { layer, map, mapFactory, featureGroup, marker, circleMarker } =
       featureGroup: vi.fn(() => layer),
       marker: vi.fn(() => chainable()),
       circleMarker: vi.fn(() => chainable()),
+      circle: vi.fn(() => chainable()),
     };
   });
 
@@ -44,7 +45,10 @@ vi.mock("leaflet", () => ({
     map: mapFactory,
     divIcon: vi.fn((options) => options),
     tileLayer: vi.fn(() => ({ addTo: vi.fn() })),
-    layerGroup: vi.fn(() => ({ addTo: vi.fn(() => ({})) })),
+    layerGroup: vi.fn(() => ({
+      addTo: vi.fn(() => ({ clearLayers: vi.fn() })),
+      clearLayers: vi.fn(),
+    })),
     featureGroup,
     polyline: vi.fn(() => ({
       addTo: vi.fn(() => ({
@@ -53,17 +57,27 @@ vi.mock("leaflet", () => ({
     })),
     marker,
     circleMarker,
+    circle,
   },
 }));
 
-const { listarEstacoes, listarEstacoesProximas } = vi.hoisted(() => ({
+const {
+  listarAlertasAtivos,
+  listarEstacoes,
+  listarEstacoesProximas,
+  obterEstacao,
+} = vi.hoisted(() => ({
+  listarAlertasAtivos: vi.fn(() => Promise.resolve([])),
   listarEstacoes: vi.fn(),
   listarEstacoesProximas: vi.fn(),
+  obterEstacao: vi.fn(),
 }));
 
 vi.mock("../api/cliente", () => ({
+  listarAlertasAtivos,
   listarEstacoes,
   listarEstacoesProximas,
+  obterEstacao,
   usaApiReal: true,
 }));
 
@@ -88,7 +102,12 @@ describe("MapView", () => {
   beforeEach(() => {
     layer.layers = [];
     vi.clearAllMocks();
-    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    listarAlertasAtivos.mockResolvedValue([]);
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
     vi.stubGlobal("navigator", { ...navigator, geolocation: undefined });
   });
 
@@ -107,7 +126,7 @@ describe("MapView", () => {
   });
 
   it("pede ao usuário uma consulta com pelo menos dois caracteres", () => {
-    setup();
+    setup({ searchQuery: "a" });
     fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
     expect(
       screen.getByText("Informe ao menos 2 caracteres para pesquisar."),
@@ -243,5 +262,42 @@ describe("MapView", () => {
       situacoes: {},
     });
     expect(marker).toHaveBeenCalled();
+  });
+
+  it("desenha áreas sob alerta para estações com coordenadas", async () => {
+    listarAlertasAtivos.mockResolvedValueOnce([
+      {
+        codigo_estacao: 101,
+        severidade: "EMERGENCIA",
+        severidade_rotulo: "Emergência",
+        mensagem: "Nível crítico",
+      },
+      {
+        codigo_estacao: 102,
+        severidade: "ALERTA",
+        severidade_rotulo: "Alerta",
+        mensagem: "Chuva intensa",
+      },
+    ]);
+    obterEstacao
+      .mockResolvedValueOnce({
+        codigo: 101,
+        nome: "Estação Crítica",
+        municipio: "São Paulo",
+        uf: "SP",
+        latitude: -23.55,
+        longitude: -46.63,
+      })
+      .mockResolvedValueOnce({
+        codigo: 102,
+        nome: "Estação Alerta",
+        municipio: "Campinas",
+        uf: "SP",
+        latitude: -22.9,
+        longitude: -47.06,
+      });
+
+    setup();
+    await waitFor(() => expect(circle).toHaveBeenCalledTimes(2));
   });
 });

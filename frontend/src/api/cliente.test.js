@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import alertasSimulados from "../mocks/alertas.json";
 
 async function importarCliente({
   mocks = false,
@@ -148,7 +149,9 @@ describe("cliente HTTP da API", () => {
     ).resolves.toMatchObject({
       uf: "SP",
     });
-    await expect(api.listarAlertasAtivos()).resolves.toHaveLength(2);
+    await expect(api.listarAlertasAtivos()).resolves.toHaveLength(
+      alertasSimulados.length,
+    );
     await expect(
       api.listarHistoricoAlertasEstacao(90000001),
     ).resolves.toHaveLength(1);

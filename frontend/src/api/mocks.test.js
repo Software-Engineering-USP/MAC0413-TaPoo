@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import alertasSimulados from "../mocks/alertas.json";
+import estacoesSimuladas from "../mocks/estacoes.json";
 import {
   mockGetMetadata,
   mockGetMonthlyRain,
@@ -36,10 +38,14 @@ describe("API simulada", () => {
       apenasTelemetricas: true,
     });
     expect(result.map((station) => station.codigo)).toEqual([90000001]);
-    await expect(mockListStations({ uf: "RJ" })).resolves.toHaveLength(1);
+    const rjCount = estacoesSimuladas.filter((s) => s.uf === "RJ").length;
+    const telemetricCount = estacoesSimuladas.filter(
+      (s) => s.telemetrica,
+    ).length;
+    await expect(mockListStations({ uf: "RJ" })).resolves.toHaveLength(rjCount);
     await expect(
       mockListStations({ apenasTelemetricas: true }),
-    ).resolves.toHaveLength(4);
+    ).resolves.toHaveLength(telemetricCount);
   });
 
   it.each([
@@ -78,7 +84,7 @@ describe("API simulada", () => {
     expect(rain).toMatchObject({ classificacao: "ACIMA" });
     expect(await mockGetStationLimits(90000001)).toHaveLength(1);
     expect(await mockGetStationLimits(90000004)).toHaveLength(2);
-    expect(await mockGetStationLimits(90000005)).toEqual([]);
+    expect(await mockGetStationLimits(90000005)).toHaveLength(1);
     await expect(mockGetMonthlyRain(90000002)).resolves.toMatchObject({
       classificacao: "ACIMA",
     });
@@ -133,6 +139,7 @@ describe("API simulada", () => {
     expect(situation.municipio).toBe("São Paulo");
     expect(situation.estacoes.map((station) => station.severidade)).toEqual([
       "ALERTA",
+      "ATENCAO",
     ]);
     await expect(
       mockGetMunicipalitySituation("ZZ", "Cidade inexistente"),
@@ -140,7 +147,9 @@ describe("API simulada", () => {
   });
 
   it("retorna alertas ativos e valida histórico e limite", async () => {
-    await expect(mockListActiveAlerts()).resolves.toHaveLength(2);
+    await expect(mockListActiveAlerts()).resolves.toHaveLength(
+      alertasSimulados.length,
+    );
     await expect(mockListStationAlertHistory(90000001)).resolves.toHaveLength(
       1,
     );

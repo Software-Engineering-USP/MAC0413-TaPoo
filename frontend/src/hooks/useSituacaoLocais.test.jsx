@@ -1,5 +1,6 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { RAIO_LOCAL_KM } from "../situacaoLocal";
 import useSituacaoLocais from "./useSituacaoLocais";
 
 const listarEstacoesProximas = vi.fn();
@@ -30,7 +31,11 @@ describe("useSituacaoLocais", () => {
     );
     expect(result.current["-23.6,-46.7"].estado).toBe("ok");
     expect(listarEstacoesProximas).toHaveBeenCalledWith(
-      expect.objectContaining({ lat: -23.5, lon: -46.6, raioKm: 10 }),
+      expect.objectContaining({
+        lat: -23.5,
+        lon: -46.6,
+        raioKm: RAIO_LOCAL_KM,
+      }),
     );
   });
 
