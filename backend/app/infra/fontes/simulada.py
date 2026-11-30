@@ -1,4 +1,24 @@
-"""Fonte determinística para demonstrações, configurada pelo arquivo cenario-demo.json."""
+"""Fonte determinística para demonstrações, configurada por um cenário em JSON.
+
+Implementa a mesma porta (`FonteDadosHidrologicos`) que `FonteAna`. O cenário padrão,
+`dados/cenario-demo.json`, tem estações FICTÍCIAS (códigos 900000xx) posicionadas em
+cidades reais só para o mapa fazer sentido. As séries são horárias e determinísticas,
+terminam em `agora` e foram montadas para cobrir os cenários de alerta:
+
+- 90000001 (SP, fluviométrica): rio subindo até a faixa de ALERTA;
+- 90000002 (SP, pluviométrica): chuva fraca, NORMAL;
+- 90000003 (MG, fluviométrica): rio estável, NORMAL;
+- 90000004 (RJ, pluviométrica): chuva forte nas últimas 24 h, EMERGENCIA;
+- 90000005 (MG, pluviométrica convencional): não telemétrica, sem coleta automática.
+
+As demais (90000006 a 90000020) espalham o mapa por mais estados e cobrem todas as
+faixas: cada fluviométrica tem o nível estável dentro de uma faixa da cota
+300/400/500 cm (200, 340, 440 ou 540 cm), e cada pluviométrica uma chuva constante nas
+últimas 24 h dentro de uma faixa do limite 30/50/80 mm (0,3, 1,6, 2,6 ou 4 mm/h). Como
+JSON não aceita comentários, o papel de cada estação fica descrito aqui.
+
+`CENARIO_SIMULADO` troca o arquivo, e `REGRAS_ARQUIVO` troca só as regras.
+"""
 
 import json
 from datetime import datetime, timedelta
@@ -71,8 +91,20 @@ def _obter(item: dict[str, Any], campo: str, contexto: str) -> Any:
 
 def regras_de_exemplo(arquivo: Path = ARQUIVO_CENARIO) -> list[RegraAlerta]:
     """Lê regras de alerta de um cenário ou de um arquivo independente de regras."""
+    return _regras_de(_ler_cenario(arquivo, exigir_estacoes=False))
+
+
+def codigos_do_cenario(arquivo: Path = ARQUIVO_CENARIO) -> tuple[int, ...]:
+    """Códigos das estações de um cenário, na ordem do arquivo."""
+    return tuple(
+        _converter(int, _obter(item, "codigo", f"Estação {indice + 1}"), f"Estação {indice + 1}")
+        for indice, item in enumerate(_ler_cenario(arquivo)["estacoes"])
+    )
+
+
+def _regras_de(dados: dict[str, Any]) -> list[RegraAlerta]:
     regras = []
-    for indice, item in enumerate(_ler_cenario(arquivo, exigir_estacoes=False).get("regras", [])):
+    for indice, item in enumerate(dados.get("regras", [])):
         contexto = f"Regra {indice + 1}"
         if not isinstance(item, dict):
             raise TypeError(f"{contexto}: cada regra deve ser um objeto.")
@@ -156,13 +188,19 @@ class FonteSimulada(FonteDadosHidrologicos):
                 raise ValueError(f"Perfis de medição inválidos para a estação {codigo}.")
             self._validar_perfis(codigo, perfis)
             self._dados.append((estacao, perfis))
+        # As regras do cenário são lidas uma vez, junto com as estações a que se referem.
+        self._regras = _regras_de(dados)
+        exigir_estacoes_conhecidas(self._regras, codigos, arquivo)
 
     @property
     def origem_dados(self) -> OrigemDados:
         return OrigemDados.SIMULADO
 
     def regras_iniciais(self) -> list[RegraAlerta]:
-        return regras_de_exemplo(self._arquivo)
+        return list(self._regras)
+
+    def codigos(self) -> tuple[int, ...]:
+        return tuple(estacao.codigo for estacao, _ in self._dados)
 
     @staticmethod
     def _validar_perfis(codigo: int, perfis: dict[str, Perfil]) -> None:
@@ -289,7 +327,7 @@ def _validar_campos_perfil(perfil: Perfil, tipo: str, contexto: str) -> None:
 
 
 def _validar_parametros_senoidais(perfil: Perfil, tipo: str, contexto: str) -> None:
-    if tipo == "senoide" and "base" in perfil:
+    if tipo in ("senoide", "senoide_positiva") and "base" in perfil:
         _converter(float, perfil["base"], f"{contexto}, campo 'base'")
     if "casas" in perfil:
         _converter(int, perfil["casas"], f"{contexto}, campo 'casas'")
@@ -305,15 +343,13 @@ def _validar_referencia_nivel(
     perfis: dict[str, Perfil],
     contexto: str,
 ) -> None:
-    referencia = str(perfil["perfil_nivel"])
-    if referencia == grandeza or referencia not in perfis:
-        raise ValueError(f"{contexto}: perfil_nivel inválido '{referencia}'.")
-    perfil_referenciado = perfis[referencia]
-    if (
-        not isinstance(perfil_referenciado, dict)
-        or perfil_referenciado.get("tipo") == "vazao_por_nivel"
-    ):
-        raise ValueError(f"{contexto}: referência circular em perfil_nivel.")
+    # A vazão vem da curva-chave: só faz sentido calculá-la a partir do nível.
+    referencia = perfil["perfil_nivel"]
+    if referencia != "nivel" or referencia == grandeza or referencia not in perfis:
+        raise ValueError(
+            f"{contexto}: perfil_nivel deve apontar para o perfil 'nivel' da estação, "
+            f"não '{referencia}'."
+        )
 
 
 def _limites_chuva(item: dict[str, Any]) -> tuple[float, float, float]:
@@ -324,7 +360,18 @@ def _limites_chuva(item: dict[str, Any]) -> tuple[float, float, float]:
     )
 
 
-CODIGOS_ESTACOES_SIMULADAS = tuple(
-    int(estacao["codigo"]) for estacao in _ler_cenario(ARQUIVO_CENARIO)["estacoes"]
-)
+def exigir_estacoes_conhecidas(
+    regras: list[RegraAlerta], codigos: set[int] | tuple[int, ...], origem: Path
+) -> None:
+    """Falha se alguma regra aponta para uma estação que o cenário não tem.
+
+    Um código digitado errado faria a regra nunca disparar, sem nenhum aviso.
+    """
+    desconhecidas = sorted({regra.codigo_estacao for regra in regras} - set(codigos))
+    if desconhecidas:
+        lista = ", ".join(map(str, desconhecidas))
+        raise ValueError(f"{origem}: regras para estações que não existem no cenário: {lista}.")
+
+
+CODIGOS_ESTACOES_SIMULADAS = codigos_do_cenario()
 """Estações do cenário padrão; lidas do JSON para não sair de sincronia com ele."""
