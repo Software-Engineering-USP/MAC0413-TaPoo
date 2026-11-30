@@ -15,6 +15,9 @@ services:
         sync: false
       - key: CORS_ORIGENS
         sync: false
+      # Segredo do cron que mantém o ciclo de coleta e avisos rodando (#209).
+      - key: CICLO_TOKEN
+        sync: false
       - key: ANA_BASE_URL
         value: https://www.ana.gov.br/hidrowebservice/EstacoesTelemetricas
       - key: ANA_TIMEOUT_SEGUNDOS

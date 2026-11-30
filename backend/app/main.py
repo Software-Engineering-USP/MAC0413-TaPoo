@@ -8,8 +8,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.dependencias import Container, carga_inicial, criar_agendador, montar_container
 from app.api.erros import registrar_handlers
-from app.api.routers import alertas, auth, estacoes, me, municipios
-from app.configuracao import intervalo_coleta
+from app.api.routers import alertas, auth, estacoes, interno, me, municipios
+from app.configuracao import intervalo_coleta, token_do_ciclo
 
 # Front servido pelo compose (3000) e pelo `npm run dev` do Vite (5173).
 ORIGENS_CORS_PADRAO = ("http://localhost:3000", "http://localhost:5173")
@@ -37,12 +37,14 @@ def create_app(
     fabrica: Callable[[], Container] = montar_container,
     intervalo: Callable[[], timedelta | None] = intervalo_coleta,
     origens: Sequence[str] | None = None,
+    token_ciclo: Callable[[], str | None] = token_do_ciclo,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         container = fabrica()
         carga_inicial(container)
         app.state.container = container
+        app.state.token_do_ciclo = token_ciclo()
         periodo = intervalo()
         app.state.agendador = criar_agendador(container, periodo) if periodo else None
         if app.state.agendador is not None:
@@ -70,6 +72,7 @@ def create_app(
     app.include_router(municipios.router)
     app.include_router(auth.router)
     app.include_router(me.router)
+    app.include_router(interno.router)
     return app
 
 
