@@ -70,4 +70,48 @@ describe("SavedPlacesCard", () => {
     ).toHaveClass("saved-places-panel");
     expect(screen.getByText("Salve um local")).toBeInTheDocument();
   });
+
+  it("rola a lista automaticamente ao adicionar um local no desktop e no mobile", () => {
+    const scrollTo = vi.fn();
+    HTMLElement.prototype.scrollTo = scrollTo;
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+
+    const { rerender } = render(
+      <SavedPlacesCard
+        places={places.slice(0, 1)}
+        onSave={vi.fn()}
+        onSelect={vi.fn()}
+        onRemove={vi.fn()}
+      />,
+    );
+    rerender(
+      <SavedPlacesCard
+        places={places}
+        onSave={vi.fn()}
+        onSelect={vi.fn()}
+        onRemove={vi.fn()}
+      />,
+    );
+    expect(scrollTo).toHaveBeenLastCalledWith({
+      top: expect.any(Number),
+      behavior: "smooth",
+    });
+
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    rerender(
+      <SavedPlacesCard
+        places={[
+          ...places,
+          { name: "Parque", center: [-23.7, -46.8], zoom: 13 },
+        ]}
+        onSave={vi.fn()}
+        onSelect={vi.fn()}
+        onRemove={vi.fn()}
+      />,
+    );
+    expect(scrollTo).toHaveBeenLastCalledWith({
+      left: expect.any(Number),
+      behavior: "smooth",
+    });
+  });
 });

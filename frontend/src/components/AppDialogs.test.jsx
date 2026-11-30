@@ -108,4 +108,25 @@ describe("diálogos da aplicação", () => {
       await screen.findByText(/Não foi possível confirmar a origem/),
     ).toBeInTheDocument();
   });
+
+  it("não consulta metadados quando AboutDialog está fechado e cancela ao desmontar", async () => {
+    const { rerender, unmount } = render(
+      <AboutDialog open={false} onClose={vi.fn()} />,
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(obterMetadados).not.toHaveBeenCalled();
+
+    let resolveMetadados;
+    obterMetadados.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveMetadados = resolve;
+        }),
+    );
+    rerender(<AboutDialog open onClose={vi.fn()} />);
+    expect(obterMetadados).toHaveBeenCalledOnce();
+    unmount();
+    resolveMetadados({ origem_dados: "simulado" });
+    await Promise.resolve();
+  });
 });
