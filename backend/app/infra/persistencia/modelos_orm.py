@@ -214,3 +214,20 @@ class PreferenciaModelo(Base):
     canal: Mapped[CanalNotificacao] = mapped_column(_enum(CanalNotificacao))
     ativa: Mapped[bool] = mapped_column(Boolean)
     severidade_minima: Mapped[Severidade] = mapped_column(_enum(Severidade))
+
+
+class NotificacaoModelo(Base):
+    """Avisos entregues (#209). Saem junto com o usuário, o local ou o alerta."""
+
+    __tablename__ = "notificacoes"
+    __table_args__ = (
+        Index("ix_notificacoes_local_canal_enviada", "local_id", "canal", "enviada_em"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    usuario_id: Mapped[UUID] = mapped_column(_cascata(_ID_USUARIO), index=True)
+    local_id: Mapped[UUID] = mapped_column(_cascata("locais_salvos.id"))
+    alerta_id: Mapped[UUID] = mapped_column(_cascata("alertas.id"), index=True)
+    canal: Mapped[CanalNotificacao] = mapped_column(_enum(CanalNotificacao))
+    severidade: Mapped[Severidade] = mapped_column(_enum(Severidade))
+    enviada_em: Mapped[datetime] = mapped_column(DataHoraUtc())

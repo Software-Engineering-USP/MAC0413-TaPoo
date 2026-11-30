@@ -122,3 +122,28 @@ Uma revisão nova sai de `uv run alembic revision --autogenerate -m "..."`, roda
 - (+) Um canal novo é um valor a mais em `CanalNotificacao`.
 - (−) Não dá para silenciar só um dos locais. A pessoa pode remover o local ou subir a severidade mínima.
 
+## 8. Avisos por Observer, com registro e limite de frequência
+
+**Contexto.** A issue #209 pede que um alerta novo ou mais grave vire aviso para os donos dos locais salvos no raio da estação, sem acoplar `MonitorarEstacoes` aos canais, sem repetir o mesmo aviso e sem derrubar a coleta quando o envio falha. O plano gratuito do Render suspende o serviço ocioso e, com ele, o agendador.
+
+**Decisão.**
+- `MonitorarEstacoes` publica uma `MudancaDeAlerta` para os `ObservadorDeAlertas` (`backend/app/aplicacao/monitoramento.py`). Só ABERTO e AGRAVADO geram aviso. O ENCERRADO também é publicado, mas `AvisarLocaisAfetados` o ignora.
+- `AvisarLocaisAfetados` (`backend/app/aplicacao/avisos.py`) busca os locais com `LocalSalvoRepositorio.que_contem`. No SQL, o banco filtra por uma caixa de latitude e longitude do tamanho do raio máximo (50 km), e `LocalSalvo.contem` confere a distância exata. Contas suspensas não recebem aviso.
+- Cada pessoa recebe **um aviso por canal e por mudança**, com todos os locais dela afetados, e cada local avisado ganha uma `Notificacao` (tabela `notificacoes`, migração 0005).
+- `LimiteDeAvisos` (`backend/app/dominio/notificacao.py`) olha o último aviso do local naquele canal. O mesmo alerta nunca é avisado de novo com a mesma severidade. Um alerta mais grave que o último aviso sai na hora. Fora isso, há no máximo um aviso por local a cada `AVISO_INTERVALO_HORAS` (padrão 6).
+- Uma falha do canal vai para o log e não é registrada, então não conta como aviso entregue. A falha de um observador também vai para o log, e a coleta segue.
+- Até o #210, o único canal é o `CanalDeLog` (`backend/app/infra/notificacao/log.py`), que escreve o aviso no log do servidor sem o email nem o nome da pessoa.
+- **Operação.** `POST /interno/ciclo`, protegido pelo segredo `CICLO_TOKEN`, agenda um ciclo e responde 202 na hora. O workflow `.github/workflows/ciclo.yml` chama essa rota a cada 15 minutos. A chamada acorda o serviço, e o agendador volta a rodar junto. Uma trava no `Container` impede que a rota e o agendador rodem dois ciclos ao mesmo tempo.
+
+**Por quê.**
+- **Observer** porque já há um segundo canal previsto (#210 e outros) e porque o monitoramento não deve conhecer usuários (ver `docs/relatorio-poo.md`, ficha do Observer).
+- **Um aviso por pessoa** em vez de um por local: duas casas no mesmo raio não devem gerar dois emails iguais.
+- **O registro decide o limite**, e não um estado no alerta: o limite é por local, e um local pode ser afetado por várias estações.
+- **O cron no GitHub Actions** fica versionado com o código e não depende de outro serviço. O job só roda com a variável `CICLO_ATIVO=true` no repositório.
+
+**Consequências.**
+- (+) Um canal novo é uma implementação de `CanalDeNotificacao` passada em `montar_container`. Um interessado novo nos alertas é um `ObservadorDeAlertas`.
+- (−) A entrega é síncrona, dentro do ciclo. Um canal lento atrasa a coleta. Se isso aparecer, o canal pode enfileirar o envio sem mudar o serviço.
+- (−) Se o envio der certo e a gravação do registro falhar, o aviso pode sair de novo. Preferimos um aviso repetido a um aviso perdido.
+- (−) Manter o serviço acordado gasta quase todas as 750 horas mensais do plano gratuito do Render, e os agendamentos do GitHub Actions podem atrasar alguns minutos em horários de pico.
+

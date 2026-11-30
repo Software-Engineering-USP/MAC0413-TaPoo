@@ -18,7 +18,7 @@ from app.infra.persistencia.repositorios_sql import (
 )
 
 URL_POSTGRES = os.getenv("TEST_DATABASE_URL")
-REVISAO_ATUAL = "0004"
+REVISAO_ATUAL = "0005"
 TABELAS_NOVAS = {
     "usuarios",
     "localizacoes",
@@ -26,6 +26,7 @@ TABELAS_NOVAS = {
     "credenciais",
     "sessoes",
     "preferencias_notificacao",
+    "notificacoes",
 }
 
 

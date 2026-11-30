@@ -18,6 +18,7 @@ from app.dominio.geografia import Coordenada
 from app.dominio.local_salvo import LocalSalvo
 from app.dominio.medicao import Medicao, PrevisaoChuva, SerieTemporal
 from app.dominio.normal_climatologica import NormalClimatologica
+from app.dominio.notificacao import Aviso, MudancaDeAlerta, Notificacao
 from app.dominio.periodo import Periodo
 from app.dominio.preferencia import PreferenciaDeNotificacao
 from app.dominio.sessao import Sessao
@@ -158,6 +159,10 @@ class LocalSalvoRepositorio(ABC):
     def remover(self, local_id: UUID) -> bool:
         """Remove o local e a localização dele. Diz se havia algo para remover."""
 
+    @abstractmethod
+    def que_contem(self, coordenada: Coordenada) -> list[LocalSalvo]:
+        """Locais de todos os usuários cujo raio contém o ponto (borda inclusa)."""
+
 
 class HasherDeSenha(ABC):
     """Transforma a senha num hash lento e salgado, e confere uma senha contra ele."""
@@ -229,3 +234,38 @@ class PreferenciaRepositorio(ABC):
     def do_canal(
         self, usuario_id: UUID, canal: CanalNotificacao
     ) -> PreferenciaDeNotificacao | None: ...
+
+
+class NotificacaoRepositorio(ABC):
+    """Avisos já entregues, para não repetir o mesmo aviso e limitar a frequência."""
+
+    @abstractmethod
+    def salvar(self, notificacao: Notificacao) -> None:
+        """O usuário, o local e o alerta da notificação precisam existir."""
+
+    @abstractmethod
+    def ultima_do_local(self, local_id: UUID, canal: CanalNotificacao) -> Notificacao | None:
+        """A notificação mais recente sobre o local por este canal."""
+
+    @abstractmethod
+    def do_usuario(self, usuario_id: UUID) -> list[Notificacao]:
+        """Notificações do usuário, da mais recente para a mais antiga."""
+
+
+class ObservadorDeAlertas(ABC):
+    """Quem reage às mudanças de alerta publicadas por `MonitorarEstacoes` (Observer)."""
+
+    @abstractmethod
+    def ao_mudar(self, mudanca: MudancaDeAlerta) -> None: ...
+
+
+class CanalDeNotificacao(ABC):
+    """Entrega avisos por um meio (email no #210). Cada canal atende um `CanalNotificacao`."""
+
+    @property
+    @abstractmethod
+    def canal(self) -> CanalNotificacao: ...
+
+    @abstractmethod
+    def enviar(self, aviso: Aviso) -> None:
+        """Entrega o aviso ou lança uma exceção; quem chama registra a falha e segue."""

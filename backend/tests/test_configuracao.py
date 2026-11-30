@@ -157,3 +157,44 @@ def test_limite_de_locais_rejeita_valores_invalidos(monkeypatch, tmp_path, valor
 
     with pytest.raises(RuntimeError, match="LOCAIS_POR_USUARIO"):
         configuracao.limite_de_locais()
+
+
+def test_intervalo_entre_avisos_padrao_valor_e_zero(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(configuracao, "_ARQUIVO_ENV", tmp_path / "ausente")
+    monkeypatch.delenv("AVISO_INTERVALO_HORAS", raising=False)
+    assert configuracao.intervalo_entre_avisos() == timedelta(hours=6)
+
+    monkeypatch.setenv("AVISO_INTERVALO_HORAS", "1.5")
+    assert configuracao.intervalo_entre_avisos() == timedelta(minutes=90)
+
+    monkeypatch.setenv("AVISO_INTERVALO_HORAS", "0")
+    assert configuracao.intervalo_entre_avisos() == timedelta(0)
+
+
+@pytest.mark.parametrize("valor", ["invalido", "-1", "nan", "inf"])
+def test_intervalo_entre_avisos_rejeita_valores_invalidos(monkeypatch, tmp_path, valor) -> None:
+    monkeypatch.setattr(configuracao, "_ARQUIVO_ENV", tmp_path / "ausente")
+    monkeypatch.setenv("AVISO_INTERVALO_HORAS", valor)
+
+    with pytest.raises(RuntimeError, match="AVISO_INTERVALO_HORAS"):
+        configuracao.intervalo_entre_avisos()
+
+
+def test_token_do_ciclo_ausente_ou_valido(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(configuracao, "_ARQUIVO_ENV", tmp_path / "ausente")
+    monkeypatch.delenv("CICLO_TOKEN", raising=False)
+    assert configuracao.token_do_ciclo() is None
+
+    monkeypatch.setenv("CICLO_TOKEN", "  ")
+    assert configuracao.token_do_ciclo() is None
+
+    monkeypatch.setenv("CICLO_TOKEN", " " + "a" * 32 + " ")
+    assert configuracao.token_do_ciclo() == "a" * 32
+
+
+def test_token_do_ciclo_curto_e_recusado(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(configuracao, "_ARQUIVO_ENV", tmp_path / "ausente")
+    monkeypatch.setenv("CICLO_TOKEN", "curto")
+
+    with pytest.raises(RuntimeError, match="CICLO_TOKEN"):
+        configuracao.token_do_ciclo()

@@ -5,8 +5,9 @@ por `FonteAna`, muda só este arquivo.
 """
 
 import os
+import threading
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Annotated
 
@@ -14,6 +15,7 @@ from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.aplicacao.autenticacao import Autenticacao
+from app.aplicacao.avisos import AvisarLocaisAfetados
 from app.aplicacao.chuva_mensal import CompararChuvaComNormal
 from app.aplicacao.coleta import ColetarMedicoes
 from app.aplicacao.consulta import ConsultarDados
@@ -22,6 +24,7 @@ from app.aplicacao.locais_salvos import GerenciarLocaisSalvos
 from app.aplicacao.monitoramento import MonitorarEstacoes
 from app.aplicacao.portas import (
     AlertaRepositorio,
+    CanalDeNotificacao,
     CredencialRepositorio,
     EstacaoRepositorio,
     FonteDadosHidrologicos,
@@ -30,6 +33,7 @@ from app.aplicacao.portas import (
     LocalSalvoRepositorio,
     MedicaoRepositorio,
     NormaisClimatologicas,
+    NotificacaoRepositorio,
     PreferenciaRepositorio,
     RegraRepositorio,
     SessaoRepositorio,
@@ -41,6 +45,7 @@ from app.configuracao import (
     base_url_ana,
     credenciais_ana,
     duracao_sessao,
+    intervalo_entre_avisos,
     limite_de_locais,
     timeout_ana,
     tipo_repositorio,
@@ -48,6 +53,7 @@ from app.configuracao import (
 )
 from app.dominio.alerta import RegraAlerta
 from app.dominio.enums import OrigemDados
+from app.dominio.notificacao import LimiteDeAvisos
 from app.dominio.tempo import agora_utc
 from app.dominio.usuario import Usuario
 from app.infra.agendador import AgendadorColeta
@@ -60,12 +66,14 @@ from app.infra.memoria.repositorios import (
     EstacaoRepositorioMemoria,
     LocalSalvoRepositorioMemoria,
     MedicaoRepositorioMemoria,
+    NotificacaoRepositorioMemoria,
     PreferenciaRepositorioMemoria,
     RegraRepositorioMemoria,
     SessaoRepositorioMemoria,
     UsuarioRepositorioMemoria,
 )
 from app.infra.normais.inmet import NormaisInmet
+from app.infra.notificacao.log import CanalDeLog
 from app.infra.persistencia.repositorios_sql import (
     AlertaRepositorioSql,
     BancoDeDados,
@@ -73,6 +81,7 @@ from app.infra.persistencia.repositorios_sql import (
     EstacaoRepositorioSql,
     LocalSalvoRepositorioSql,
     MedicaoRepositorioSql,
+    NotificacaoRepositorioSql,
     PreferenciaRepositorioSql,
     SessaoRepositorioSql,
     UsuarioRepositorioSql,
@@ -92,6 +101,8 @@ class Container:
     relogio: Callable[[], datetime]
     carregar_na_inicializacao: bool = True
     origem_dados: OrigemDados = OrigemDados.REAL
+    # O agendador e `POST /interno/ciclo` podem pedir um ciclo ao mesmo tempo.
+    trava_do_ciclo: threading.Lock = field(default_factory=threading.Lock)
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,6 +116,7 @@ class Repositorios:
     credenciais: CredencialRepositorio
     sessoes: SessaoRepositorio
     preferencias: PreferenciaRepositorio
+    notificacoes: NotificacaoRepositorio
 
 
 def criar_fonte(relogio: Callable[[], datetime] = agora_utc) -> FonteDadosHidrologicos:
@@ -141,16 +153,18 @@ def criar_repositorios(
     if (tipo or tipo_repositorio()) == "sql":
         return repositorios_sql(BancoDeDados(url or url_banco()), regras)
     usuarios = UsuarioRepositorioMemoria()
+    locais = LocalSalvoRepositorioMemoria(usuarios)
     return Repositorios(
         EstacaoRepositorioMemoria(),
         MedicaoRepositorioMemoria(),
         AlertaRepositorioMemoria(),
         RegraRepositorioMemoria(regras),
         usuarios,
-        LocalSalvoRepositorioMemoria(usuarios),
+        locais,
         CredencialRepositorioMemoria(usuarios),
         SessaoRepositorioMemoria(usuarios),
         PreferenciaRepositorioMemoria(usuarios),
+        NotificacaoRepositorioMemoria(usuarios, locais),
     )
 
 
@@ -167,6 +181,7 @@ def repositorios_sql(banco: BancoDeDados, regras: Iterable[RegraAlerta] = ()) ->
         CredencialRepositorioSql(banco),
         SessaoRepositorioSql(banco),
         PreferenciaRepositorioSql(banco),
+        NotificacaoRepositorioSql(banco),
     )
 
 
@@ -179,6 +194,7 @@ def montar_container(
     hasher: HasherDeSenha | None = None,
     duracao_da_sessao: timedelta | None = None,
     limite_de_locais_por_usuario: int | None = None,
+    canais: Iterable[CanalDeNotificacao] | None = None,
 ) -> Container:
     if fonte is None:
         fonte = criar_fonte(relogio)
@@ -187,12 +203,24 @@ def montar_container(
     repositorios = repositorios or criar_repositorios(regras=fonte.regras_iniciais())
     if fonte.origem_dados is OrigemDados.REAL:
         repositorios.estacoes.remover_varias(CODIGOS_ESTACOES_SIMULADAS)
+    avisar = AvisarLocaisAfetados(
+        repositorios.estacoes,
+        repositorios.locais,
+        repositorios.usuarios,
+        repositorios.preferencias,
+        repositorios.notificacoes,
+        # O email de verdade chega com o #210; até lá, os avisos vão para o log.
+        [CanalDeLog()] if canais is None else canais,
+        limite=LimiteDeAvisos(intervalo_entre_avisos()),
+        relogio=relogio,
+    )
     monitorar = MonitorarEstacoes(
         repositorios.medicoes,
         repositorios.regras,
         repositorios.alertas,
         fonte_previsao=fonte_previsao,
         relogio=relogio,
+        observadores=[avisar],
     )
     coletar = ColetarMedicoes(
         fonte,
@@ -246,14 +274,21 @@ def carga_inicial(container: Container) -> None:
         executar_ciclo(container)
 
 
-def executar_ciclo(container: Container) -> int:
+def executar_ciclo(container: Container, *, esperar: bool = True) -> int | None:
     """Coleta as estações monitoradas e reavalia os alertas, sem sincronizar inventário.
 
-    Aproveita o ciclo para apagar as sessões de login vencidas.
+    Os alertas que mudam geram os avisos dos locais salvos (`AvisarLocaisAfetados`). O
+    ciclo também apaga as sessões de login vencidas. Dois ciclos nunca rodam juntos: com
+    `esperar=False`, devolve `None` na hora se outro ciclo está em andamento.
     """
-    coletadas = container.coletar.executar_todas()
-    container.autenticacao.limpar_sessoes_expiradas()
-    return coletadas
+    if not container.trava_do_ciclo.acquire(blocking=esperar):
+        return None
+    try:
+        coletadas = container.coletar.executar_todas()
+        container.autenticacao.limpar_sessoes_expiradas()
+        return coletadas
+    finally:
+        container.trava_do_ciclo.release()
 
 
 def criar_agendador(container: Container, intervalo: timedelta) -> AgendadorColeta:

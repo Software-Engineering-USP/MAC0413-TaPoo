@@ -411,3 +411,15 @@ class PreferenciaOut(BaseModel):
             severidade_minima=preferencia.severidade_minima,
             severidade_minima_rotulo=preferencia.severidade_minima.rotulo,
         )
+
+
+class CicloOut(BaseModel):
+    """Resposta de `POST /interno/ciclo`: o ciclo foi agendado ou já estava rodando."""
+
+    ciclo: Annotated[
+        str,
+        Field(
+            description="`agendado` (roda logo após a resposta) ou `em_andamento`.",
+            pattern="^(agendado|em_andamento)$",
+        ),
+    ]
