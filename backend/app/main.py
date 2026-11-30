@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.dependencias import Container, carga_inicial, criar_agendador, montar_container
 from app.api.erros import registrar_handlers
-from app.api.routers import alertas, auth, estacoes, interno, me, municipios
+from app.api.routers import alertas, auth, estacoes, interno, me, municipios, notificacoes
 from app.configuracao import intervalo_coleta, token_do_ciclo
 
 # Front servido pelo compose (3000) e pelo `npm run dev` do Vite (5173).
@@ -73,6 +73,7 @@ def create_app(
     app.include_router(auth.router)
     app.include_router(me.router)
     app.include_router(interno.router)
+    app.include_router(notificacoes.router)
     return app
 
 

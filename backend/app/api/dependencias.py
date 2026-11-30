@@ -38,18 +38,22 @@ from app.aplicacao.portas import (
     PreferenciaRepositorio,
     RegraRepositorio,
     SessaoRepositorio,
+    TokensDeDescadastro,
     UsuarioRepositorio,
 )
-from app.aplicacao.preferencias import GerenciarPreferencias
+from app.aplicacao.preferencias import Descadastrar, GerenciarPreferencias
 from app.aplicacao.sincronizacao import SincronizarEstacoes
 from app.configuracao import (
+    ConfigEmail,
     arquivo_cenario_simulado,
     arquivo_regras,
     base_url_ana,
+    configuracao_email,
     credenciais_ana,
     duracao_sessao,
     intervalo_entre_avisos,
     limite_de_locais,
+    segredo_descadastro,
     timeout_ana,
     tipo_repositorio,
     url_banco,
@@ -83,6 +87,7 @@ from app.infra.memoria.repositorios import (
     UsuarioRepositorioMemoria,
 )
 from app.infra.normais.inmet import NormaisInmet
+from app.infra.notificacao.email import CanalEmail, EnviadorSmtp
 from app.infra.notificacao.log import CanalDeLog
 from app.infra.persistencia.repositorios_sql import (
     AlertaRepositorioSql,
@@ -97,6 +102,7 @@ from app.infra.persistencia.repositorios_sql import (
     UsuarioRepositorioSql,
 )
 from app.infra.seguranca.argon2 import HasherArgon2
+from app.infra.seguranca.tokens import TokensDeDescadastroHmac
 
 logger = logging.getLogger(__name__)
 
@@ -113,6 +119,8 @@ class Container:
     relogio: Callable[[], datetime]
     carregar_na_inicializacao: bool = True
     origem_dados: OrigemDados = OrigemDados.REAL
+    # Descadastro dos avisos pelo link do email; `None` sem `DESCADASTRO_SEGREDO`.
+    descadastro: Descadastrar | None = None
     # Estações com regra de alerta; o ciclo confere se a fonte as conhece.
     codigos_com_regra: frozenset[int] = frozenset()
     # Códigos de regra que a fonte não conhece: avisados uma vez, sem nova consulta.
@@ -224,6 +232,35 @@ def repositorios_sql(banco: BancoDeDados, regras: Iterable[RegraAlerta] = ()) ->
     )
 
 
+FONTES_DOS_DADOS = {
+    OrigemDados.REAL: "Agência Nacional de Águas (ANA), com previsão de chuva da Open-Meteo",
+    OrigemDados.SIMULADO: "dados simulados de demonstração, que não são medições reais",
+}
+
+
+def criar_canais(origem: OrigemDados, config: ConfigEmail | None) -> list[CanalDeNotificacao]:
+    """Email por SMTP quando configurado; senão, os avisos só vão para o log."""
+    if config is None:
+        return [CanalDeLog()]
+    enviador = EnviadorSmtp(
+        config.host,
+        config.porta,
+        config.remetente,
+        usuario=config.usuario,
+        senha=config.senha,
+        seguranca=config.seguranca,
+    )
+    return [
+        CanalEmail(
+            enviador,
+            TokensDeDescadastroHmac(config.segredo_descadastro),
+            url_app=config.url_app,
+            url_api=config.url_api,
+            fonte_dos_dados=FONTES_DOS_DADOS[origem],
+        )
+    ]
+
+
 def montar_container(
     fonte: FonteDadosHidrologicos | None = None,
     relogio: Callable[[], datetime] = agora_utc,
@@ -234,6 +271,7 @@ def montar_container(
     duracao_da_sessao: timedelta | None = None,
     limite_de_locais_por_usuario: int | None = None,
     canais: Iterable[CanalDeNotificacao] | None = None,
+    tokens_descadastro: TokensDeDescadastro | None = None,
 ) -> Container:
     if fonte is None:
         fonte = criar_fonte(relogio)
@@ -251,8 +289,7 @@ def montar_container(
         repositorios.usuarios,
         repositorios.preferencias,
         repositorios.notificacoes,
-        # O email de verdade chega com o #210; até lá, os avisos vão para o log.
-        [CanalDeLog()] if canais is None else canais,
+        criar_canais(fonte.origem_dados, configuracao_email()) if canais is None else canais,
         limite=LimiteDeAvisos(intervalo_entre_avisos()),
         relogio=relogio,
     )
@@ -304,10 +341,20 @@ def montar_container(
         ),
         preferencias=GerenciarPreferencias(repositorios.preferencias),
         relogio=relogio,
+        descadastro=_criar_descadastro(repositorios, tokens_descadastro),
         carregar_na_inicializacao=fonte.carregar_na_inicializacao,
         origem_dados=fonte.origem_dados,
         codigos_com_regra=frozenset(regra.codigo_estacao for regra in regras),
     )
+
+
+def _criar_descadastro(
+    repositorios: Repositorios, tokens: TokensDeDescadastro | None
+) -> Descadastrar | None:
+    if tokens is None:
+        segredo = segredo_descadastro()
+        tokens = TokensDeDescadastroHmac(segredo) if segredo else None
+    return Descadastrar(repositorios.preferencias, tokens) if tokens else None
 
 
 def carga_inicial(container: Container) -> None:

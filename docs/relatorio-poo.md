@@ -228,6 +228,12 @@ exemplo pelas cotas das estações-piloto reais. O contrato comum é exercitado 
 | Trade-off | O restante do sistema recebe modelos próprios e pode usar outra fonte; o adaptador precisa acompanhar mudanças no formato externo. |
 | Onde fica | Porta em `backend/app/aplicacao/portas.py`; adaptadores em `backend/app/infra/fontes/`. |
 
+O mesmo padrão aparece nos avisos: `CanalEmail` adapta a porta `CanalDeNotificacao`
+ao SMTP (`backend/app/infra/notificacao/email.py`), e `TokensDeDescadastroHmac`
+adapta `TokensDeDescadastro` ao HMAC da biblioteca padrão. O serviço de avisos não sabe
+que existe SMTP, e o `CanalDeLog` ocupa o lugar do email quando ele não está
+configurado (`docs/decisoes.md`, decisão 9).
+
 ### Injeção de dependências e Composition Root
 
 | Ficha | Descrição |

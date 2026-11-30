@@ -281,8 +281,36 @@ per channel and alert change, listing all their affected places, only if the
 preference for that channel is on and the severity reaches its minimum. The same
 alert is never notified twice at the same severity, and each place gets at most one
 notice every `AVISO_INTERVALO_HORAS` hours (default `6`) unless the severity rises.
-Until the email channel exists (#210), notices are written to the server log. See
-`docs/decisoes.md`, decision 8.
+Notices go out by email over SMTP (#210) when it is configured, and to the server log
+otherwise. See `docs/decisoes.md`, decisions 8 and 9.
+
+#### Email channel
+
+The app starts normally without email settings: notices are only logged. Setting
+`SMTP_HOST` (or `CANAL_EMAIL=smtp`) turns email on, and then these are required:
+
+| Variable | Meaning |
+|---|---|
+| `SMTP_HOST`, `SMTP_PORTA` | SMTP server; the port defaults to 587 (`starttls`) or 465 (`ssl`) |
+| `SMTP_SEGURANCA` | `starttls` (default), `ssl` or `nenhuma` (local test servers only) |
+| `SMTP_USUARIO`, `SMTP_SENHA` | Login, if the server asks for one |
+| `SMTP_REMETENTE` | Sender address, e.g. `avisos@your-domain` |
+| `APP_URL` | Frontend URL, for the link to the station page |
+| `API_URL_PUBLICA` | Public API URL, for the unsubscribe link |
+| `DESCADASTRO_SEGREDO` | Secret (32+ characters) that signs the unsubscribe links |
+
+`CANAL_EMAIL=log` keeps email off even with `SMTP_HOST` set. Any SMTP provider works
+(Brevo, Mailgun, SES, or Gmail with an app password). For a local test, a fake SMTP
+server such as [Mailpit](https://mailpit.axllent.org/) receives the messages:
+`SMTP_HOST=localhost`, `SMTP_PORTA=1025`, `SMTP_SEGURANCA=nenhuma`.
+
+Each email lists the affected places with their distance to the station, the
+severity, the station, the time of the evaluation, the data source, a link to the
+station in the app and the Civil Defense disclaimer. It also carries a signed
+unsubscribe link (`/notificacoes/descadastro?token=...`) and the `List-Unsubscribe`
+headers, so mail clients show a one-click "unsubscribe" button. Opening the link shows
+a confirmation button instead of unsubscribing at once, because some mail scanners
+open every link. Without `DESCADASTRO_SEGREDO`, the unsubscribe page answers 404.
 
 The response formats, with parameters, fields and examples, are in
 `docs/contrato-api.md`. The same examples, complete, are in `frontend/src/mocks/*.json`
