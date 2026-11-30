@@ -1,3 +1,6 @@
+from uuid import UUID
+
+
 class ErroAplicacao(Exception):
     """Base dos erros que a camada de API traduz em respostas HTTP."""
 
@@ -17,6 +20,18 @@ class MunicipioNaoEncontrado(RecursoNaoEncontrado):
         super().__init__(f"nenhuma estação encontrada em {municipio}/{uf.upper()}")
         self.uf = uf
         self.municipio = municipio
+
+
+class UsuarioNaoEncontrado(RecursoNaoEncontrado):
+    def __init__(self, usuario_id: UUID) -> None:
+        super().__init__(f"usuário {usuario_id} não encontrado")
+        self.usuario_id = usuario_id
+
+
+class EmailJaCadastrado(ErroAplicacao):
+    def __init__(self, email: str) -> None:
+        super().__init__(f"já existe uma conta com o email {email}")
+        self.email = email
 
 
 class EstacaoSemChuva(ErroAplicacao):

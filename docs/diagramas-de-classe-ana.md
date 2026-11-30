@@ -494,6 +494,20 @@ classDiagram
       <<interface>>
       +da_estacao(codigo: int) list~RegraAlerta~
     }
+    class UsuarioRepositorio {
+      <<interface>>
+      +salvar(usuario: Usuario)
+      +por_id(id: UUID) Usuario
+      +por_email(email: str) Usuario
+      +remover(id: UUID) bool
+    }
+    class LocalSalvoRepositorio {
+      <<interface>>
+      +salvar(local: LocalSalvo)
+      +por_id(id: UUID) LocalSalvo
+      +do_usuario(usuario_id: UUID) list~LocalSalvo~
+      +remover(id: UUID) bool
+    }
     class SincronizarEstacoes {
       +executar(filtro: FiltroEstacoes) int
     }
@@ -601,5 +615,6 @@ sequenceDiagram
   modelo inicial; adicioná-los é criar um novo método no adaptador + nova subclasse de `Medicao`
   se for uma grandeza nova.
 - **Contas de usuário** (ver `docs/class-diagrams.md`, diagrama 2) são independentes da ANA e
-  podem ser acopladas depois via `Estacao`/`Coordenada`. Os usuários apenas consultam dados e
-  recebem alertas; não há envio de relatos nem contribuição de dados por parte deles.
+  se ligam a ela pela `Coordenada`: um `LocalSalvo` acompanha as estações dentro do seu raio.
+  Os usuários apenas consultam dados e recebem alertas; não há envio de relatos nem
+  contribuição de dados por parte deles.

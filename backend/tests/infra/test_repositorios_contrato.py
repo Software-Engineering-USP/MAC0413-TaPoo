@@ -1,16 +1,12 @@
 """Mesmo contrato para os repositórios em memória e SQL (#112).
 
 Cada teste roda contra: memória, SQLite em memória e, se `TEST_DATABASE_URL` estiver
-definida (como no CI), um Postgres de verdade.
+definida (como no CI), um Postgres de verdade. A fixture `repos` está em `conftest.py`.
 """
 
-import os
-from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta, timezone
 
-import pytest
-
-from app.api.dependencias import Repositorios, criar_repositorios, repositorios_sql
+from app.api.dependencias import Repositorios, repositorios_sql
 from app.aplicacao.filtros import FiltroEstacoes
 from app.dominio.alerta import Alerta, FatorAvaliacao
 from app.dominio.enums import (
@@ -30,29 +26,6 @@ from app.infra.persistencia.repositorios_sql import BancoDeDados
 
 T0 = datetime(2026, 1, 1, 12, tzinfo=UTC)
 EM_VOLTA_DE_T0 = Periodo(T0 - timedelta(minutes=30), T0 + timedelta(minutes=30))
-URL_POSTGRES = os.getenv("TEST_DATABASE_URL")
-
-IMPLEMENTACOES = [
-    "memoria",
-    "sqlite",
-    pytest.param(
-        "postgres",
-        marks=pytest.mark.skipif(not URL_POSTGRES, reason="TEST_DATABASE_URL não definida"),
-    ),
-]
-
-
-@pytest.fixture(params=IMPLEMENTACOES)
-def repos(request) -> Iterator[Repositorios]:
-    if request.param == "memoria":
-        yield criar_repositorios("memoria")
-        return
-    url = "sqlite://" if request.param == "sqlite" else URL_POSTGRES
-    banco = BancoDeDados(url)
-    banco.apagar_tabelas()  # cada teste começa com o banco vazio
-    yield repositorios_sql(banco)
-    banco.apagar_tabelas()
-    banco.engine.dispose()
 
 
 def estacao(codigo: int, uf: str = "SP", municipio: str = "São Paulo", **kw) -> Estacao:

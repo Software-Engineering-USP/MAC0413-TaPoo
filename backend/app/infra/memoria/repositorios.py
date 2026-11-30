@@ -5,22 +5,28 @@ reinicia; a troca por repositórios SQL não muda serviços nem rotas.
 """
 
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from copy import deepcopy
 from datetime import datetime
 from uuid import UUID
 
+from app.aplicacao.erros import EmailJaCadastrado, UsuarioNaoEncontrado
 from app.aplicacao.filtros import FiltroEstacoes
 from app.aplicacao.portas import (
     AlertaRepositorio,
     EstacaoRepositorio,
+    LocalSalvoRepositorio,
     MedicaoRepositorio,
     RegraRepositorio,
+    UsuarioRepositorio,
 )
 from app.dominio.alerta import Alerta, RegraAlerta
 from app.dominio.enums import Grandeza, OrigemDado
 from app.dominio.estacao import Estacao
+from app.dominio.local_salvo import LocalSalvo
 from app.dominio.medicao import Medicao, SerieTemporal
 from app.dominio.periodo import Periodo
+from app.dominio.usuario import Usuario, normalizar_email
 
 ChaveMedicao = tuple[int, Grandeza, datetime, OrigemDado]
 
@@ -117,3 +123,65 @@ class RegraRepositorioMemoria(RegraRepositorio):
 
     def da_estacao(self, codigo: int) -> list[RegraAlerta]:
         return list(self._por_estacao.get(codigo, []))
+
+
+class UsuarioRepositorioMemoria(UsuarioRepositorio):
+    """Guarda cópias, como o banco: alterar um usuário lido não muda o que está salvo."""
+
+    def __init__(self) -> None:
+        self._por_id: dict[UUID, Usuario] = {}
+        # Quem guarda dados do usuário (os locais salvos) apaga a sua parte junto,
+        # como o ON DELETE CASCADE do banco.
+        self._ao_remover: list[Callable[[UUID], None]] = []
+
+    def salvar(self, usuario: Usuario) -> None:
+        outro = self.por_email(usuario.email)
+        if outro is not None and outro.id != usuario.id:
+            raise EmailJaCadastrado(usuario.email)
+        self._por_id[usuario.id] = deepcopy(usuario)
+
+    def por_id(self, usuario_id: UUID) -> Usuario | None:
+        return deepcopy(self._por_id.get(usuario_id))
+
+    def por_email(self, email: str) -> Usuario | None:
+        email = normalizar_email(email)
+        return deepcopy(next((u for u in self._por_id.values() if u.email == email), None))
+
+    def remover(self, usuario_id: UUID) -> bool:
+        if self._por_id.pop(usuario_id, None) is None:
+            return False
+        for remover_dependentes in self._ao_remover:
+            remover_dependentes(usuario_id)
+        return True
+
+    def existe(self, usuario_id: UUID) -> bool:
+        return usuario_id in self._por_id
+
+    def ao_remover(self, callback: Callable[[UUID], None]) -> None:
+        self._ao_remover.append(callback)
+
+
+class LocalSalvoRepositorioMemoria(LocalSalvoRepositorio):
+    def __init__(self, usuarios: UsuarioRepositorioMemoria) -> None:
+        self._usuarios = usuarios
+        self._por_id: dict[UUID, LocalSalvo] = {}
+        usuarios.ao_remover(self._remover_do_usuario)
+
+    def salvar(self, local: LocalSalvo) -> None:
+        if not self._usuarios.existe(local.usuario_id):
+            raise UsuarioNaoEncontrado(local.usuario_id)
+        self._por_id[local.id] = deepcopy(local)
+
+    def por_id(self, local_id: UUID) -> LocalSalvo | None:
+        return deepcopy(self._por_id.get(local_id))
+
+    def do_usuario(self, usuario_id: UUID) -> list[LocalSalvo]:
+        locais = [deepcopy(x) for x in self._por_id.values() if x.usuario_id == usuario_id]
+        return sorted(locais, key=lambda x: (x.criado_em, x.id))
+
+    def remover(self, local_id: UUID) -> bool:
+        return self._por_id.pop(local_id, None) is not None
+
+    def _remover_do_usuario(self, usuario_id: UUID) -> None:
+        for local in [x for x in self._por_id.values() if x.usuario_id == usuario_id]:
+            del self._por_id[local.id]
