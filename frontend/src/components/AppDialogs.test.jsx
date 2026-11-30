@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AboutDialog, ConfirmDialog, SavePlaceDialog } from "./AppDialogs";
 
@@ -104,10 +104,8 @@ describe("diálogos da aplicação", () => {
       }),
     );
     render(<AboutDialog open onClose={vi.fn()} />);
-    await waitFor(() =>
-      expect(
-        screen.getByText(/Não foi possível confirmar a origem/),
-      ).toBeInTheDocument(),
-    );
+    expect(
+      await screen.findByText(/Não foi possível confirmar a origem/),
+    ).toBeInTheDocument();
   });
 });
