@@ -101,9 +101,13 @@ vi.mock("./components/MobileNavigation", () => ({
   ),
 }));
 vi.mock("./components/AppDialogs", () => ({
-  SavePlaceDialog: ({ open, onSubmit, onNameChange }) =>
+  SavePlaceDialog: ({ open, mode, onSubmit, onNameChange, onRadiusChange }) =>
     open ? (
       <form aria-label="salvar">
+        <span>Modo: {mode}</span>
+        <button type="button" onClick={() => onRadiusChange(20)}>
+          Raio de 20 km
+        </button>
         <button type="button" onClick={() => onNameChange("Casa")}>
           Definir nome
         </button>
@@ -133,6 +137,15 @@ function DashboardProbe() {
       <button onClick={() => context.onRequestRemovePlace(0)}>
         Pedir remoção
       </button>
+      <button onClick={() => context.onEditSavedPlace(context.savedPlaces[0])}>
+        Pedir edição
+      </button>
+      <span>
+        Locais:{" "}
+        {context.savedPlaces
+          .map((place) => `${place.name}/${place.raioKm ?? "padrão"}`)
+          .join(", ")}
+      </span>
       <button onClick={context.onCloseInfoSheet}>Fechar informações</button>
       <button onClick={() => context.onOpenStation(7)}>Ir para estação</button>
       <button onClick={() => navigate("/informacoes")}>
@@ -172,6 +185,7 @@ function renderApp(initialEntry = "/") {
 
 describe("App shell", () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
     localStorage.clear();
     mapFlight.mockClear();
     session.value = {
@@ -416,5 +430,46 @@ describe("App shell", () => {
     expect(
       screen.getByText("Próximas de Praia em -23.9,-46.3"),
     ).toBeInTheDocument();
+  });
+
+  describe("raio e edição dos locais salvos", () => {
+    const praia = { name: "Praia", center: [-23.5, -46.6], zoom: 12 };
+
+    it("salva um local novo com o raio escolhido", async () => {
+      localStorage.setItem("aquaWatchSavedPlaces", JSON.stringify([praia]));
+      renderApp();
+      fireEvent.click(screen.getByText("Pedir para salvar"));
+      expect(screen.getByText("Modo: novo")).toBeInTheDocument();
+      fireEvent.click(screen.getByText("Definir nome"));
+      fireEvent.click(screen.getByText("Raio de 20 km"));
+      fireEvent.click(screen.getByText("Salvar local"));
+
+      expect(
+        await screen.findByText("Locais: Praia/padrão, Casa/20"),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("form", { name: "salvar" })).toBeNull();
+    });
+
+    it("edita o nome e o raio de um local", async () => {
+      localStorage.setItem("aquaWatchSavedPlaces", JSON.stringify([praia]));
+      renderApp();
+      fireEvent.click(screen.getByText("Pedir edição"));
+      expect(screen.getByText("Modo: editar")).toBeInTheDocument();
+      fireEvent.click(screen.getByText("Definir nome"));
+      fireEvent.click(screen.getByText("Raio de 20 km"));
+      fireEvent.click(screen.getByText("Salvar local"));
+
+      expect(await screen.findByText("Locais: Casa/20")).toBeInTheDocument();
+      const [salvo] = JSON.parse(localStorage.getItem("aquaWatchSavedPlaces"));
+      expect(salvo).toMatchObject({ name: "Casa", raioKm: 20, zoom: 12 });
+    });
+
+    it("remove o local confirmado", async () => {
+      localStorage.setItem("aquaWatchSavedPlaces", JSON.stringify([praia]));
+      renderApp();
+      fireEvent.click(screen.getByText("Pedir remoção"));
+      fireEvent.click(screen.getByText("Confirmar remoção"));
+      expect(await screen.findByText(/^Locais:\s*$/)).toBeInTheDocument();
+    });
   });
 });

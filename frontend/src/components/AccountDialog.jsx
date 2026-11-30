@@ -390,9 +390,8 @@ export default function AccountDialog({
               {tituloDoDialogo(account, sessionNeedsRecovery)}
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-slate-600">
-              Entre ou crie uma conta para acessar os recursos pessoais do
-              AquaWatch. Os locais salvos continuam neste navegador por
-              enquanto.
+              Entre ou crie uma conta para guardar seus locais salvos e vê-los
+              em qualquer dispositivo.
             </p>
           </div>
           <button

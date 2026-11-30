@@ -12,6 +12,8 @@ export default function SavedPlacesCard({
   onSelect,
   onRemove,
   onShowNearby,
+  onEdit,
+  savedPlacesState,
   variant = "sidebar",
 }) {
   const listRef = useRef(null);
@@ -58,6 +60,9 @@ export default function SavedPlacesCard({
           >
             Meus Locais Salvos
           </h2>
+          {savedPlacesState?.modo === "conta" && (
+            <span className="saved-places-account-badge">Na sua conta</span>
+          )}
         </div>
         <button
           type="button"
@@ -67,6 +72,8 @@ export default function SavedPlacesCard({
           + Salvar Local
         </button>
       </div>
+
+      <SavedPlacesNotices state={savedPlacesState} />
 
       <div
         ref={listRef}
@@ -111,6 +118,20 @@ export default function SavedPlacesCard({
                   ></i>
                 </button>
               )}
+              {onEdit && (
+                <button
+                  type="button"
+                  onClick={() => onEdit(place)}
+                  className="saved-place-edit text-slate-400 hover:text-sky-700 p-1.5 rounded-lg hover:bg-sky-50 transition"
+                  aria-label={`Editar ${place.name}`}
+                  title="Editar nome e raio"
+                >
+                  <i
+                    className="fa-solid fa-pen text-[11px]"
+                    aria-hidden="true"
+                  ></i>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => onRemove(index)}
@@ -140,5 +161,65 @@ export default function SavedPlacesCard({
         </button>
       </div>
     </section>
+  );
+}
+
+/** Carregamento, erros e a oferta de importar os locais do navegador para a conta. */
+function SavedPlacesNotices({ state }) {
+  if (!state) return null;
+  const { estado, erro, limparErro, importacao } = state;
+  const pendentes = importacao?.pendentes ?? 0;
+
+  return (
+    <>
+      {estado === "carregando" && (
+        <output className="saved-places-notice">
+          <i className="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
+          Carregando os locais da sua conta…
+        </output>
+      )}
+      {erro && (
+        <div
+          className="saved-places-notice saved-places-notice-error"
+          role="alert"
+        >
+          <span>{erro}</span>
+          <button
+            type="button"
+            onClick={limparErro}
+            aria-label="Fechar aviso"
+            title="Fechar aviso"
+          >
+            <i className="fa-solid fa-xmark" aria-hidden="true"></i>
+          </button>
+        </div>
+      )}
+      {pendentes > 0 && (
+        <div className="saved-places-notice saved-places-import">
+          <span>
+            {pendentes === 1
+              ? "Você tem 1 local salvo só neste navegador."
+              : `Você tem ${pendentes} locais salvos só neste navegador.`}{" "}
+            Quer levá-los para a sua conta?
+          </span>
+          <span className="saved-places-import-actions">
+            <button
+              type="button"
+              onClick={() => void importacao.importar()}
+              disabled={importacao.importando}
+            >
+              {importacao.importando ? "Importando…" : "Importar"}
+            </button>
+            <button
+              type="button"
+              onClick={importacao.dispensar}
+              disabled={importacao.importando}
+            >
+              Agora não
+            </button>
+          </span>
+        </div>
+      )}
+    </>
   );
 }

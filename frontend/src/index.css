@@ -702,6 +702,75 @@ body {
   padding: 0.375rem;
 }
 
+.saved-place-edit {
+  flex-shrink: 0;
+  margin-left: 0.25rem;
+}
+
+.saved-places-account-badge {
+  border-radius: 9999px;
+  background: #e0f2fe;
+  padding: 0.1rem 0.5rem;
+  color: #075985;
+  font-size: 0.625rem;
+  font-weight: 700;
+}
+
+.saved-places-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+  margin-bottom: 0.6rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  padding: 0.5rem 0.65rem;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 0.72rem;
+  line-height: 1.35;
+}
+
+.saved-places-notice-error {
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.saved-places-notice-error button {
+  flex-shrink: 0;
+  padding: 0.15rem 0.3rem;
+}
+
+.saved-places-import {
+  border-color: #bae6fd;
+  background: #f0f9ff;
+  color: #075985;
+}
+
+.saved-places-import-actions {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.saved-places-import-actions button {
+  border-radius: 0.5rem;
+  padding: 0.25rem 0.6rem;
+  font-weight: 600;
+}
+
+.saved-places-import-actions button:first-child {
+  background: #0369a1;
+  color: white;
+}
+
+.saved-places-import-actions button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
 .saved-place-details {
   min-width: 0;
 }
