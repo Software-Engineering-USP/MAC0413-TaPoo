@@ -172,25 +172,67 @@ describe("useLocaisSalvos", () => {
     ).toHaveLength(2);
   });
 
-  it("importação parcial informa quantos entraram e não volta a oferecer", async () => {
+  it("importação parcial mantém a oferta só com os que faltam e tenta de novo", async () => {
+    const praia = { ...SITIO, name: "Praia", center: [-24, -46] };
     localStorage.setItem(
       "aquaWatchSavedPlaces",
-      JSON.stringify([SITIO, { ...SITIO, name: "Praia", center: [-24, -46] }]),
+      JSON.stringify([SITIO, praia]),
     );
     criarLocalConta
       .mockImplementationOnce(async (_token, corpo) => criadoDe(corpo))
-      .mockRejectedValueOnce(
-        erro(422, "cada conta pode ter no máximo 1 locais salvos"),
-      );
+      .mockRejectedValueOnce(erro(undefined, "Failed to fetch"));
     const { result } = renderLogado();
     await waitFor(() => expect(result.current.importacao.pendentes).toBe(2));
 
+    let importados;
+    await act(async () => {
+      importados = await result.current.importacao.importar();
+    });
+
+    expect(importados).toBe(1);
+    expect(result.current.erro).toMatch(/Sem conexão com o servidor/);
+    expect(result.current.erro).toMatch(/1 de 2 foram importados/);
+    // O que entrou sai da lista; a oferta continua para o restante.
+    expect(result.current.importacao.pendentes).toBe(1);
+    expect(result.current.importacao.importando).toBe(false);
+    expect(localStorage.getItem("aquaWatchImportacaoLocais:u1")).toBeNull();
+
+    await act(async () => {
+      importados = await result.current.importacao.importar();
+    });
+
+    expect(importados).toBe(1);
+    expect(criarLocalConta).toHaveBeenCalledTimes(3);
+    expect(criarLocalConta).toHaveBeenLastCalledWith(
+      "tkn",
+      expect.objectContaining({ rotulo: "Praia" }),
+    );
+    expect(result.current.erro).toBe("");
+    expect(result.current.importacao.pendentes).toBe(0);
+    expect(result.current.places.map((place) => place.name)).toEqual([
+      "Sítio",
+      "Praia",
+    ]);
+    expect(localStorage.getItem("aquaWatchImportacaoLocais:u1")).toBe(
+      "importados",
+    );
+  });
+
+  it("falha de rede antes de importar qualquer local mantém a oferta inteira", async () => {
+    localStorage.setItem("aquaWatchSavedPlaces", JSON.stringify([SITIO]));
+    criarLocalConta.mockRejectedValueOnce(erro(undefined, "Failed to fetch"));
+    const { result, rerender } = renderLogado();
+    await waitFor(() => expect(result.current.importacao.pendentes).toBe(1));
+
     await act(() => result.current.importacao.importar());
 
-    expect(result.current.erro).toMatch(/no máximo 1 locais salvos/);
-    expect(result.current.erro).toMatch(/1 de 2 foram importados/);
-    expect(result.current.importacao.pendentes).toBe(0);
-    expect(result.current.importacao.importando).toBe(false);
+    expect(result.current.erro).toMatch(/0 de 1 foram importados/);
+    expect(result.current.importacao.pendentes).toBe(1);
+    expect(localStorage.getItem("aquaWatchImportacaoLocais:u1")).toBeNull();
+
+    // A oferta também continua depois de recarregar a sessão.
+    rerender({ token: "tkn2", conta: CONTA });
+    await waitFor(() => expect(result.current.importacao.pendentes).toBe(1));
   });
 
   it("dispensar a oferta é lembrado para a conta", async () => {

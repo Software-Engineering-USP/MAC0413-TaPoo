@@ -261,14 +261,17 @@ export default function useLocaisSalvos({ token, conta }) {
         ]);
       }
     } catch (error) {
+      // A oferta continua aberta: os que já entraram estão na conta e saem da lista
+      // pendente, e "Importar" tenta de novo só os restantes.
       setErro(
         `${mensagemDeErro(error, "importar os locais")} ` +
           `${importados} de ${paraImportar.length} foram importados.`,
       );
+      return importados;
     } finally {
       setImportando(false);
     }
-    // Uma vez só: mesmo parcial, a oferta não volta (o resto pode ser salvo à mão).
+    // A decisão só é registrada quando tudo entrou (ou com "Agora não").
     gravarDecisaoImportacao(usuarioId, "importados");
     setDecisaoImportacao("importados");
     return importados;
