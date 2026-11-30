@@ -102,6 +102,14 @@ class StatusAlerta(StrEnum):
     ENCERRADO = "ENCERRADO"
 
 
+class TipoMudancaAlerta(StrEnum):
+    """O que aconteceu com o alerta de uma estação numa avaliação (#209)."""
+
+    ABERTO = "ABERTO"
+    AGRAVADO = "AGRAVADO"
+    ENCERRADO = "ENCERRADO"
+
+
 class StatusUsuario(StrEnum):
     """Situação da conta (docs/class-diagrams.md, diagrama 2)."""
 

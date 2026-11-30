@@ -18,6 +18,7 @@ from app.aplicacao.portas import (
     EstacaoRepositorio,
     LocalSalvoRepositorio,
     MedicaoRepositorio,
+    NotificacaoRepositorio,
     PreferenciaRepositorio,
     RegraRepositorio,
     SessaoRepositorio,
@@ -26,8 +27,10 @@ from app.aplicacao.portas import (
 from app.dominio.alerta import Alerta, RegraAlerta
 from app.dominio.enums import CanalNotificacao, Grandeza, OrigemDado
 from app.dominio.estacao import Estacao
+from app.dominio.geografia import Coordenada
 from app.dominio.local_salvo import LocalSalvo
 from app.dominio.medicao import Medicao, SerieTemporal
+from app.dominio.notificacao import Notificacao
 from app.dominio.periodo import Periodo
 from app.dominio.preferencia import PreferenciaDeNotificacao
 from app.dominio.sessao import Sessao
@@ -170,6 +173,9 @@ class LocalSalvoRepositorioMemoria(LocalSalvoRepositorio):
     def __init__(self, usuarios: UsuarioRepositorioMemoria) -> None:
         self._usuarios = usuarios
         self._por_id: dict[UUID, LocalSalvo] = {}
+        # Como em `UsuarioRepositorioMemoria`: quem guarda dados do local (as
+        # notificações) apaga a sua parte junto, como o ON DELETE CASCADE.
+        self._ao_remover: list[Callable[[UUID], None]] = []
         usuarios.ao_remover(self._remover_do_usuario)
 
     def salvar(self, local: LocalSalvo) -> None:
@@ -185,7 +191,18 @@ class LocalSalvoRepositorioMemoria(LocalSalvoRepositorio):
         return sorted(locais, key=lambda x: (x.criado_em, x.id))
 
     def remover(self, local_id: UUID) -> bool:
-        return self._por_id.pop(local_id, None) is not None
+        if self._por_id.pop(local_id, None) is None:
+            return False
+        for remover_dependentes in self._ao_remover:
+            remover_dependentes(local_id)
+        return True
+
+    def que_contem(self, coordenada: Coordenada) -> list[LocalSalvo]:
+        locais = [deepcopy(x) for x in self._por_id.values() if x.contem(coordenada)]
+        return sorted(locais, key=lambda x: (x.criado_em, x.id))
+
+    def ao_remover(self, callback: Callable[[UUID], None]) -> None:
+        self._ao_remover.append(callback)
 
     def _remover_do_usuario(self, usuario_id: UUID) -> None:
         for local in [x for x in self._por_id.values() if x.usuario_id == usuario_id]:
@@ -274,3 +291,32 @@ class PreferenciaRepositorioMemoria(PreferenciaRepositorio):
     def _remover_do_usuario(self, usuario_id: UUID) -> None:
         for chave in [c for c in self._por_chave if c[0] == usuario_id]:
             del self._por_chave[chave]
+
+
+class NotificacaoRepositorioMemoria(NotificacaoRepositorio):
+    def __init__(
+        self, usuarios: UsuarioRepositorioMemoria, locais: LocalSalvoRepositorioMemoria
+    ) -> None:
+        self._usuarios = usuarios
+        self._por_id: dict[UUID, Notificacao] = {}
+        usuarios.ao_remover(
+            lambda usuario_id: self._remover_se(lambda n: n.usuario_id == usuario_id)
+        )
+        locais.ao_remover(lambda local_id: self._remover_se(lambda n: n.local_id == local_id))
+
+    def salvar(self, notificacao: Notificacao) -> None:
+        if not self._usuarios.existe(notificacao.usuario_id):
+            raise UsuarioNaoEncontrado(notificacao.usuario_id)
+        self._por_id[notificacao.id] = deepcopy(notificacao)
+
+    def ultima_do_local(self, local_id: UUID, canal: CanalNotificacao) -> Notificacao | None:
+        do_local = [n for n in self._por_id.values() if n.local_id == local_id and n.canal == canal]
+        return deepcopy(max(do_local, key=lambda n: n.enviada_em, default=None))
+
+    def do_usuario(self, usuario_id: UUID) -> list[Notificacao]:
+        notificacoes = [deepcopy(n) for n in self._por_id.values() if n.usuario_id == usuario_id]
+        return sorted(notificacoes, key=lambda n: n.enviada_em, reverse=True)
+
+    def _remover_se(self, condicao: Callable[[Notificacao], bool]) -> None:
+        for notificacao in [n for n in self._por_id.values() if condicao(n)]:
+            del self._por_id[notificacao.id]

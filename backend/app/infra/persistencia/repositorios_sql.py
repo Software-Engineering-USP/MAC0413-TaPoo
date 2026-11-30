@@ -8,6 +8,7 @@ agendador ao mesmo tempo.
 from collections.abc import Iterable, Iterator, Sequence
 from datetime import datetime
 from itertools import batched
+from math import asin, cos, degrees, radians, sin
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -37,6 +38,7 @@ from app.aplicacao.portas import (
     EstacaoRepositorio,
     LocalSalvoRepositorio,
     MedicaoRepositorio,
+    NotificacaoRepositorio,
     PreferenciaRepositorio,
     SessaoRepositorio,
     UsuarioRepositorio,
@@ -44,10 +46,11 @@ from app.aplicacao.portas import (
 from app.dominio.alerta import Alerta, FatorAvaliacao
 from app.dominio.enums import CanalNotificacao, Grandeza, StatusAlerta
 from app.dominio.estacao import Estacao
-from app.dominio.geografia import Coordenada
-from app.dominio.local_salvo import Localizacao, LocalSalvo
+from app.dominio.geografia import RAIO_TERRA_KM, Coordenada
+from app.dominio.local_salvo import RAIO_MAXIMO_KM, Localizacao, LocalSalvo
 from app.dominio.medicao import Medicao, SerieTemporal, classe_de_medicao
 from app.dominio.municipio import Municipio
+from app.dominio.notificacao import Notificacao
 from app.dominio.periodo import Periodo
 from app.dominio.preferencia import PreferenciaDeNotificacao
 from app.dominio.sessao import Sessao
@@ -62,6 +65,7 @@ from app.infra.persistencia.modelos_orm import (
     LocalizacaoModelo,
     LocalSalvoModelo,
     MedicaoModelo,
+    NotificacaoModelo,
     PreferenciaModelo,
     SessaoModelo,
     UsuarioModelo,
@@ -540,11 +544,17 @@ class LocalSalvoRepositorioSql(LocalSalvoRepositorio):
             _apagar_localizacoes_orfas(sessao, [localizacao_id])
             return True
 
-    def _listar(self, criterio) -> list[LocalSalvo]:
+    def que_contem(self, coordenada: Coordenada) -> list[LocalSalvo]:
+        # O banco filtra pela caixa que cabe qualquer raio permitido; a distância exata
+        # (haversine) é conferida pelo próprio `LocalSalvo`.
+        candidatos = self._listar(*_caixa_ao_redor(coordenada, RAIO_MAXIMO_KM))
+        return [local for local in candidatos if local.contem(coordenada)]
+
+    def _listar(self, *criterios) -> list[LocalSalvo]:
         consulta = (
             select(LocalSalvoModelo, LocalizacaoModelo)
             .join(LocalizacaoModelo, LocalSalvoModelo.localizacao_id == LocalizacaoModelo.id)
-            .where(criterio)
+            .where(*criterios)
             .order_by(LocalSalvoModelo.criado_em, LocalSalvoModelo.id)
         )
         with self._sessoes() as sessao:
@@ -584,6 +594,33 @@ class LocalSalvoRepositorioSql(LocalSalvoRepositorio):
             id=modelo.id,
             criado_em=modelo.criado_em,
         )
+
+
+# Folga em graus para arredondamentos: menos de 2 m, sem efeito no resultado.
+_FOLGA_GRAUS = 1e-5
+
+
+def _caixa_ao_redor(centro: Coordenada, raio_km: float) -> list:
+    """Critérios SQL de latitude e longitude que contêm o círculo de `raio_km` em `centro`.
+
+    Perto de um polo ou do antimeridiano, a longitude não é filtrada.
+    """
+    angulo = raio_km / RAIO_TERRA_KM
+    delta_lat = degrees(angulo) + _FOLGA_GRAUS
+    criterios = [
+        LocalizacaoModelo.latitude.between(centro.latitude - delta_lat, centro.latitude + delta_lat)
+    ]
+    cos_lat = cos(radians(centro.latitude))
+    if sin(angulo) >= cos_lat:
+        return criterios
+    delta_lon = degrees(asin(sin(angulo) / cos_lat)) + _FOLGA_GRAUS
+    if -180.0 <= centro.longitude - delta_lon and centro.longitude + delta_lon <= 180.0:
+        criterios.append(
+            LocalizacaoModelo.longitude.between(
+                centro.longitude - delta_lon, centro.longitude + delta_lon
+            )
+        )
+    return criterios
 
 
 def _exigir_usuario(sessao: Session, usuario_id: UUID) -> None:
@@ -714,5 +751,59 @@ class PreferenciaRepositorioSql(PreferenciaRepositorio):
             modelo.canal,
             ativa=modelo.ativa,
             severidade_minima=modelo.severidade_minima,
+            id=modelo.id,
+        )
+
+
+class NotificacaoRepositorioSql(NotificacaoRepositorio):
+    """As notificações saem junto com o usuário, o local ou o alerta (ON DELETE CASCADE)."""
+
+    def __init__(self, banco: BancoDeDados) -> None:
+        self._sessoes = banco.sessoes
+
+    def salvar(self, notificacao: Notificacao) -> None:
+        with self._sessoes.begin() as sessao:
+            _exigir_usuario(sessao, notificacao.usuario_id)
+            sessao.merge(
+                NotificacaoModelo(
+                    id=notificacao.id,
+                    usuario_id=notificacao.usuario_id,
+                    local_id=notificacao.local_id,
+                    alerta_id=notificacao.alerta_id,
+                    canal=notificacao.canal,
+                    severidade=notificacao.severidade,
+                    enviada_em=notificacao.enviada_em,
+                )
+            )
+
+    def ultima_do_local(self, local_id: UUID, canal: CanalNotificacao) -> Notificacao | None:
+        consulta = (
+            select(NotificacaoModelo)
+            .filter_by(local_id=local_id, canal=canal)
+            .order_by(NotificacaoModelo.enviada_em.desc())
+            .limit(1)
+        )
+        with self._sessoes() as sessao:
+            modelo = sessao.scalar(consulta)
+            return self._para_notificacao(modelo) if modelo is not None else None
+
+    def do_usuario(self, usuario_id: UUID) -> list[Notificacao]:
+        consulta = (
+            select(NotificacaoModelo)
+            .filter_by(usuario_id=usuario_id)
+            .order_by(NotificacaoModelo.enviada_em.desc())
+        )
+        with self._sessoes() as sessao:
+            return [self._para_notificacao(m) for m in sessao.scalars(consulta)]
+
+    @staticmethod
+    def _para_notificacao(modelo: NotificacaoModelo) -> Notificacao:
+        return Notificacao(
+            modelo.usuario_id,
+            modelo.local_id,
+            modelo.alerta_id,
+            modelo.canal,
+            modelo.severidade,
+            modelo.enviada_em,
             id=modelo.id,
         )
