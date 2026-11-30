@@ -208,6 +208,8 @@ def test_falha_no_starttls_fecha_a_conexao(smtp_falso, monkeypatch) -> None:
     monkeypatch.setattr(
         smtp_falso, "close", lambda self: self.chamadas.append("close"), raising=False
     )
+    enviador = EnviadorSmtp("smtp.test", 587, "a@b.test")
+    mensagem = _montar(_aviso())
     with pytest.raises(OSError, match="sem STARTTLS"):
-        EnviadorSmtp("smtp.test", 587, "a@b.test").enviar(_montar(_aviso()))
+        enviador.enviar(mensagem)
     assert smtp_falso.ultimo.chamadas == ["close"]

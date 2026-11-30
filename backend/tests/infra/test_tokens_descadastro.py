@@ -39,8 +39,9 @@ def test_trocar_o_dono_invalida_a_assinatura() -> None:
 
 @pytest.mark.parametrize("token", ["", "abc", "a.b.c", "!!!.???", "YWJj.YWJj"])
 def test_tokens_malformados_sao_invalidos(token: str) -> None:
+    tokens = TokensDeDescadastroHmac(SEGREDO)
     with pytest.raises(TokenInvalido):
-        TokensDeDescadastroHmac(SEGREDO).ler(token)
+        tokens.ler(token)
 
 
 def test_dados_assinados_mas_sem_sentido_sao_invalidos() -> None:
