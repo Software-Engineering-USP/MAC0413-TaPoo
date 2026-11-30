@@ -14,6 +14,8 @@ import {
   mockEntrar,
   mockObterConta,
   mockEncerrarSessao,
+  mockListNotificationPreferences,
+  mockSaveNotificationPreference,
 } from "./mocks";
 import { ApiError } from "./erros";
 
@@ -270,4 +272,19 @@ export function encerrarSessaoConta(token) {
   return usaApiReal
     ? sendJson("/auth/logout", { method: "POST", token })
     : mockEncerrarSessao(token);
+}
+
+/** GET /me/notificacoes */
+export function listarPreferenciasNotificacao(token) {
+  return usaApiReal
+    ? sendJson("/me/notificacoes", { token })
+    : mockListNotificationPreferences();
+}
+
+/** PUT /me/notificacoes/{canal} */
+export function salvarPreferenciaNotificacao(token, canal, preferencia) {
+  const caminho = `/me/notificacoes/${encodeURIComponent(canal)}`;
+  return usaApiReal
+    ? sendJson(caminho, { method: "PUT", body: preferencia, token })
+    : mockSaveNotificationPreference(canal, preferencia);
 }

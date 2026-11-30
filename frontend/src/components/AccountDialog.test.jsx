@@ -5,6 +5,13 @@ import AccountDialog from "./AccountDialog";
 const apiConfig = vi.hoisted(() => ({ usaApiReal: true }));
 
 vi.mock("../api/cliente", () => apiConfig);
+vi.mock("./NotificationSettings", () => ({
+  default: ({ token, email }) => (
+    <p>
+      Preferências de {email} com {token}
+    </p>
+  ),
+}));
 
 function props(overrides = {}) {
   return {
@@ -177,5 +184,36 @@ describe("AccountDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Fechar conta" }));
     expect(onClose).toHaveBeenCalledTimes(2);
     reopened.unmount();
+  });
+
+  it("alterna entre Conta e Notificações e volta para Conta ao reabrir", () => {
+    const dialogProps = props({
+      account: { nome: "Pessoa", email: "pessoa@example.com" },
+      token: "tkn",
+    });
+    const { rerender } = render(<AccountDialog {...dialogProps} />);
+    expect(screen.getByRole("button", { name: "Conta" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Notificações" }));
+    expect(
+      screen.getByText("Preferências de pessoa@example.com com tkn"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Sair da conta" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Fechar conta" }));
+    rerender(<AccountDialog {...dialogProps} open={false} />);
+    rerender(<AccountDialog {...dialogProps} />);
+    expect(screen.getByRole("button", { name: "Conta" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(
+      screen.getByRole("button", { name: "Sair da conta" }),
+    ).toBeInTheDocument();
   });
 });

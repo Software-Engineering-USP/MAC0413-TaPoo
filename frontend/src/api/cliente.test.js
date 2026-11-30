@@ -240,3 +240,55 @@ describe("cliente HTTP da API", () => {
     ).resolves.toBeNull();
   });
 });
+
+describe("cliente HTTP de preferências de notificação", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("lê e salva preferências na API real", async () => {
+    const preferencia = {
+      canal: "EMAIL",
+      ativa: true,
+      severidade_minima: "ALERTA",
+    };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(respostaJson([preferencia]))
+      .mockResolvedValueOnce(respostaJson(preferencia));
+    vi.stubGlobal("fetch", fetchMock);
+    const api = await importarCliente();
+
+    await expect(api.listarPreferenciasNotificacao("tkn")).resolves.toEqual([
+      preferencia,
+    ]);
+    expect(String(fetchMock.mock.calls[0][0])).toBe(
+      "https://api.test/me/notificacoes",
+    );
+
+    await api.salvarPreferenciaNotificacao("tkn", "EMAIL", {
+      ativa: true,
+      severidade_minima: "ALERTA",
+    });
+    const [url, options] = fetchMock.mock.calls[1];
+    expect(String(url)).toBe("https://api.test/me/notificacoes/EMAIL");
+    expect(options.method).toBe("PUT");
+    expect(options.headers.Authorization).toBe("Bearer tkn");
+  });
+
+  it("usa a preferência simulada quando os mocks estão ligados", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const api = await importarCliente({ mocks: true });
+
+    await api.salvarPreferenciaNotificacao("tkn", "EMAIL", {
+      ativa: true,
+      severidade_minima: "EMERGENCIA",
+    });
+    await expect(api.listarPreferenciasNotificacao("tkn")).resolves.toEqual([
+      expect.objectContaining({ ativa: true, severidade_minima: "EMERGENCIA" }),
+    ]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
