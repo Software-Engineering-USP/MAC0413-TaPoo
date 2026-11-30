@@ -580,11 +580,9 @@ describe("MapView", () => {
       // A posição chega depois: não deve iniciar outra busca.
       localizacao.current = estadoLocalizacao({ ativa: true, posicao });
       rerender(<MapView {...props} nearbyRequest={pedido} />);
-      await waitFor(() =>
-        expect(
-          screen.getByText("1 estação encontrada em até 5 km de Casa."),
-        ).toBeInTheDocument(),
-      );
+      expect(
+        await screen.findByText("1 estação encontrada em até 5 km de Casa."),
+      ).toBeInTheDocument();
       expect(listarEstacoesProximas).toHaveBeenCalledOnce();
       expect(
         screen.getByRole("button", { name: "Encontrar estações perto de mim" }),
