@@ -433,6 +433,16 @@ body {
   flex: 0 0 auto;
 }
 
+/* Grupos de estações (leaflet.markercluster): mesma cor da mais grave. */
+.station-marker.station-cluster > span {
+  width: 100%;
+  height: 100%;
+  font-size: 0.8125rem;
+  box-shadow:
+    0 0 0 4px rgb(255 255 255 / 0.55),
+    0 1px 6px rgb(15 23 42 / 0.45);
+}
+
 .app-main {
   position: relative;
   z-index: auto;

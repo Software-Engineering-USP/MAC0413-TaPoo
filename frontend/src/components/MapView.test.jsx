@@ -2,54 +2,80 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import MapView from "./MapView";
 
-const { layer, map, mapFactory, featureGroup, marker, circleMarker, circle } =
-  vi.hoisted(() => {
-    const layer = {
-      layers: [],
-      addTo: vi.fn(() => layer),
-      addLayer: vi.fn((item) => layer.layers.push(item)),
-      clearLayers: vi.fn(() => {
-        layer.layers = [];
-      }),
-      getLayers: vi.fn(() => layer.layers),
-      getBounds: vi.fn(() => ({ isValid: () => layer.layers.length > 0 })),
-    };
-    const map = {
-      scrollWheelZoom: { disable: vi.fn(), enable: vi.fn() },
-      invalidateSize: vi.fn(),
-      whenReady: vi.fn((callback) => callback()),
-      remove: vi.fn(),
-      fitBounds: vi.fn(),
-      hasLayer: vi.fn(() => true),
-      removeLayer: vi.fn(),
-    };
-    const chainable = () => ({
-      addTo: vi.fn(() => chainable()),
-      bindTooltip: vi.fn(() => chainable()),
-      bindPopup: vi.fn(() => chainable()),
-      on: vi.fn(() => chainable()),
-    });
-    return {
-      layer,
-      map,
-      mapFactory: vi.fn(() => map),
-      featureGroup: vi.fn(() => layer),
-      marker: vi.fn(() => chainable()),
-      circleMarker: vi.fn(() => chainable()),
-      circle: vi.fn(() => chainable()),
-    };
+const {
+  layer,
+  groups,
+  group,
+  map,
+  mapFactory,
+  markerClusterGroup,
+  marker,
+  circleMarker,
+  circle,
+} = vi.hoisted(() => {
+  const layer = {
+    layers: [],
+    addTo: vi.fn(() => layer),
+    addLayer: vi.fn((item) => layer.layers.push(item)),
+    addLayers: vi.fn((items) => layer.layers.push(...items)),
+    clearLayers: vi.fn(() => {
+      layer.layers = [];
+    }),
+    getLayers: vi.fn(() => layer.layers),
+    getBounds: vi.fn(() => ({
+      isValid: () => layer.layers.length > 0,
+      extend: vi.fn(),
+    })),
+  };
+  const map = {
+    scrollWheelZoom: { disable: vi.fn(), enable: vi.fn() },
+    invalidateSize: vi.fn(),
+    whenReady: vi.fn((callback) => callback()),
+    remove: vi.fn(),
+    fitBounds: vi.fn(),
+    hasLayer: vi.fn(() => true),
+    removeLayer: vi.fn(),
+  };
+  const chainable = () => ({
+    addTo: vi.fn(() => chainable()),
+    bindTooltip: vi.fn(() => chainable()),
+    bindPopup: vi.fn(() => chainable()),
+    on: vi.fn(() => chainable()),
+    getLatLng: vi.fn(() => ({ lat: 0, lng: 0 })),
   });
+  // Camadas simples (rios, áreas sob alerta e "Sua localização").
+  const groups = [];
+  const group = () => {
+    const created = {
+      addTo: vi.fn(() => created),
+      addLayer: vi.fn(),
+      clearLayers: vi.fn(),
+    };
+    groups.push(created);
+    return created;
+  };
+  return {
+    layer,
+    groups,
+    group,
+    map,
+    mapFactory: vi.fn(() => map),
+    markerClusterGroup: vi.fn(() => layer),
+    marker: vi.fn(() => chainable()),
+    circleMarker: vi.fn(() => chainable()),
+    circle: vi.fn(() => chainable()),
+  };
+});
+
+vi.mock("leaflet.markercluster", () => ({}));
 
 vi.mock("leaflet", () => ({
   default: {
     map: mapFactory,
     divIcon: vi.fn((options) => options),
     tileLayer: vi.fn(() => ({ addTo: vi.fn() })),
-    layerGroup: vi.fn(() => ({
-      addTo: vi.fn(() => ({ clearLayers: vi.fn() })),
-      clearLayers: vi.fn(),
-    })),
-    featureGroup,
+    layerGroup: group,
+    markerClusterGroup,
     polyline: vi.fn(() => ({
       addTo: vi.fn(() => ({
         bindTooltip: vi.fn(() => ({ bindPopup: vi.fn() })),
@@ -98,9 +124,22 @@ function setup(props = {}) {
   return { ...view, props: { ...defaults, ...props } };
 }
 
+// No desktop o resumo da busca aparece na barra lateral, inclusive o de sucesso.
+function setupDesktop() {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: true,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+  const searchSlot = document.createElement("div");
+  document.body.appendChild(searchSlot);
+  return setup({ searchSlot });
+}
+
 describe("MapView", () => {
   beforeEach(() => {
     layer.layers = [];
+    groups.length = 0;
     vi.clearAllMocks();
     listarAlertasAtivos.mockResolvedValue([]);
     vi.stubGlobal("matchMedia", () => ({
@@ -244,8 +283,21 @@ describe("MapView", () => {
         expect.objectContaining({ raioKm: 5 }),
       ),
     );
-    expect(layer.addLayer).toHaveBeenCalledTimes(2);
+    // Só a estação válida entra nos grupos; "Sua localização" fica na própria camada.
+    await waitFor(() =>
+      expect(layer.addLayers).toHaveBeenCalledWith([expect.anything()]),
+    );
     expect(circleMarker).toHaveBeenCalledOnce();
+    const locationMarker =
+      circleMarker.mock.results[0].value.bindPopup.mock.results[0].value;
+    expect(layer.layers).not.toContain(locationMarker);
+    expect(
+      groups.some((g) =>
+        g.addLayer.mock.calls.some(([item]) => item === locationMarker),
+      ),
+    ).toBe(true);
+    const bounds = layer.getBounds.mock.results.at(-1).value;
+    expect(bounds.extend).toHaveBeenCalledWith({ lat: 0, lng: 0 });
 
     listarEstacoesProximas.mockRejectedValueOnce(new Error("ANA indisponível"));
     fireEvent.click(
@@ -299,5 +351,106 @@ describe("MapView", () => {
 
     setup();
     await waitFor(() => expect(circle).toHaveBeenCalledTimes(2));
+  });
+  it("exibe todas as estações da UF, sem amostragem", async () => {
+    const stations = Array.from({ length: 250 }, (_, index) => ({
+      codigo: index + 1,
+      nome: `Estação ${index + 1}`,
+      latitude: -23 - index / 1000,
+      longitude: -46 - index / 1000,
+      severidade: "NORMAL",
+    }));
+    listarEstacoes.mockResolvedValue(stations);
+    setupDesktop();
+    expect(
+      await screen.findByText(
+        "250 estações encontradas em SP. Selecione um marcador para ver os detalhes.",
+      ),
+    ).toBeInTheDocument();
+    expect(marker).toHaveBeenCalledTimes(250);
+    expect(layer.addLayers).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.anything()]),
+    );
+    expect(layer.layers).toHaveLength(250);
+  });
+
+  it.each([
+    [
+      [{ codigo: 1, latitude: -23.5, longitude: -46.6 }],
+      "1 estação encontrada em SP. Selecione um marcador para ver os detalhes.",
+    ],
+    [
+      [
+        { codigo: 1, latitude: -23.5, longitude: -46.6 },
+        { codigo: 2, latitude: 0, longitude: 0 },
+      ],
+      "1 estação exibida em SP; 1 sem coordenadas válidas.",
+    ],
+    [
+      [{ codigo: 2, latitude: 0, longitude: 0 }],
+      "1 estação encontrada, mas nenhuma tem coordenadas válidas para exibir.",
+    ],
+    [
+      [
+        { codigo: 2, latitude: 0, longitude: 0 },
+        { codigo: 3, latitude: 200, longitude: 0 },
+      ],
+      "2 estações encontradas, mas nenhuma tem coordenadas válidas para exibir.",
+    ],
+  ])("resume a carga das estações da UF %#", async (stations, message) => {
+    listarEstacoes.mockResolvedValue(stations);
+    setupDesktop();
+    expect(await screen.findByText(message)).toBeInTheDocument();
+  });
+
+  it("agrupa os marcadores com a cor da estação mais grave do grupo", () => {
+    setup();
+    expect(markerClusterGroup).toHaveBeenCalledOnce();
+    const options = markerClusterGroup.mock.calls[0][0];
+    expect(options).toEqual(
+      expect.objectContaining({
+        chunkedLoading: true,
+        showCoverageOnHover: false,
+      }),
+    );
+
+    const cluster = (severities, count = severities.length) => ({
+      getAllChildMarkers: () =>
+        severities.map((severity) => ({ options: { severity } })),
+      getChildCount: () => count,
+    });
+
+    const grave = options.iconCreateFunction(
+      cluster(["NORMAL", "EMERGENCIA", "ATENCAO"]),
+    );
+    expect(grave.className).toContain("station-marker-emergencia");
+    expect(grave.html).toBe("<span>3</span>");
+    expect(grave.iconSize).toEqual([34, 34]);
+
+    const medio = options.iconCreateFunction(
+      cluster(["ATENCAO", "NORMAL"], 42),
+    );
+    expect(medio.className).toContain("station-marker-atencao");
+    expect(medio.iconSize).toEqual([40, 40]);
+
+    const semSituacao = options.iconCreateFunction(
+      cluster([undefined, "DESCONHECIDA"], 1500),
+    );
+    expect(semSituacao.className).toContain("station-marker-normal");
+    expect(semSituacao.iconSize).toEqual([46, 46]);
+  });
+
+  it("remove o marcador de localização ao trocar de UF", () => {
+    setup();
+    const callsBefore = groups.map((g) => g.clearLayers.mock.calls.length);
+    fireEvent.change(screen.getByLabelText("Estado das estações"), {
+      target: { value: "MG" },
+    });
+    expect(
+      groups.some(
+        (g, index) => g.clearLayers.mock.calls.length > callsBefore[index],
+      ),
+    ).toBe(true);
+    expect(layer.clearLayers).toHaveBeenCalled();
   });
 });
