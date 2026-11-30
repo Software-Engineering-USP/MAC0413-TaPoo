@@ -1,9 +1,10 @@
 """Composição da aplicação: liga as portas às implementações concretas.
 
-É o único lugar que conhece `app.infra`. Trocar memória por SQL (`REPO`), ou `FonteFake`
-por `FonteAna`, muda só este arquivo.
+É o único lugar que conhece `app.infra`. Trocar memória por SQL (`REPO`), ou
+`FonteSimulada` por `FonteAna`, muda só este arquivo.
 """
 
+import logging
 import os
 import threading
 from collections.abc import Callable, Iterable
@@ -42,6 +43,8 @@ from app.aplicacao.portas import (
 from app.aplicacao.preferencias import GerenciarPreferencias
 from app.aplicacao.sincronizacao import SincronizarEstacoes
 from app.configuracao import (
+    arquivo_cenario_simulado,
+    arquivo_regras,
     base_url_ana,
     credenciais_ana,
     duracao_sessao,
@@ -53,13 +56,20 @@ from app.configuracao import (
 )
 from app.dominio.alerta import RegraAlerta
 from app.dominio.enums import OrigemDados
+from app.dominio.erros import FonteIndisponivel
 from app.dominio.notificacao import LimiteDeAvisos
 from app.dominio.tempo import agora_utc
 from app.dominio.usuario import Usuario
 from app.infra.agendador import AgendadorColeta
 from app.infra.fontes.ana import FonteAna
-from app.infra.fontes.fake import CODIGOS_ESTACOES_SIMULADAS, FonteFake
 from app.infra.fontes.openmeteo import FonteOpenMeteo
+from app.infra.fontes.simulada import (
+    ARQUIVO_CENARIO,
+    CODIGOS_ESTACOES_SIMULADAS,
+    FonteSimulada,
+    exigir_estacoes_conhecidas,
+    regras_de_exemplo,
+)
 from app.infra.memoria.repositorios import (
     AlertaRepositorioMemoria,
     CredencialRepositorioMemoria,
@@ -88,6 +98,8 @@ from app.infra.persistencia.repositorios_sql import (
 )
 from app.infra.seguranca.argon2 import HasherArgon2
 
+logger = logging.getLogger(__name__)
+
 
 @dataclass(frozen=True, slots=True)
 class Container:
@@ -101,6 +113,10 @@ class Container:
     relogio: Callable[[], datetime]
     carregar_na_inicializacao: bool = True
     origem_dados: OrigemDados = OrigemDados.REAL
+    # Estações com regra de alerta; o ciclo confere se a fonte as conhece.
+    codigos_com_regra: frozenset[int] = frozenset()
+    # Códigos de regra que a fonte não conhece: avisados uma vez, sem nova consulta.
+    regras_sem_estacao: set[int] = field(default_factory=set)
     # O agendador e `POST /interno/ciclo` podem pedir um ciclo ao mesmo tempo.
     trava_do_ciclo: threading.Lock = field(default_factory=threading.Lock)
 
@@ -122,7 +138,7 @@ class Repositorios:
 def criar_fonte(relogio: Callable[[], datetime] = agora_utc) -> FonteDadosHidrologicos:
     """Escolhe a `FonteDadosHidrologicos` pela variável de ambiente `FONTE`.
 
-    `FONTE=ana` exige credenciais. `FONTE=fake`/`simulada` usa dados fictícios.
+    `FONTE=ana` exige credenciais. `FONTE=fake`/`simulada` usa o cenário JSON.
     Sem `FONTE`, mantém o comportamento anterior: ANA com credenciais, simulada sem.
     """
     credencial = credenciais_ana()
@@ -134,22 +150,45 @@ def criar_fonte(relogio: Callable[[], datetime] = agora_utc) -> FonteDadosHidrol
             raise RuntimeError("FONTE=ana exige ANA_IDENTIFICADOR e ANA_SENHA.")
         return FonteAna(*credencial, base_url=base_url_ana(), timeout=timeout_ana())
     if var in ("fake", "simulada"):
-        return FonteFake(relogio())
+        return FonteSimulada(relogio(), arquivo=arquivo_cenario_simulado() or ARQUIVO_CENARIO)
     if credencial is not None:
         return FonteAna(*credencial, base_url=base_url_ana(), timeout=timeout_ana())
-    return FonteFake(relogio())
+    return FonteSimulada(relogio(), arquivo=arquivo_cenario_simulado() or ARQUIVO_CENARIO)
+
+
+def regras_do_arquivo() -> list[RegraAlerta] | None:
+    """Regras de `REGRAS_ARQUIVO`, ou `None` quando a variável não está definida."""
+    arquivo = arquivo_regras()
+    return None if arquivo is None else regras_de_exemplo(arquivo)
+
+
+def regras_configuradas(fonte: FonteDadosHidrologicos) -> list[RegraAlerta]:
+    """Regras do container: as de `REGRAS_ARQUIVO`, se definido; senão, as da fonte.
+
+    Com a fonte simulada, uma regra para estação que o cenário não tem é erro de
+    configuração. Com uma fonte real, a conferência fica para a carga inicial, que
+    consulta a fonte (`conferir_estacoes_das_regras`).
+    """
+    regras = regras_do_arquivo()
+    if regras is None:
+        return list(fonte.regras_iniciais())
+    if fonte.origem_dados is OrigemDados.SIMULADO and isinstance(fonte, FonteSimulada):
+        exigir_estacoes_conhecidas(regras, fonte.codigos(), arquivo_regras())
+    return regras
 
 
 def criar_repositorios(
     tipo: str | None = None,
     url: str | None = None,
-    regras: Iterable[RegraAlerta] = (),
+    regras: Iterable[RegraAlerta] | None = None,
 ) -> Repositorios:
     """Escolhe repositórios por `REPO=memoria|sql` e `DATABASE_URL` no caso SQL.
 
-    `regras` são as regras de alerta iniciais, que vêm da fonte (`regras_iniciais`):
-    as de exemplo só fazem sentido com a fonte simulada.
+    O container fornece `regras` da fonte selecionada; sem valor explícito, respeita
+    `REGRAS_ARQUIVO` quando configurado.
     """
+    if regras is None:
+        regras = regras_do_arquivo() or ()
     if (tipo or tipo_repositorio()) == "sql":
         return repositorios_sql(BancoDeDados(url or url_banco()), regras)
     usuarios = UsuarioRepositorioMemoria()
@@ -200,7 +239,10 @@ def montar_container(
         fonte = criar_fonte(relogio)
         if fonte_previsao is None:
             fonte_previsao = FonteOpenMeteo()
-    repositorios = repositorios or criar_repositorios(regras=fonte.regras_iniciais())
+    regras: list[RegraAlerta] = []
+    if repositorios is None:
+        regras = regras_configuradas(fonte)
+        repositorios = criar_repositorios(regras=regras)
     if fonte.origem_dados is OrigemDados.REAL:
         repositorios.estacoes.remover_varias(CODIGOS_ESTACOES_SIMULADAS)
     avisar = AvisarLocaisAfetados(
@@ -264,6 +306,7 @@ def montar_container(
         relogio=relogio,
         carregar_na_inicializacao=fonte.carregar_na_inicializacao,
         origem_dados=fonte.origem_dados,
+        codigos_com_regra=frozenset(regra.codigo_estacao for regra in regras),
     )
 
 
@@ -272,6 +315,28 @@ def carga_inicial(container: Container) -> None:
     if container.carregar_na_inicializacao:
         container.sincronizar.executar()
         executar_ciclo(container)
+
+
+def conferir_estacoes_das_regras(container: Container) -> None:
+    """Traz da fonte as estações que têm regra e avisa no log as que ela não conhece.
+
+    Com a ANA, as estações das regras (por exemplo, as estações-piloto de
+    `REGRAS_ARQUIVO`) passam a ser coletadas mesmo sem ninguém abrir o estado delas no
+    mapa. Um código digitado errado vira um aviso no log, uma vez, e não uma regra que
+    nunca dispara em silêncio. Roda no ciclo, e não na inicialização, para uma fonte
+    lenta não atrasar a subida da API; se ela estiver fora do ar, fica para o próximo.
+    """
+    for codigo in sorted(container.codigos_com_regra - container.regras_sem_estacao):
+        try:
+            estacao = container.sincronizar.garantir(codigo)
+        except FonteIndisponivel as erro:
+            logger.warning("não foi possível conferir as estações das regras: %s", erro)
+            return
+        if estacao is None:
+            container.regras_sem_estacao.add(codigo)
+            logger.warning(
+                "há regra de alerta para a estação %s, mas a fonte não a conhece", codigo
+            )
 
 
 def executar_ciclo(container: Container, *, esperar: bool = True) -> int | None:
@@ -284,6 +349,7 @@ def executar_ciclo(container: Container, *, esperar: bool = True) -> int | None:
     if not container.trava_do_ciclo.acquire(blocking=esperar):
         return None
     try:
+        conferir_estacoes_das_regras(container)
         coletadas = container.coletar.executar_todas()
         container.autenticacao.limpar_sessoes_expiradas()
         return coletadas
