@@ -398,7 +398,8 @@ export default function StationDetailRoute() {
         className="station-back-button"
         onClick={onCloseInfoSheet}
       >
-        ← Voltar ao mapa
+        ← <span className="only-desktop">Voltar ao painel</span>
+        <span className="only-mobile">Voltar ao mapa</span>
       </button>
       <header className="station-detail-header">
         <div>

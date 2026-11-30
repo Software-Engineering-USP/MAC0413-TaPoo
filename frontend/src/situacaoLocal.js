@@ -1,8 +1,13 @@
 /** Situação de um local salvo a partir das estações reais em volta dele. */
 
-export const RAIO_LOCAL_KM = 10;
+// ~escala de bairro: alerta de cota vale para o trecho do rio perto da estação,
+// e coincide com a busca "perto de mim" do mapa.
+export const RAIO_LOCAL_KM = 5;
 
-const ORDEM_SEVERIDADE = ["NORMAL", "ATENCAO", "ALERTA", "EMERGENCIA"];
+/** De quanto em quanto tempo o mapa e os locais salvos voltam a consultar a API. */
+export const INTERVALO_ATUALIZACAO_MS = 5 * 60 * 1000;
+
+export const ORDEM_SEVERIDADE = ["NORMAL", "ATENCAO", "ALERTA", "EMERGENCIA"];
 
 export function chaveLocal(place) {
   return place.center.join(",");

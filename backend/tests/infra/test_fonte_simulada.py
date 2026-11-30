@@ -17,7 +17,11 @@ def test_cenario_json_define_estacoes_e_perfis() -> None:
 
     assert fonte.origem_dados is OrigemDados.SIMULADO
     estacoes_sp = fonte.listar_estacoes(FiltroEstacoes(uf="SP"))
-    assert {estacao.codigo for estacao in estacoes_sp} == {90000001, 90000002}
+    assert {estacao.codigo for estacao in estacoes_sp} == {
+        90000001,
+        90000002,
+        *range(90000006, 90000011),
+    }
     estacao_tiete = fonte.buscar_estacao(90000001)
     assert estacao_tiete.rio == "Rio Tietê"
     assert estacao_tiete.municipio.uf == "SP"
@@ -33,7 +37,7 @@ def test_cenario_json_define_estacoes_e_perfis() -> None:
 def test_regras_de_exemplo_sao_lidas_do_cenario_json() -> None:
     regras = regras_de_exemplo()
 
-    assert len(regras) == 5
+    assert len(regras) == 20
     assert regras[0].codigo_estacao == 90000001
     assert isinstance(regras[0], RegraCotaReferencia)
     assert regras[0].cota_alerta_cm == 400

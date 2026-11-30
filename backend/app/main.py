@@ -8,11 +8,12 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.dependencias import Container, carga_inicial, criar_agendador, montar_container
 from app.api.erros import registrar_handlers
-from app.api.routers import alertas, estacoes, municipios
-from app.configuracao import intervalo_coleta
+from app.api.routers import alertas, auth, estacoes, interno, me, municipios
+from app.configuracao import intervalo_coleta, token_do_ciclo
 
 # Front servido pelo compose (3000) e pelo `npm run dev` do Vite (5173).
 ORIGENS_CORS_PADRAO = ("http://localhost:3000", "http://localhost:5173")
+METODOS_CORS = ("GET", "POST", "PUT", "PATCH", "DELETE")
 
 
 def origens_cors() -> list[str]:
@@ -36,12 +37,14 @@ def create_app(
     fabrica: Callable[[], Container] = montar_container,
     intervalo: Callable[[], timedelta | None] = intervalo_coleta,
     origens: Sequence[str] | None = None,
+    token_ciclo: Callable[[], str | None] = token_do_ciclo,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         container = fabrica()
         carga_inicial(container)
         app.state.container = container
+        app.state.token_do_ciclo = token_ciclo()
         periodo = intervalo()
         app.state.agendador = criar_agendador(container, periodo) if periodo else None
         if app.state.agendador is not None:
@@ -53,11 +56,13 @@ def create_app(
                 await app.state.agendador.parar()
 
     app = FastAPI(title="TaPoo API", version="0.1.0", lifespan=lifespan)
-    # A API é só de leitura e não usa cookies: basta liberar GET das origens do front.
+    # Sem cookies: a sessão vai no cabeçalho `Authorization` (docs/decisoes.md, decisão 6),
+    # então não há `allow_credentials`. O front e a API ficam em sites diferentes.
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(origens) if origens is not None else origens_cors(),
-        allow_methods=["GET"],
+        allow_methods=list(METODOS_CORS),
+        allow_headers=["Authorization", "Content-Type"],
     )
     app.add_api_route("/health", health, methods=["GET"], tags=["infra"])
     app.add_api_route("/metadados", metadados, methods=["GET"], tags=["infra"])
@@ -65,6 +70,9 @@ def create_app(
     app.include_router(estacoes.router)
     app.include_router(alertas.router)
     app.include_router(municipios.router)
+    app.include_router(auth.router)
+    app.include_router(me.router)
+    app.include_router(interno.router)
     return app
 
 

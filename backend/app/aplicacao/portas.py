@@ -8,15 +8,21 @@ adicionados sem alterar os serviços.
 from abc import ABC, abstractmethod
 from collections.abc import Iterable
 from datetime import datetime
+from uuid import UUID
 
 from app.aplicacao.filtros import FiltroEstacoes
 from app.dominio.alerta import Alerta, RegraAlerta
-from app.dominio.enums import Grandeza, OrigemDados
+from app.dominio.enums import CanalNotificacao, Grandeza, OrigemDados
 from app.dominio.estacao import Estacao
 from app.dominio.geografia import Coordenada
+from app.dominio.local_salvo import LocalSalvo
 from app.dominio.medicao import Medicao, PrevisaoChuva, SerieTemporal
 from app.dominio.normal_climatologica import NormalClimatologica
+from app.dominio.notificacao import Aviso, MudancaDeAlerta, Notificacao
 from app.dominio.periodo import Periodo
+from app.dominio.preferencia import PreferenciaDeNotificacao
+from app.dominio.sessao import Sessao
+from app.dominio.usuario import Usuario
 
 
 class FonteDadosHidrologicos(ABC):
@@ -111,3 +117,155 @@ class NormaisClimatologicas(ABC):
 
     @abstractmethod
     def todas(self) -> list[NormalClimatologica]: ...
+
+
+class UsuarioRepositorio(ABC):
+    """Contas de usuário (docs/class-diagrams.md, diagrama 2)."""
+
+    @abstractmethod
+    def salvar(self, usuario: Usuario) -> None:
+        """Insere ou atualiza pelo `id`.
+
+        Lança `EmailJaCadastrado` se outro usuário já usa o mesmo email.
+        """
+
+    @abstractmethod
+    def por_id(self, usuario_id: UUID) -> Usuario | None: ...
+
+    @abstractmethod
+    def por_email(self, email: str) -> Usuario | None:
+        """Busca pelo email normalizado (sem diferenciar maiúsculas)."""
+
+    @abstractmethod
+    def remover(self, usuario_id: UUID) -> bool:
+        """Remove o usuário e os locais salvos dele. Diz se havia algo para remover."""
+
+
+class LocalSalvoRepositorio(ABC):
+    """Locais salvos, sempre junto com a `Localizacao` para onde apontam."""
+
+    @abstractmethod
+    def salvar(self, local: LocalSalvo) -> None:
+        """Insere ou atualiza pelo `id`. Lança `UsuarioNaoEncontrado` se o dono não existe."""
+
+    @abstractmethod
+    def por_id(self, local_id: UUID) -> LocalSalvo | None: ...
+
+    @abstractmethod
+    def do_usuario(self, usuario_id: UUID) -> list[LocalSalvo]:
+        """Locais do usuário, do mais antigo para o mais recente."""
+
+    @abstractmethod
+    def remover(self, local_id: UUID) -> bool:
+        """Remove o local e a localização dele. Diz se havia algo para remover."""
+
+    @abstractmethod
+    def que_contem(self, coordenada: Coordenada) -> list[LocalSalvo]:
+        """Locais de todos os usuários cujo raio contém o ponto (borda inclusa)."""
+
+
+class HasherDeSenha(ABC):
+    """Transforma a senha num hash lento e salgado, e confere uma senha contra ele."""
+
+    @abstractmethod
+    def gerar(self, senha: str) -> str: ...
+
+    @abstractmethod
+    def verificar(self, senha_hash: str, senha: str) -> bool:
+        """`False` para senha errada ou hash ilegível; nunca lança por causa da senha."""
+
+    @abstractmethod
+    def precisa_atualizar(self, senha_hash: str) -> bool:
+        """Se o hash foi gerado com parâmetros mais fracos que os atuais."""
+
+
+class CredencialRepositorio(ABC):
+    """Hash da senha de cada usuário, separado de `Usuario` (docs/decisoes.md, decisão 5)."""
+
+    @abstractmethod
+    def cadastrar(self, usuario: Usuario, senha_hash: str) -> None:
+        """Grava um usuário novo e o hash da senha dele juntos: os dois ou nenhum.
+
+        Lança `EmailJaCadastrado` se outro usuário já usa o mesmo email.
+        """
+
+    @abstractmethod
+    def salvar(self, usuario_id: UUID, senha_hash: str) -> None:
+        """Grava ou troca o hash. Lança `UsuarioNaoEncontrado` se o usuário não existe."""
+
+    @abstractmethod
+    def hash_da_senha(self, usuario_id: UUID) -> str | None: ...
+
+
+class SessaoRepositorio(ABC):
+    @abstractmethod
+    def salvar(self, sessao: Sessao) -> None:
+        """Lança `UsuarioNaoEncontrado` se o dono não existe."""
+
+    @abstractmethod
+    def por_token_hash(self, token_hash: str) -> Sessao | None: ...
+
+    @abstractmethod
+    def remover(self, sessao_id: UUID) -> bool: ...
+
+    @abstractmethod
+    def remover_do_usuario(self, usuario_id: UUID) -> int:
+        """Encerra todas as sessões do usuário; devolve quantas eram."""
+
+    @abstractmethod
+    def remover_expiradas(self, agora: datetime) -> int: ...
+
+
+class PreferenciaRepositorio(ABC):
+    """Preferências de notificação: no máximo uma por usuário e canal."""
+
+    @abstractmethod
+    def salvar(self, preferencia: PreferenciaDeNotificacao) -> None:
+        """Insere ou atualiza pelo par (usuário, canal).
+
+        Lança `UsuarioNaoEncontrado` se o usuário não existe.
+        """
+
+    @abstractmethod
+    def do_usuario(self, usuario_id: UUID) -> list[PreferenciaDeNotificacao]:
+        """Preferências gravadas do usuário, na ordem dos canais."""
+
+    @abstractmethod
+    def do_canal(
+        self, usuario_id: UUID, canal: CanalNotificacao
+    ) -> PreferenciaDeNotificacao | None: ...
+
+
+class NotificacaoRepositorio(ABC):
+    """Avisos já entregues, para não repetir o mesmo aviso e limitar a frequência."""
+
+    @abstractmethod
+    def salvar(self, notificacao: Notificacao) -> None:
+        """O usuário, o local e o alerta da notificação precisam existir."""
+
+    @abstractmethod
+    def ultima_do_local(self, local_id: UUID, canal: CanalNotificacao) -> Notificacao | None:
+        """A notificação mais recente sobre o local por este canal."""
+
+    @abstractmethod
+    def do_usuario(self, usuario_id: UUID) -> list[Notificacao]:
+        """Notificações do usuário, da mais recente para a mais antiga."""
+
+
+class ObservadorDeAlertas(ABC):
+    """Quem reage às mudanças de alerta publicadas por `MonitorarEstacoes` (Observer)."""
+
+    @abstractmethod
+    def ao_mudar(self, mudanca: MudancaDeAlerta) -> None: ...
+
+
+class CanalDeNotificacao(ABC):
+    """Entrega avisos por um meio (email no #210). Cada canal atende um `CanalNotificacao`."""
+
+    @property
+    @abstractmethod
+    def canal(self) -> CanalNotificacao: ...
+
+    @abstractmethod
+    def enviar(self, aviso: Aviso) -> None:
+        """Entrega o aviso ou lança uma exceção; quem chama registra a falha e segue."""

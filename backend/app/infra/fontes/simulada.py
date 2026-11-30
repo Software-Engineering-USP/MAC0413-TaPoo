@@ -29,13 +29,6 @@ CODIGO_ESTACAO_CAMPINAS = 90000002
 CODIGO_ESTACAO_VELHAS = 90000003
 CODIGO_ESTACAO_PETROPOLIS = 90000004
 CODIGO_ESTACAO_OURO_PRETO = 90000005
-CODIGOS_ESTACOES_SIMULADAS = (
-    CODIGO_ESTACAO_TIETE,
-    CODIGO_ESTACAO_CAMPINAS,
-    CODIGO_ESTACAO_VELHAS,
-    CODIGO_ESTACAO_PETROPOLIS,
-    CODIGO_ESTACAO_OURO_PRETO,
-)
 _CLASSES_MEDICAO = {
     "chuva": MedicaoChuva,
     "nivel": MedicaoNivel,
@@ -329,3 +322,9 @@ def _limites_chuva(item: dict[str, Any]) -> tuple[float, float, float]:
         float(item["limite_alto_mm"]),
         float(item["limite_extremo_mm"]),
     )
+
+
+CODIGOS_ESTACOES_SIMULADAS = tuple(
+    int(estacao["codigo"]) for estacao in _ler_cenario(ARQUIVO_CENARIO)["estacoes"]
+)
+"""Estações do cenário padrão; lidas do JSON para não sair de sincronia com ele."""

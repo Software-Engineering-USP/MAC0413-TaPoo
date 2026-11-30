@@ -100,3 +100,24 @@ _ROTULOS_SEVERIDADE = {
 class StatusAlerta(StrEnum):
     ATIVO = "ATIVO"
     ENCERRADO = "ENCERRADO"
+
+
+class TipoMudancaAlerta(StrEnum):
+    """O que aconteceu com o alerta de uma estação numa avaliação (#209)."""
+
+    ABERTO = "ABERTO"
+    AGRAVADO = "AGRAVADO"
+    ENCERRADO = "ENCERRADO"
+
+
+class StatusUsuario(StrEnum):
+    """Situação da conta (docs/class-diagrams.md, diagrama 2)."""
+
+    ATIVO = "ATIVO"
+    SUSPENSO = "SUSPENSO"
+
+
+class CanalNotificacao(StrEnum):
+    """Por onde os avisos chegam (#207). O email é o primeiro canal (#210)."""
+
+    EMAIL = "EMAIL"

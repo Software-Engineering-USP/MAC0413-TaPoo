@@ -106,6 +106,23 @@ unless it is upgraded.
    about one minute while the free Render service wakes from an idle state. Then
    use the deployed frontend to confirm it can search stations through the API.
 
+### Keeping the collection cycle running
+
+Render's free plan suspends the API after 15 minutes without traffic, and the
+background collection (and therefore alerts and notifications) stops with it. The
+`ciclo` workflow (`.github/workflows/ciclo.yml`) calls `POST /interno/ciclo` every
+15 minutes. Each call wakes the service and runs one cycle in the background. To
+turn it on:
+
+1. Generate a secret with `openssl rand -hex 32` and set it as `CICLO_TOKEN` in
+   Render (at least 32 characters). Without `CICLO_TOKEN`, the route answers 404.
+2. In the GitHub repository settings, add the secret `CICLO_TOKEN` with the same
+   value, the variable `API_URL` (e.g. `https://tapoo-api.onrender.com`) and the
+   variable `CICLO_ATIVO=true`.
+
+Keeping the service awake uses almost all of the 750 free instance hours Render
+grants per month. GitHub may delay scheduled runs by a few minutes.
+
 For Vercel Preview deployments, add their origins to `CORS_ORIGENS` if they should
 be allowed to call the production API, and set `VITE_API_URL` for the Preview
 environment too. `CORS_ORIGENS` accepts comma-separated exact origins.
@@ -151,13 +168,29 @@ Modeling decisions (why `Estacao` uses `TipoEstacao` instead of subclasses, and 
 
 `app/infra/persistencia/modelos_orm.py` maps the tables and `repositorios_sql.py`
 implements the same ports as the in-memory repositories (`EstacaoRepositorioSql`,
-`MedicaoRepositorioSql`, `AlertaRepositorioSql`). Measurements are upserted by their
-natural key `(codigo_estacao, grandeza, data_hora_utc, origem)`, and dates are stored
-in UTC. Tables are created on startup if missing; there are no migrations yet. The
-simulated stations, measurement profiles, and alert thresholds are loaded from
-`backend/app/infra/fontes/dados/cenario-demo.json`.
+`MedicaoRepositorioSql`, `AlertaRepositorioSql`, `UsuarioRepositorioSql`,
+`LocalSalvoRepositorioSql`). Measurements are upserted by their natural key
+`(codigo_estacao, grandeza, data_hora_utc, origem)`, and dates are stored in UTC.
+Alert rules come from the data source (`regras_iniciais()`): the simulated source reads
+the stations, measurement profiles, and thresholds of
+`backend/app/infra/fontes/dados/cenario-demo.json`, and the ANA source has none.
+`REGRAS_ARQUIVO`, when set, replaces them with the rules of that file.
 
-The repository contract tests (`tests/infra/test_repositorios_contrato.py`) run
+The schema is managed by Alembic migrations in
+`app/infra/persistencia/migracoes/versions`. Pending migrations are applied on startup;
+databases created before migrations existed are adopted at revision `0001` without
+losing data (see `docs/decisoes.md`, decision 4). After changing `modelos_orm.py`,
+create a revision from `backend/` and commit it with the model change:
+
+```bash
+uv run alembic revision --autogenerate -m "short description"
+uv run alembic upgrade head   # optional: apply it to DATABASE_URL by hand
+```
+
+`tests/infra/test_migracoes.py` fails if the models and the migrations diverge.
+
+The repository contract tests (`tests/infra/test_repositorios_contrato.py` and
+`tests/infra/test_repositorios_usuarios_contrato.py`) run
 against memory and SQLite, and also against PostgreSQL when `TEST_DATABASE_URL` is
 set, as in CI:
 
@@ -196,7 +229,9 @@ are fetched on demand through the station series route. ANA timestamps omit a
 timezone in the documented response; the adapter currently interprets these values
 in `America/Sao_Paulo` before converting them to UTC.
 
-### Routes (read-only)
+### Public routes
+
+The map data is public: these routes need no account.
 
 | Method | Path | Description |
 |---|---|---|
@@ -208,6 +243,46 @@ in `America/Sao_Paulo` before converting them to UTC.
 | GET | `/estacoes/{codigo}/chuva-mensal` | Rain accumulated in the current month (Brasília calendar) compared to the 1991–2020 INMET climatological normal of the nearest INMET station: `percentual` and `classificacao` (`ABAIXO` < 80%, `NORMAL` 80–120%, `ACIMA` > 120%). 400 if the station does not measure rain |
 | GET | `/alertas` | Active alerts, most severe first |
 | GET | `/municipios/{uf}/{nome}/situacao` | Worst severity among the municipality's stations (name matched ignoring accents and case; 404 if none) |
+
+### Accounts and sessions
+
+Accounts are optional and only needed to save places (#200). Login opens a session and
+returns an opaque token; send it as `Authorization: Bearer <token>`. The database stores
+only the SHA-256 of the token and the argon2id hash of the password, so logout and
+account suspension take effect immediately (see `docs/decisoes.md`, decision 6).
+Sessions last `SESSAO_DIAS` days (default `30`); expired ones are deleted by the
+collection cycle.
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/auth/cadastro` | Create an account (`nome`, `email`, `senha` with 8–128 characters) and open a session. 409 if the email is taken |
+| POST | `/auth/login` | Open a session. 401 for a wrong email or password, without saying which; 403 if the account is suspended |
+| POST | `/auth/logout` | End the session of the token sent (204) |
+| GET | `/auth/me` | Owner of the session (401 without a valid session) |
+
+Routes under `/me` belong to the signed-in account and require the token. A saved place
+of another account answers 404, like an id that does not exist.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/me/locais` | Saved places, oldest first, each with its `situacao`: the worst severity among the stations within its radius (`severidade` is `null` when there are none) |
+| POST | `/me/locais` | Save a place (`rotulo` up to 40 characters, `latitude`, `longitude`, `raio_km` up to 50, default 10, optional `nome_local`). 422 above `LOCAIS_POR_USUARIO` places (default 20) |
+| GET | `/me/locais/{id}` | One saved place |
+| PATCH | `/me/locais/{id}` | Rename, move (`latitude` and `longitude` together) or change the radius; only the fields sent change |
+| DELETE | `/me/locais/{id}` | Remove a saved place (204) |
+| GET | `/me/notificacoes` | Notification preference per channel (starts disabled) |
+| PUT | `/me/notificacoes/{canal}` | Turn alerts on or off and set the minimum severity (above `NORMAL`) |
+
+### Alert notifications
+
+When a collection cycle opens an alert or raises its severity, the owners of saved
+places within the station's radius are notified (#209). Each person gets one notice
+per channel and alert change, listing all their affected places, only if the
+preference for that channel is on and the severity reaches its minimum. The same
+alert is never notified twice at the same severity, and each place gets at most one
+notice every `AVISO_INTERVALO_HORAS` hours (default `6`) unless the severity rises.
+Until the email channel exists (#210), notices are written to the server log. See
+`docs/decisoes.md`, decision 8.
 
 The response formats, with parameters, fields and examples, are in
 `docs/contrato-api.md`. The same examples, complete, are in `frontend/src/mocks/*.json`

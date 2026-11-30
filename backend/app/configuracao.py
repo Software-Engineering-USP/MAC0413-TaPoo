@@ -103,3 +103,58 @@ def url_banco() -> str:
     """URL do banco usado com `REPO=sql`. Sem `DATABASE_URL`, um SQLite local."""
     _carregar_env_local()
     return os.getenv("DATABASE_URL", "").strip() or "sqlite:///tapoo.db"
+
+
+def duracao_sessao() -> timedelta:
+    """Validade de uma sessão de login (`SESSAO_DIAS`, padrão 30)."""
+    _carregar_env_local()
+    try:
+        dias = float(os.getenv("SESSAO_DIAS", "30"))
+    except ValueError as erro:
+        raise RuntimeError("SESSAO_DIAS precisa ser um número.") from erro
+    if not math.isfinite(dias) or dias <= 0:
+        raise RuntimeError("SESSAO_DIAS precisa ser um número maior que zero.")
+    return timedelta(days=dias)
+
+
+def limite_de_locais() -> int:
+    """Quantos locais cada conta pode salvar (`LOCAIS_POR_USUARIO`, padrão 20)."""
+    _carregar_env_local()
+    valor = os.getenv("LOCAIS_POR_USUARIO", "20").strip()
+    try:
+        limite = int(valor)
+    except ValueError as erro:
+        raise RuntimeError("LOCAIS_POR_USUARIO precisa ser um número inteiro.") from erro
+    if limite <= 0:
+        raise RuntimeError("LOCAIS_POR_USUARIO precisa ser maior que zero.")
+    return limite
+
+
+def intervalo_entre_avisos() -> timedelta:
+    """Tempo mínimo entre dois avisos do mesmo local (`AVISO_INTERVALO_HORAS`, padrão 6).
+
+    Um alerta mais grave que o último aviso sai mesmo antes do intervalo; 0 tira o limite.
+    """
+    _carregar_env_local()
+    try:
+        horas = float(os.getenv("AVISO_INTERVALO_HORAS", "6"))
+    except ValueError as erro:
+        raise RuntimeError("AVISO_INTERVALO_HORAS precisa ser um número.") from erro
+    if not math.isfinite(horas) or horas < 0:
+        raise RuntimeError("AVISO_INTERVALO_HORAS precisa ser um número finito e não negativo.")
+    return timedelta(hours=horas)
+
+
+def token_do_ciclo() -> str | None:
+    """Segredo de `POST /interno/ciclo` (`CICLO_TOKEN`). Sem ele, a rota responde 404."""
+    _carregar_env_local()
+    token = os.getenv("CICLO_TOKEN", "").strip()
+    if token and len(token) < TAMANHO_MINIMO_TOKEN_CICLO:
+        raise RuntimeError(
+            f"CICLO_TOKEN precisa ter ao menos {TAMANHO_MINIMO_TOKEN_CICLO} caracteres."
+        )
+    return token or None
+
+
+# Um token aleatório de 32 caracteres (ex.: `openssl rand -hex 16`) não é adivinhável.
+TAMANHO_MINIMO_TOKEN_CICLO = 32

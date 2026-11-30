@@ -17,6 +17,40 @@
     "encerrado_em": null
   },
   {
+    "id": "00000000-0000-0000-0000-000000000004",
+    "codigo_estacao": 90000007,
+    "severidade": "EMERGENCIA",
+    "severidade_rotulo": "Emergência",
+    "status": "ATIVO",
+    "mensagem": "Rio acima da cota de inundação (540 cm, limite 500 cm)",
+    "fatores": [
+      {
+        "descricao": "Rio acima da cota de inundação (540 cm, limite 500 cm)",
+        "severidade": "EMERGENCIA",
+        "severidade_rotulo": "Emergência"
+      }
+    ],
+    "emitido_em": "2026-01-10T12:00:00Z",
+    "encerrado_em": null
+  },
+  {
+    "id": "00000000-0000-0000-0000-000000000009",
+    "codigo_estacao": 90000014,
+    "severidade": "EMERGENCIA",
+    "severidade_rotulo": "Emergência",
+    "status": "ATIVO",
+    "mensagem": "Rio acima da cota de inundação (540 cm, limite 500 cm)",
+    "fatores": [
+      {
+        "descricao": "Rio acima da cota de inundação (540 cm, limite 500 cm)",
+        "severidade": "EMERGENCIA",
+        "severidade_rotulo": "Emergência"
+      }
+    ],
+    "emitido_em": "2026-01-10T12:00:00Z",
+    "encerrado_em": null
+  },
+  {
     "id": "00000000-0000-0000-0000-000000000001",
     "codigo_estacao": 90000001,
     "severidade": "ALERTA",
@@ -28,6 +62,142 @@
         "descricao": "Rio acima da cota de alerta (440 cm, limite 400 cm)",
         "severidade": "ALERTA",
         "severidade_rotulo": "Alerta"
+      }
+    ],
+    "emitido_em": "2026-01-10T12:00:00Z",
+    "encerrado_em": null
+  },
+  {
+    "id": "00000000-0000-0000-0000-000000000006",
+    "codigo_estacao": 90000011,
+    "severidade": "ALERTA",
+    "severidade_rotulo": "Alerta",
+    "status": "ATIVO",
+    "mensagem": "Chuva acumulada de 62.4 mm em 24 h (limite de alerta: 50.0 mm)",
+    "fatores": [
+      {
+        "descricao": "Chuva acumulada de 62.4 mm em 24 h (limite de alerta: 50.0 mm)",
+        "severidade": "ALERTA",
+        "severidade_rotulo": "Alerta"
+      }
+    ],
+    "emitido_em": "2026-01-10T12:00:00Z",
+    "encerrado_em": null
+  },
+  {
+    "id": "00000000-0000-0000-0000-000000000008",
+    "codigo_estacao": 90000013,
+    "severidade": "ALERTA",
+    "severidade_rotulo": "Alerta",
+    "status": "ATIVO",
+    "mensagem": "Rio acima da cota de alerta (440 cm, limite 400 cm)",
+    "fatores": [
+      {
+        "descricao": "Rio acima da cota de alerta (440 cm, limite 400 cm)",
+        "severidade": "ALERTA",
+        "severidade_rotulo": "Alerta"
+      }
+    ],
+    "emitido_em": "2026-01-10T12:00:00Z",
+    "encerrado_em": null
+  },
+  {
+    "id": "00000000-0000-0000-0000-00000000000a",
+    "codigo_estacao": 90000016,
+    "severidade": "ALERTA",
+    "severidade_rotulo": "Alerta",
+    "status": "ATIVO",
+    "mensagem": "Rio acima da cota de alerta (440 cm, limite 400 cm)",
+    "fatores": [
+      {
+        "descricao": "Rio acima da cota de alerta (440 cm, limite 400 cm)",
+        "severidade": "ALERTA",
+        "severidade_rotulo": "Alerta"
+      }
+    ],
+    "emitido_em": "2026-01-10T12:00:00Z",
+    "encerrado_em": null
+  },
+  {
+    "id": "00000000-0000-0000-0000-000000000003",
+    "codigo_estacao": 90000006,
+    "severidade": "ATENCAO",
+    "severidade_rotulo": "Atenção",
+    "status": "ATIVO",
+    "mensagem": "Rio acima da cota de atenção (340 cm, limite 300 cm)",
+    "fatores": [
+      {
+        "descricao": "Rio acima da cota de atenção (340 cm, limite 300 cm)",
+        "severidade": "ATENCAO",
+        "severidade_rotulo": "Atenção"
+      }
+    ],
+    "emitido_em": "2026-01-10T12:00:00Z",
+    "encerrado_em": null
+  },
+  {
+    "id": "00000000-0000-0000-0000-000000000005",
+    "codigo_estacao": 90000008,
+    "severidade": "ATENCAO",
+    "severidade_rotulo": "Atenção",
+    "status": "ATIVO",
+    "mensagem": "Chuva acumulada de 38.4 mm em 24 h (limite de atenção: 30.0 mm)",
+    "fatores": [
+      {
+        "descricao": "Chuva acumulada de 38.4 mm em 24 h (limite de atenção: 30.0 mm)",
+        "severidade": "ATENCAO",
+        "severidade_rotulo": "Atenção"
+      }
+    ],
+    "emitido_em": "2026-01-10T12:00:00Z",
+    "encerrado_em": null
+  },
+  {
+    "id": "00000000-0000-0000-0000-000000000007",
+    "codigo_estacao": 90000012,
+    "severidade": "ATENCAO",
+    "severidade_rotulo": "Atenção",
+    "status": "ATIVO",
+    "mensagem": "Chuva acumulada de 38.4 mm em 24 h (limite de atenção: 30.0 mm)",
+    "fatores": [
+      {
+        "descricao": "Chuva acumulada de 38.4 mm em 24 h (limite de atenção: 30.0 mm)",
+        "severidade": "ATENCAO",
+        "severidade_rotulo": "Atenção"
+      }
+    ],
+    "emitido_em": "2026-01-10T12:00:00Z",
+    "encerrado_em": null
+  },
+  {
+    "id": "00000000-0000-0000-0000-00000000000b",
+    "codigo_estacao": 90000017,
+    "severidade": "ATENCAO",
+    "severidade_rotulo": "Atenção",
+    "status": "ATIVO",
+    "mensagem": "Rio acima da cota de atenção (340 cm, limite 300 cm)",
+    "fatores": [
+      {
+        "descricao": "Rio acima da cota de atenção (340 cm, limite 300 cm)",
+        "severidade": "ATENCAO",
+        "severidade_rotulo": "Atenção"
+      }
+    ],
+    "emitido_em": "2026-01-10T12:00:00Z",
+    "encerrado_em": null
+  },
+  {
+    "id": "00000000-0000-0000-0000-00000000000c",
+    "codigo_estacao": 90000019,
+    "severidade": "ATENCAO",
+    "severidade_rotulo": "Atenção",
+    "status": "ATIVO",
+    "mensagem": "Rio acima da cota de atenção (340 cm, limite 300 cm)",
+    "fatores": [
+      {
+        "descricao": "Rio acima da cota de atenção (340 cm, limite 300 cm)",
+        "severidade": "ATENCAO",
+        "severidade_rotulo": "Atenção"
       }
     ],
     "emitido_em": "2026-01-10T12:00:00Z",

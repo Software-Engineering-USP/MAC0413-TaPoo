@@ -1,32 +1,46 @@
-"""Esquemas de resposta da API.
+"""Esquemas de entrada e de resposta da API.
 
 O domínio não é serializado diretamente: estes modelos definem o contrato público e
 isolam o frontend de mudanças internas.
 """
 
 from datetime import datetime
+from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
+from app.aplicacao.autenticacao import SessaoAberta
 from app.dominio.alerta import (
     Alerta,
     FatorAvaliacao,
     LimitesClassificacao,
 )
 from app.dominio.enums import (
+    CanalNotificacao,
     Grandeza,
     NivelConsistencia,
     OrigemDado,
     Severidade,
     StatusAlerta,
+    StatusUsuario,
     TipoEstacao,
     TipoRegraAlerta,
+)
+from app.dominio.local_salvo import (
+    RAIO_MAXIMO_KM,
+    RAIO_PADRAO_KM,
+    TAMANHO_MAXIMO_NOME_LOCAL,
+    TAMANHO_MAXIMO_ROTULO,
+    LocalSalvo,
 )
 from app.dominio.medicao import Medicao, SerieTemporal
 from app.dominio.normal_climatologica import ChuvaMensal, ClassificacaoChuva
 from app.dominio.periodo import Periodo
-from app.dominio.situacao import SituacaoEstacao, SituacaoMunicipio
+from app.dominio.preferencia import SEVERIDADE_MINIMA_PADRAO, PreferenciaDeNotificacao
+from app.dominio.sessao import TAMANHO_MAXIMO_SENHA
+from app.dominio.situacao import SituacaoEstacao, SituacaoLocal, SituacaoMunicipio
+from app.dominio.usuario import TAMANHO_MAXIMO_EMAIL, TAMANHO_MAXIMO_NOME, Usuario
 
 
 class FatorAvaliacaoOut(BaseModel):
@@ -248,3 +262,164 @@ class ChuvaMensalOut(BaseModel):
                 distancia_km=round(chuva.distancia_km, 1),
             ),
         )
+
+
+# --- Contas -----------------------------------------------------------------------
+# Os limites de tamanho também estão aqui para o FastAPI recusar corpos absurdos antes
+# de chegar ao domínio, que faz a validação completa (formato do email, senha mínima).
+
+
+class CadastroIn(BaseModel):
+    nome: str = Field(min_length=1, max_length=TAMANHO_MAXIMO_NOME)
+    email: str = Field(min_length=3, max_length=TAMANHO_MAXIMO_EMAIL)
+    senha: str = Field(min_length=1, max_length=TAMANHO_MAXIMO_SENHA)
+
+
+class LoginIn(BaseModel):
+    email: str = Field(min_length=1, max_length=TAMANHO_MAXIMO_EMAIL)
+    senha: str = Field(min_length=1, max_length=TAMANHO_MAXIMO_SENHA)
+
+
+class UsuarioOut(BaseModel):
+    id: UUID
+    nome: str
+    email: str
+    status: StatusUsuario
+    criado_em: datetime
+
+    @classmethod
+    def de(cls, usuario: Usuario) -> "UsuarioOut":
+        return cls(
+            id=usuario.id,
+            nome=usuario.nome,
+            email=usuario.email,
+            status=usuario.status,
+            criado_em=usuario.criado_em,
+        )
+
+
+class SessaoOut(BaseModel):
+    """Envie `token` no cabeçalho `Authorization: Bearer <token>`."""
+
+    token: str
+    tipo: str = "Bearer"
+    expira_em: datetime
+    usuario: UsuarioOut
+
+    @classmethod
+    def de(cls, sessao: SessaoAberta) -> "SessaoOut":
+        return cls(
+            token=sessao.token, expira_em=sessao.expira_em, usuario=UsuarioOut.de(sessao.usuario)
+        )
+
+
+# --- Locais salvos ------------------------------------------------------------------
+
+Rotulo = Annotated[str, Field(min_length=1, max_length=TAMANHO_MAXIMO_ROTULO)]
+Latitude = Annotated[float, Field(ge=-90, le=90)]
+Longitude = Annotated[float, Field(ge=-180, le=180)]
+RaioKm = Annotated[float, Field(gt=0, le=RAIO_MAXIMO_KM)]
+NomeLocal = Annotated[str, Field(min_length=1, max_length=TAMANHO_MAXIMO_NOME_LOCAL)]
+
+
+class LocalSalvoIn(BaseModel):
+    rotulo: Rotulo
+    latitude: Latitude
+    longitude: Longitude
+    raio_km: RaioKm = RAIO_PADRAO_KM
+    nome_local: NomeLocal | None = None
+
+
+class LocalSalvoPatch(BaseModel):
+    """Só os campos enviados mudam. `latitude` e `longitude` vão juntas; `nome_local: null`
+    apaga o nome do lugar."""
+
+    rotulo: Rotulo | None = None
+    latitude: Latitude | None = None
+    longitude: Longitude | None = None
+    raio_km: RaioKm | None = None
+    nome_local: NomeLocal | None = None
+
+
+class SituacaoLocalOut(BaseModel):
+    """Pior situação entre as estações no raio; `severidade` é `null` sem estações."""
+
+    severidade: Severidade | None
+    severidade_rotulo: str | None
+    quantidade_estacoes: int
+    estacoes: list[EstacaoProximaOut]
+
+    @classmethod
+    def de(cls, situacao: SituacaoLocal) -> "SituacaoLocalOut":
+        centro = situacao.local.localizacao.coordenada
+        severidade = situacao.severidade
+        return cls(
+            severidade=severidade,
+            severidade_rotulo=severidade.rotulo if severidade is not None else None,
+            quantidade_estacoes=len(situacao.estacoes),
+            estacoes=[
+                EstacaoProximaOut.com_distancia(s, centro.distancia_km(s.estacao.coordenada))
+                for s in situacao.estacoes
+            ],
+        )
+
+
+class LocalSalvoOut(BaseModel):
+    id: UUID
+    rotulo: str
+    latitude: float
+    longitude: float
+    nome_local: str | None
+    raio_km: float
+    criado_em: datetime
+    situacao: SituacaoLocalOut
+
+    @classmethod
+    def de(cls, situacao: SituacaoLocal) -> "LocalSalvoOut":
+        local: LocalSalvo = situacao.local
+        return cls(
+            id=local.id,
+            rotulo=local.rotulo,
+            latitude=local.localizacao.latitude,
+            longitude=local.localizacao.longitude,
+            nome_local=local.localizacao.nome_local,
+            raio_km=local.raio_km,
+            criado_em=local.criado_em,
+            situacao=SituacaoLocalOut.de(situacao),
+        )
+
+
+# --- Preferências de notificação ----------------------------------------------------
+
+
+class PreferenciaIn(BaseModel):
+    ativa: bool
+    severidade_minima: Severidade = SEVERIDADE_MINIMA_PADRAO
+
+
+class PreferenciaOut(BaseModel):
+    canal: CanalNotificacao
+    ativa: bool
+    severidade_minima: Severidade
+    severidade_minima_rotulo: str
+
+    @classmethod
+    def de(cls, preferencia: PreferenciaDeNotificacao) -> "PreferenciaOut":
+        return cls(
+            canal=preferencia.canal,
+            ativa=preferencia.ativa,
+            severidade_minima=preferencia.severidade_minima,
+            severidade_minima_rotulo=preferencia.severidade_minima.rotulo,
+        )
+
+
+class CicloOut(BaseModel):
+    """Resposta de `POST /interno/ciclo`: o ciclo foi agendado ou já estava rodando."""
+
+    ciclo: Annotated[
+        str,
+        Field(
+            description="`agendado` (roda logo após a resposta) ou `em_andamento`.",
+            pattern="^(agendado|em_andamento)$",
+        ),
+    ]

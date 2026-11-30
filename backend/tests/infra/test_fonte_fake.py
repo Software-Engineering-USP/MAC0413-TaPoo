@@ -6,7 +6,11 @@ from app.aplicacao.monitoramento import MonitorarEstacoes
 from app.aplicacao.sincronizacao import SincronizarEstacoes
 from app.dominio.enums import Severidade
 from app.dominio.periodo import Periodo
-from app.infra.fontes.fake import FonteFake, regras_de_exemplo
+from app.infra.fontes.fake import (
+    CODIGOS_ESTACOES_SIMULADAS,
+    FonteFake,
+    regras_de_exemplo,
+)
 from app.infra.memoria.repositorios import (
     AlertaRepositorioMemoria,
     EstacaoRepositorioMemoria,
@@ -15,6 +19,22 @@ from app.infra.memoria.repositorios import (
 )
 
 AGORA = datetime(2026, 1, 10, 12, 34, tzinfo=UTC)
+
+# Severidade a que cada estação do cenario-demo.json chega (as NORMAL ficam de fora).
+SEVERIDADES_DO_CENARIO = {
+    90000001: Severidade.ALERTA,
+    90000004: Severidade.EMERGENCIA,
+    90000006: Severidade.ATENCAO,
+    90000007: Severidade.EMERGENCIA,
+    90000008: Severidade.ATENCAO,
+    90000011: Severidade.ALERTA,
+    90000012: Severidade.ATENCAO,
+    90000013: Severidade.ALERTA,
+    90000014: Severidade.EMERGENCIA,
+    90000016: Severidade.ALERTA,
+    90000017: Severidade.ATENCAO,
+    90000019: Severidade.ATENCAO,
+}
 
 
 def test_medicoes_horarias_e_incrementais() -> None:
@@ -39,8 +59,14 @@ def test_cenario_de_exemplo_gera_alertas_esperados() -> None:
     relogio = lambda: AGORA
     monitorar = MonitorarEstacoes(medicoes, regras, alertas, relogio=relogio)
 
-    assert SincronizarEstacoes(fonte, estacoes).executar(FiltroEstacoes()) == 5
+    total = SincronizarEstacoes(fonte, estacoes).executar(FiltroEstacoes())
+    assert total == len(CODIGOS_ESTACOES_SIMULADAS) == 20
     ColetarMedicoes(fonte, estacoes, medicoes, monitorar, relogio=relogio).executar_todas()
 
     severidades = {a.codigo_estacao: a.severidade for a in alertas.ativos()}
-    assert severidades == {90000001: Severidade.ALERTA, 90000004: Severidade.EMERGENCIA}
+    assert severidades == SEVERIDADES_DO_CENARIO
+    assert set(severidades.values()) == {
+        Severidade.ATENCAO,
+        Severidade.ALERTA,
+        Severidade.EMERGENCIA,
+    }
