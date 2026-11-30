@@ -83,6 +83,21 @@ def test_cadastro_cria_usuario_credencial_e_sessao(repos, relogio) -> None:
     assert repos.sessoes.por_token_hash(hash_do_token(aberta.token)) is not None
 
 
+def test_falha_no_hash_nao_deixa_conta_sem_senha(repos, relogio) -> None:
+    """Revisão do #213: a conta só é gravada junto com a credencial."""
+
+    class HasherQuebrado(HasherContador):
+        def gerar(self, senha: str) -> str:
+            raise RuntimeError("argon2 sem memória")
+
+    with pytest.raises(RuntimeError):
+        servico(repos, relogio, HasherQuebrado()).cadastrar("Ana", "ana@exemplo.com", SENHA)
+
+    assert repos.usuarios.por_email("ana@exemplo.com") is None
+    aberta = servico(repos, relogio).cadastrar("Ana", "ana@exemplo.com", SENHA)
+    assert repos.credenciais.hash_da_senha(aberta.usuario.id) is not None
+
+
 def test_cadastro_com_email_repetido_e_recusado(repos, relogio) -> None:
     autenticacao = servico(repos, relogio)
     autenticacao.cadastrar("Ana", "ana@exemplo.com", SENHA)

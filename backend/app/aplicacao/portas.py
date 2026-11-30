@@ -177,6 +177,13 @@ class CredencialRepositorio(ABC):
     """Hash da senha de cada usuário, separado de `Usuario` (docs/decisoes.md, decisão 5)."""
 
     @abstractmethod
+    def cadastrar(self, usuario: Usuario, senha_hash: str) -> None:
+        """Grava um usuário novo e o hash da senha dele juntos: os dois ou nenhum.
+
+        Lança `EmailJaCadastrado` se outro usuário já usa o mesmo email.
+        """
+
+    @abstractmethod
     def salvar(self, usuario_id: UUID, senha_hash: str) -> None:
         """Grava ou troca o hash. Lança `UsuarioNaoEncontrado` se o usuário não existe."""
 

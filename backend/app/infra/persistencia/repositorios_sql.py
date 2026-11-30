@@ -594,6 +594,22 @@ class CredencialRepositorioSql(CredencialRepositorio):
     def __init__(self, banco: BancoDeDados) -> None:
         self._sessoes = banco.sessoes
 
+    def cadastrar(self, usuario: Usuario, senha_hash: str) -> None:
+        """Usuário e credencial na mesma transação: uma falha desfaz os dois."""
+        try:
+            with self._sessoes.begin() as sessao:
+                existente = sessao.scalar(
+                    select(UsuarioModelo.id).where(UsuarioModelo.email == usuario.email)
+                )
+                if existente is not None:
+                    raise EmailJaCadastrado(usuario.email)
+                sessao.add(UsuarioRepositorioSql._para_modelo(usuario))
+                sessao.flush()  # a credencial referencia o usuário
+                sessao.add(CredencialModelo(usuario_id=usuario.id, senha_hash=senha_hash))
+        except IntegrityError as erro:
+            # Dois cadastros simultâneos passam pela consulta; a restrição UNIQUE decide.
+            raise EmailJaCadastrado(usuario.email) from erro
+
     def salvar(self, usuario_id: UUID, senha_hash: str) -> None:
         with self._sessoes.begin() as sessao:
             _exigir_usuario(sessao, usuario_id)

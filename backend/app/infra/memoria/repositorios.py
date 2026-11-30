@@ -196,6 +196,11 @@ class CredencialRepositorioMemoria(CredencialRepositorio):
         self._por_usuario: dict[UUID, str] = {}
         usuarios.ao_remover(lambda usuario_id: self._por_usuario.pop(usuario_id, None))
 
+    def cadastrar(self, usuario: Usuario, senha_hash: str) -> None:
+        # `salvar` lança `EmailJaCadastrado` antes de gravar: nada fica pela metade.
+        self._usuarios.salvar(usuario)
+        self._por_usuario[usuario.id] = senha_hash
+
     def salvar(self, usuario_id: UUID, senha_hash: str) -> None:
         if not self._usuarios.existe(usuario_id):
             raise UsuarioNaoEncontrado(usuario_id)

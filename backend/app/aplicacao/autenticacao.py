@@ -71,8 +71,10 @@ class Autenticacao:
         usuario = Usuario(nome, email, criado_em=self._relogio())
         if self._usuarios.por_email(usuario.email) is not None:
             raise EmailJaCadastrado(usuario.email)
-        self._usuarios.salvar(usuario)
-        self._credenciais.salvar(usuario.id, self._hasher.gerar(senha))
+        # O hash vem antes de gravar, e a conta e a credencial são gravadas juntas: uma
+        # falha em qualquer etapa não deixa uma conta sem senha, que travaria o email.
+        senha_hash = self._hasher.gerar(senha)
+        self._credenciais.cadastrar(usuario, senha_hash)
         return self._abrir_sessao(usuario)
 
     def entrar(self, email: str, senha: str) -> SessaoAberta:

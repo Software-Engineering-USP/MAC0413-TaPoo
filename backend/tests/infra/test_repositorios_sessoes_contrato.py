@@ -4,11 +4,14 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import event
 
 from app.api.dependencias import Repositorios
-from app.aplicacao.erros import UsuarioNaoEncontrado
+from app.aplicacao.erros import EmailJaCadastrado, UsuarioNaoEncontrado
 from app.dominio.sessao import Sessao
 from app.dominio.usuario import Usuario
+from app.infra.persistencia.modelos_orm import CredencialModelo
+from app.infra.persistencia.repositorios_sql import CredencialRepositorioSql
 
 T0 = datetime(2026, 1, 1, 12, tzinfo=UTC)
 
@@ -45,6 +48,47 @@ def test_remover_usuario_remove_a_credencial(repos: Repositorios) -> None:
     repos.credenciais.salvar(ana.id, "hash")
     repos.usuarios.remover(ana.id)
     assert repos.credenciais.hash_da_senha(ana.id) is None
+
+
+def test_cadastrar_grava_usuario_e_credencial(repos: Repositorios) -> None:
+    ana = Usuario("Ana", "ana@exemplo.com", criado_em=T0)
+    repos.credenciais.cadastrar(ana, "hash")
+    assert repos.usuarios.por_email("ana@exemplo.com") == ana
+    assert repos.credenciais.hash_da_senha(ana.id) == "hash"
+
+
+def test_cadastrar_email_repetido_nao_grava_nada(repos: Repositorios) -> None:
+    ana = Usuario("Ana", "ana@exemplo.com", criado_em=T0)
+    repos.credenciais.cadastrar(ana, "hash-da-ana")
+    outra = Usuario("Outra", "ANA@exemplo.com", criado_em=T0)
+
+    with pytest.raises(EmailJaCadastrado):
+        repos.credenciais.cadastrar(outra, "hash-da-outra")
+
+    assert repos.usuarios.por_id(outra.id) is None
+    assert repos.credenciais.hash_da_senha(outra.id) is None
+    assert repos.credenciais.hash_da_senha(ana.id) == "hash-da-ana"
+
+
+def test_cadastrar_desfaz_o_usuario_se_a_credencial_falha(repos: Repositorios) -> None:
+    """Revisão do #213: uma falha ao gravar a credencial não pode deixar a conta sem senha."""
+    if not isinstance(repos.credenciais, CredencialRepositorioSql):
+        pytest.skip("só o SQL grava em etapas que podem falhar separadamente")
+
+    def falhar(*_args) -> None:
+        raise RuntimeError("falha ao gravar a credencial")
+
+    ana = Usuario("Ana", "ana@exemplo.com", criado_em=T0)
+    event.listen(CredencialModelo, "before_insert", falhar)
+    try:
+        with pytest.raises(RuntimeError):
+            repos.credenciais.cadastrar(ana, "hash")
+    finally:
+        event.remove(CredencialModelo, "before_insert", falhar)
+
+    assert repos.usuarios.por_email("ana@exemplo.com") is None
+    repos.credenciais.cadastrar(ana, "hash")  # o email continua livre
+    assert repos.credenciais.hash_da_senha(ana.id) == "hash"
 
 
 # --- Sessões ----------------------------------------------------------------------

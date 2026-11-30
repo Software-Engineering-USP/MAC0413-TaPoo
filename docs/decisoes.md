@@ -80,6 +80,7 @@ Uma revisão nova sai de `uv run alembic revision --autogenerate -m "..."`, roda
 **Consequências.**
 - (+) `Ana@Exemplo.com` e `ana@exemplo.com` são a mesma conta em qualquer repositório.
 - (+) A autenticação pode guardar as credenciais na sua própria tabela, sem mudar `Usuario` nem quem o usa.
+- Com tabelas separadas, o cadastro precisa gravar as duas juntas: `CredencialRepositorio.cadastrar` grava o usuário e o hash da senha na mesma transação, e `Autenticacao.cadastrar` calcula o hash antes de gravar. Uma falha não deixa uma conta sem senha, que travaria o email para um novo cadastro.
 - (−) Endereços que diferem só em maiúsculas na parte local, permitidos pela RFC 5321 mas raros na prática, viram o mesmo endereço.
 
 ## 6. Sessão com token opaco guardado no banco, no cabeçalho `Authorization`
