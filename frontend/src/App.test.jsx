@@ -26,6 +26,7 @@ vi.mock("./components/Sidebar", () => ({
     accountActionTitle,
     savedPlaces,
     onSelectPlace,
+    onShowNearbyPlace,
   }) => (
     <aside>
       <button onClick={onOpenAbout}>Sobre</button>
@@ -34,6 +35,13 @@ vi.mock("./components/Sidebar", () => ({
       </button>
       <button onClick={() => savedPlaces[0] && onSelectPlace(savedPlaces[0])}>
         Selecionar local salvo
+      </button>
+      <button
+        onClick={() =>
+          onShowNearbyPlace({ name: "Praia", center: [-23.9, -46.3] })
+        }
+      >
+        Próximas da Praia
       </button>
       {children}
     </aside>
@@ -48,6 +56,7 @@ vi.mock("./components/MapView", () => ({
     onSearchChange,
     onSearch,
     onOpenStation,
+    nearbyRequest,
   }) {
     const [mapAvailable, setMapAvailable] = useState(true);
     mapRef.current = mapAvailable
@@ -73,6 +82,12 @@ vi.mock("./components/MapView", () => ({
         <button onClick={() => onSearchChange("Casa")}>Atualizar busca</button>
         <button onClick={(event) => onSearch(event)}>Buscar no mapa</button>
         <button onClick={() => onOpenStation(123)}>Abrir estação</button>
+        {nearbyRequest && (
+          <span>
+            Próximas de {nearbyRequest.label} em{" "}
+            {nearbyRequest.center.join(",")}
+          </span>
+        )}
       </div>
     );
   },
@@ -393,5 +408,13 @@ describe("App shell", () => {
       if (scrollTo) HTMLElement.prototype.scrollTo = scrollTo;
       else delete HTMLElement.prototype.scrollTo;
     }
+  });
+
+  it("leva o pedido de estações próximas de um local salvo até o mapa", () => {
+    renderApp("/locais");
+    fireEvent.click(screen.getByText("Próximas da Praia"));
+    expect(
+      screen.getByText("Próximas de Praia em -23.9,-46.3"),
+    ).toBeInTheDocument();
   });
 });

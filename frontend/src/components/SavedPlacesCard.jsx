@@ -11,6 +11,7 @@ export default function SavedPlacesCard({
   onSave,
   onSelect,
   onRemove,
+  onShowNearby,
   variant = "sidebar",
 }) {
   const listRef = useRef(null);
@@ -96,6 +97,20 @@ export default function SavedPlacesCard({
                   {descreverSituacao(situacao)}
                 </span>
               </button>
+              {onShowNearby && (
+                <button
+                  type="button"
+                  onClick={() => onShowNearby(place)}
+                  className="saved-place-nearby text-slate-400 hover:text-sky-700 p-1.5 rounded-lg hover:bg-sky-50 transition"
+                  aria-label={`Estações próximas de ${place.name}`}
+                  title="Estações próximas"
+                >
+                  <i
+                    className="fa-solid fa-tower-broadcast text-[11px]"
+                    aria-hidden="true"
+                  ></i>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => onRemove(index)}
