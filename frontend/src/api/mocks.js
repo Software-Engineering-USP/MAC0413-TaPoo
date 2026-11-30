@@ -1,6 +1,11 @@
 import { ApiError } from "./erros";
 import alertasSimulados from "../mocks/alertas.json";
 import estacoesSimuladas from "../mocks/estacoes.json";
+import exemploCadastro from "../mocks/auth-cadastro.json";
+import exemploLogin from "../mocks/auth-login.json";
+import exemploConta from "../mocks/auth-me.json";
+import erroNaoAutenticado from "../mocks/erro-401.json";
+import erroEmailDuplicado from "../mocks/erro-409.json";
 
 // Gerados a partir da fonte simulada do backend (`uv run python -m scripts.gerar_contrato`).
 const mockStations = estacoesSimuladas;
@@ -380,5 +385,134 @@ export function mockListStationAlertHistory(
     return mockAlerts
       .filter((alert) => alert.codigo_estacao === station.codigo)
       .slice(0, Number(limite));
+  });
+}
+
+const CHAVE_CONTA_MOCK = "aquaWatchMockAccount";
+const CHAVE_TOKEN_MOCK = "aquaWatchMockToken";
+
+function lerContaMock() {
+  try {
+    const conta = localStorage.getItem(CHAVE_CONTA_MOCK);
+    return conta ? JSON.parse(conta) : null;
+  } catch {
+    return null;
+  }
+}
+
+function salvarContaMock(conta) {
+  try {
+    localStorage.setItem(CHAVE_CONTA_MOCK, JSON.stringify(conta));
+  } catch {
+    throw new ApiError(
+      "Não foi possível salvar a conta simulada neste navegador.",
+      500,
+    );
+  }
+}
+
+function criarSessaoMock(exemplo, usuario) {
+  const identificador = globalThis.crypto?.randomUUID?.() ?? Date.now();
+  const token = `demo-${identificador}`;
+  const expiraEm = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+  try {
+    localStorage.setItem(CHAVE_TOKEN_MOCK, token);
+  } catch {
+    throw new ApiError(
+      "Não foi possível manter a sessão simulada neste navegador.",
+      500,
+    );
+  }
+  return {
+    ...exemplo,
+    token,
+    tipo: "Bearer",
+    expira_em: expiraEm.toISOString(),
+    usuario,
+  };
+}
+
+/** Cadastro simulado; a conta fica neste navegador e não envia dados ao servidor. */
+export function mockCadastrar({ nome, email, senha }) {
+  return mockResult(undefined, () => {
+    const nomeNormalizado = nome?.trim();
+    const emailNormalizado = email?.trim();
+    if (!nomeNormalizado || !emailNormalizado || !senha) {
+      throw validationError("Informe nome, e-mail e senha para criar a conta.");
+    }
+
+    const contaAtual = lerContaMock();
+    if (
+      contaAtual?.email?.toLocaleLowerCase("pt-BR") ===
+      emailNormalizado.toLocaleLowerCase("pt-BR")
+    ) {
+      const detalhe = erroEmailDuplicado.detail.replace(
+        "ana@exemplo.com",
+        emailNormalizado,
+      );
+      throw new ApiError(detalhe, 409);
+    }
+
+    const usuario = {
+      id: globalThis.crypto?.randomUUID?.() ?? `demo-${Date.now()}`,
+      nome: nomeNormalizado,
+      email: emailNormalizado,
+      status: "ATIVO",
+      criado_em: new Date().toISOString(),
+    };
+    salvarContaMock(usuario);
+    return criarSessaoMock(exemploCadastro, usuario);
+  });
+}
+
+/** Login simulado; no modo de demonstração a senha não é validada pelo backend. */
+export function mockEntrar({ email, senha }) {
+  return mockResult(undefined, () => {
+    const conta = lerContaMock();
+    const emailNormalizado = email?.trim();
+    if (
+      !conta ||
+      !emailNormalizado ||
+      !senha ||
+      conta.email.toLocaleLowerCase("pt-BR") !==
+        emailNormalizado.toLocaleLowerCase("pt-BR")
+    ) {
+      throw new ApiError("E-mail ou senha inválidos.", 401);
+    }
+    return criarSessaoMock(exemploLogin, conta);
+  });
+}
+
+/** Restaura o perfil da sessão simulada no armazenamento local. */
+export function mockObterConta(token) {
+  return mockResult(undefined, () => {
+    let tokenAtual;
+    try {
+      tokenAtual = localStorage.getItem(CHAVE_TOKEN_MOCK);
+    } catch {
+      tokenAtual = null;
+    }
+    const conta = lerContaMock();
+    if (!token || token !== tokenAtual || !conta) {
+      throw new ApiError(erroNaoAutenticado.detail, 401);
+    }
+    return { ...exemploConta, ...conta };
+  });
+}
+
+/** Encerra a sessão simulada e mantém a conta disponível para um novo login. */
+export function mockEncerrarSessao(token) {
+  return mockResult(undefined, () => {
+    let tokenAtual;
+    try {
+      tokenAtual = localStorage.getItem(CHAVE_TOKEN_MOCK);
+    } catch {
+      tokenAtual = null;
+    }
+    if (!token || token !== tokenAtual) {
+      throw new ApiError(erroNaoAutenticado.detail, 401);
+    }
+    localStorage.removeItem(CHAVE_TOKEN_MOCK);
+    return null;
   });
 }

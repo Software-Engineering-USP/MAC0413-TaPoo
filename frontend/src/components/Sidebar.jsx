@@ -3,6 +3,9 @@ import SavedPlacesCard from "./SavedPlacesCard";
 export default function Sidebar({
   children,
   onOpenAbout,
+  onOpenAccount,
+  accountActionLabel,
+  accountActionTitle,
   savedPlaces,
   situacoes,
   onSavePlace,
@@ -30,6 +33,18 @@ export default function Sidebar({
           </div>
         </div>
         <div className="flex items-center gap-1">
+          {onOpenAccount && (
+            <button
+              type="button"
+              onClick={onOpenAccount}
+              className="system-account-button h-10 rounded-full px-3 text-xs font-semibold text-sky-800 hover:bg-sky-50 transition"
+              title={accountActionTitle}
+              aria-label={accountActionTitle}
+            >
+              <i className="fa-regular fa-user mr-1.5" aria-hidden="true"></i>
+              {accountActionLabel}
+            </button>
+          )}
           {bell && (
             <button
               type="button"
@@ -43,11 +58,16 @@ export default function Sidebar({
             </button>
           )}
           <button
+            type="button"
             onClick={onOpenAbout}
-            className="system-info-button w-10 h-10 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-400 hover:text-slate-600 transition"
+            className="system-info-button w-10 h-10 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-500 hover:text-slate-700 transition"
             title="Informações do Sistema"
+            aria-label="Informações do Sistema"
           >
-            <i className="fa-regular fa-circle-question text-xl"></i>
+            <i
+              className="fa-regular fa-circle-question text-xl"
+              aria-hidden="true"
+            ></i>
           </button>
         </div>
       </header>

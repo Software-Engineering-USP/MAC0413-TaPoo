@@ -1,33 +1,75 @@
+import { useState } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes, useOutletContext } from "react-router";
+import {
+  MemoryRouter,
+  Route,
+  Routes,
+  useNavigate,
+  useOutletContext,
+} from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 
+const { session, mapFlight } = vi.hoisted(() => ({
+  session: { value: null },
+  mapFlight: vi.fn(),
+}));
+
+vi.mock("./hooks/useSessao", () => ({ default: () => session.value }));
 vi.mock("./hooks/useSituacaoLocais", () => ({ default: () => ({}) }));
 vi.mock("./components/Sidebar", () => ({
-  default: ({ children, onOpenAbout }) => (
+  default: ({
+    children,
+    onOpenAbout,
+    onOpenAccount,
+    accountActionLabel,
+    accountActionTitle,
+    savedPlaces,
+    onSelectPlace,
+  }) => (
     <aside>
       <button onClick={onOpenAbout}>Sobre</button>
+      <button onClick={onOpenAccount} title={accountActionTitle}>
+        {accountActionLabel}
+      </button>
+      <button onClick={() => savedPlaces[0] && onSelectPlace(savedPlaces[0])}>
+        Selecionar local salvo
+      </button>
       {children}
     </aside>
   ),
 }));
 vi.mock("./components/MapView", () => ({
-  default: ({
+  default: function MockMapView({
     mapRef,
     mapViewRef,
+    searchInputRef,
+    searchQuery,
     onSearchChange,
     onSearch,
     onOpenStation,
-  }) => {
-    mapRef.current = {
-      getCenter: () => ({ lat: -23.5, lng: -46.6 }),
-      getZoom: () => 14,
-      flyTo: vi.fn(),
-    };
+  }) {
+    const [mapAvailable, setMapAvailable] = useState(true);
+    mapRef.current = mapAvailable
+      ? {
+          getCenter: () => ({ lat: -23.5, lng: -46.6 }),
+          getZoom: () => 14,
+          flyTo: mapFlight,
+        }
+      : null;
     mapViewRef.current = { offsetHeight: 500 };
     return (
       <div>
+        <form onSubmit={onSearch}>
+          <input
+            ref={searchInputRef}
+            aria-label="Buscar local salvo"
+            value={searchQuery}
+            onChange={(event) => onSearchChange(event.target.value)}
+          />
+          <button type="submit">Buscar local salvo</button>
+        </form>
+        <button onClick={() => setMapAvailable(false)}>Desativar mapa</button>
         <button onClick={() => onSearchChange("Casa")}>Atualizar busca</button>
         <button onClick={(event) => onSearch(event)}>Buscar no mapa</button>
         <button onClick={() => onOpenStation(123)}>Abrir estação</button>
@@ -36,8 +78,11 @@ vi.mock("./components/MapView", () => ({
   },
 }));
 vi.mock("./components/MobileNavigation", () => ({
-  default: ({ onCloseSheet }) => (
-    <button onClick={onCloseSheet}>Fechar painel</button>
+  default: ({ onCloseSheet, onOpenAccount }) => (
+    <>
+      <button onClick={onCloseSheet}>Fechar painel</button>
+      <button onClick={onOpenAccount}>Abrir conta móvel</button>
+    </>
   ),
 }));
 vi.mock("./components/AppDialogs", () => ({
@@ -66,6 +111,7 @@ vi.mock("./components/AppDialogs", () => ({
 
 function DashboardProbe() {
   const context = useOutletContext();
+  const navigate = useNavigate();
   return (
     <div>
       <button onClick={context.onSavePlace}>Pedir para salvar</button>
@@ -74,13 +120,24 @@ function DashboardProbe() {
       </button>
       <button onClick={context.onCloseInfoSheet}>Fechar informações</button>
       <button onClick={() => context.onOpenStation(7)}>Ir para estação</button>
+      <button onClick={() => navigate("/informacoes")}>
+        Abrir informações
+      </button>
+      <button
+        onClick={() =>
+          context.savedPlaces[0] &&
+          context.onSelectSavedPlace(context.savedPlaces[0])
+        }
+      >
+        Selecionar local do painel
+      </button>
       <span>{context.selectedStation?.nome || "sem seleção"}</span>
     </div>
   );
 }
 
-function renderApp(initialEntry = "/") {
-  return render(
+function appTree(initialEntry = "/") {
+  return (
     <MemoryRouter initialEntries={[initialEntry]}>
       <Routes>
         <Route path="/" element={<App />}>
@@ -90,13 +147,27 @@ function renderApp(initialEntry = "/") {
           <Route path="estacoes/:codigo" element={<DashboardProbe />} />
         </Route>
       </Routes>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
+}
+
+function renderApp(initialEntry = "/") {
+  return render(appTree(initialEntry));
 }
 
 describe("App shell", () => {
   beforeEach(() => {
     localStorage.clear();
+    mapFlight.mockClear();
+    session.value = {
+      conta: null,
+      token: null,
+      estado: "desconectada",
+      mensagem: "",
+      autenticar: vi.fn(),
+      sair: vi.fn(),
+      revalidar: vi.fn(),
+    };
     vi.stubGlobal("matchMedia", () => ({ matches: false }));
     vi.spyOn(window, "scrollTo").mockImplementation(() => {});
   });
@@ -150,5 +221,177 @@ describe("App shell", () => {
     fireEvent.click(screen.getByText("Definir nome vazio"));
     fireEvent.click(screen.getByText("Salvar local"));
     expect(screen.getByRole("form", { name: "salvar" })).toBeInTheDocument();
+  });
+
+  it("exibe os estados da conta e abre o diálogo pelo cabeçalho e pela navegação móvel", () => {
+    const view = renderApp();
+    expect(screen.getByTitle("Entrar ou criar conta")).toHaveTextContent(
+      "Entrar",
+    );
+
+    session.value = { ...session.value, estado: "verificando", token: "token" };
+    view.rerender(appTree());
+    expect(screen.getByTitle("Tentar confirmar sua sessão")).toHaveTextContent(
+      "Verificando…",
+    );
+
+    session.value = { ...session.value, estado: "indisponivel" };
+    view.rerender(appTree());
+    expect(screen.getByTitle("Tentar confirmar sua sessão")).toHaveTextContent(
+      "Reconectar",
+    );
+    fireEvent.click(screen.getByTitle("Tentar confirmar sua sessão"));
+    expect(
+      screen.getByRole("dialog", { name: "Verificar sessão" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Fechar conta" }));
+
+    session.value = {
+      ...session.value,
+      conta: { nome: "Ana Maria", email: "ana@example.com" },
+      estado: "ativa",
+    };
+    view.rerender(appTree());
+    expect(screen.getByTitle("Conta de Ana Maria")).toHaveTextContent("Ana");
+    fireEvent.click(screen.getByText("Abrir conta móvel"));
+    expect(
+      screen.getByRole("dialog", { name: "Sua conta" }),
+    ).toBeInTheDocument();
+  });
+
+  it("busca local salvo, trata busca inválida e remove um local", async () => {
+    localStorage.setItem(
+      "aquaWatchSavedPlaces",
+      JSON.stringify([{ name: "Casa", center: [-23.5, -46.6], zoom: 12 }]),
+    );
+    renderApp();
+    const input = screen.getByLabelText("Buscar local salvo");
+    const search = screen.getByRole("button", { name: "Buscar local salvo" });
+
+    fireEvent.click(search);
+    expect(mapFlight).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: "Trabalho" } });
+    fireEvent.click(search);
+    expect(input.validity.valid).toBe(false);
+    expect(input.validationMessage).toBe("Local salvo não encontrado.");
+
+    fireEvent.change(input, { target: { value: "casa" } });
+    expect(input.validity.valid).toBe(true);
+    fireEvent.click(search);
+    expect(mapFlight).toHaveBeenCalledWith([-23.5, -46.6], 12);
+
+    fireEvent.click(screen.getByText("Pedir remoção"));
+    fireEvent.click(screen.getByText("Confirmar remoção"));
+    await waitFor(() => {
+      expect(JSON.parse(localStorage.getItem("aquaWatchSavedPlaces"))).toEqual(
+        [],
+      );
+    });
+  });
+
+  it("ignora salvamento sem mapa e seleciona local salvo em tela móvel", () => {
+    localStorage.setItem(
+      "aquaWatchSavedPlaces",
+      JSON.stringify([{ name: "Casa", center: [-23.5, -46.6], zoom: 12 }]),
+    );
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    renderApp();
+
+    fireEvent.click(screen.getByText("Desativar mapa"));
+    fireEvent.click(screen.getByText("Pedir para salvar"));
+    fireEvent.click(screen.getByText("Definir nome"));
+    fireEvent.click(screen.getByText("Salvar local"));
+    expect(
+      JSON.parse(localStorage.getItem("aquaWatchSavedPlaces")),
+    ).toHaveLength(1);
+
+    fireEvent.click(screen.getByText("Selecionar local do painel"));
+    expect(mapFlight).not.toHaveBeenCalled();
+  });
+
+  it("registra erro se o navegador bloquear a persistência dos locais", () => {
+    const failure = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("storage bloqueado");
+    });
+
+    renderApp();
+
+    expect(failure).toHaveBeenCalledWith(
+      "Unable to save map locations.",
+      expect.any(Error),
+    );
+  });
+
+  it("sincroniza navegação e rolagem no mobile e limpa os listeners", () => {
+    const clientHeight = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "clientHeight",
+    );
+    const scrollHeight = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "scrollHeight",
+    );
+    const scrollTo = HTMLElement.prototype.scrollTo;
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", {
+      configurable: true,
+      get() {
+        return this.classList?.contains("app-shell") ? 500 : 0;
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
+      configurable: true,
+      get() {
+        return this.classList?.contains("app-shell") ? 1200 : 0;
+      },
+    });
+    HTMLElement.prototype.scrollTo = vi.fn();
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+
+    try {
+      const view = renderApp("/informacoes");
+      const shell = document.querySelector(".app-shell");
+      expect(HTMLElement.prototype.scrollTo).toHaveBeenCalledWith({
+        top: 325,
+        behavior: "smooth",
+      });
+
+      shell.scrollTop = 0;
+      fireEvent.scroll(shell);
+      shell.scrollTop = 325;
+      fireEvent.scroll(shell);
+      fireEvent.click(screen.getByText("Fechar painel"));
+
+      shell.scrollTop = 10;
+      fireEvent.scroll(shell);
+      expect(screen.getByText("Abrir informações")).toBeInTheDocument();
+      shell.scrollTop = 0;
+      fireEvent.scroll(shell);
+      expect(screen.getByText("sem seleção")).toBeInTheDocument();
+
+      view.unmount();
+    } finally {
+      if (clientHeight) {
+        Object.defineProperty(
+          HTMLElement.prototype,
+          "clientHeight",
+          clientHeight,
+        );
+      } else {
+        delete HTMLElement.prototype.clientHeight;
+      }
+      if (scrollHeight) {
+        Object.defineProperty(
+          HTMLElement.prototype,
+          "scrollHeight",
+          scrollHeight,
+        );
+      } else {
+        delete HTMLElement.prototype.scrollHeight;
+      }
+      if (scrollTo) HTMLElement.prototype.scrollTo = scrollTo;
+      else delete HTMLElement.prototype.scrollTo;
+    }
   });
 });

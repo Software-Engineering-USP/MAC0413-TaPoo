@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import alertasSimulados from "../mocks/alertas.json";
 import estacoesSimuladas from "../mocks/estacoes.json";
 import {
@@ -8,15 +8,24 @@ import {
   mockGetStation,
   mockGetStationLimits,
   mockHealth,
+  mockCadastrar,
+  mockEncerrarSessao,
+  mockEntrar,
   mockListActiveAlerts,
   mockListNearbyStations,
   mockListStationAlertHistory,
   mockListStationMeasurements,
   mockListStations,
+  mockObterConta,
 } from "./mocks";
 import { ApiError } from "./erros";
 
 describe("API simulada", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
   it("retorna saúde e origem simulada e respeita cancelamento", async () => {
     await expect(mockHealth()).resolves.toEqual({ status: "ok" });
     await expect(mockGetMetadata()).resolves.toEqual({
@@ -168,6 +177,95 @@ describe("API simulada", () => {
     ).rejects.toBeInstanceOf(ApiError);
     await expect(mockListStationAlertHistory(999)).rejects.toMatchObject({
       status: 404,
+    });
+  });
+
+  it("cadastra, autentica, restaura e encerra uma sessão local simulada", async () => {
+    const cadastro = await mockCadastrar({
+      nome: " Ana Silva ",
+      email: "ana@example.com ",
+      senha: "senha-ficticia",
+    });
+    expect(cadastro.usuario).toMatchObject({
+      nome: "Ana Silva",
+      email: "ana@example.com",
+      status: "ATIVO",
+    });
+    expect(localStorage.getItem("aquaWatchMockAccount")).toContain(
+      "ana@example.com",
+    );
+    expect(localStorage.getItem("aquaWatchMockToken")).toBe(cadastro.token);
+
+    await expect(mockObterConta(cadastro.token)).resolves.toMatchObject({
+      nome: "Ana Silva",
+      email: "ana@example.com",
+    });
+    const login = await mockEntrar({
+      email: "ANA@EXAMPLE.COM",
+      senha: "qualquer-senha-de-demo",
+    });
+    expect(login.usuario.email).toBe("ana@example.com");
+
+    await expect(mockEncerrarSessao(login.token)).resolves.toBeNull();
+    expect(localStorage.getItem("aquaWatchMockToken")).toBeNull();
+    await expect(mockObterConta(login.token)).rejects.toMatchObject({
+      status: 401,
+    });
+  });
+
+  it("rejeita cadastro repetido, campos incompletos e credenciais inválidas", async () => {
+    await expect(
+      mockCadastrar({ nome: " ", email: "", senha: "" }),
+    ).rejects.toMatchObject({ status: 422 });
+    await mockCadastrar({
+      nome: "Ana",
+      email: "ana@example.com",
+      senha: "senha",
+    });
+    await expect(
+      mockCadastrar({
+        nome: "Ana",
+        email: "ANA@example.com",
+        senha: "outra-senha",
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+    await expect(
+      mockEntrar({ email: "outra@example.com", senha: "senha" }),
+    ).rejects.toMatchObject({ status: 401 });
+    await expect(mockEntrar({ email: "", senha: "" })).rejects.toMatchObject({
+      status: 401,
+    });
+    await expect(mockObterConta("token-incorreto")).rejects.toMatchObject({
+      status: 401,
+    });
+    await expect(mockEncerrarSessao("token-incorreto")).rejects.toMatchObject({
+      status: 401,
+    });
+  });
+
+  it("trata armazenamento indisponível e conta simulada corrompida", async () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("storage bloqueado");
+    });
+    await expect(
+      mockCadastrar({ nome: "Ana", email: "ana@example.com", senha: "senha" }),
+    ).rejects.toMatchObject({ status: 500 });
+
+    vi.restoreAllMocks();
+    localStorage.setItem("aquaWatchMockAccount", "{");
+    localStorage.setItem("aquaWatchMockToken", "token-salvo");
+    await expect(mockObterConta("token-salvo")).rejects.toMatchObject({
+      status: 401,
+    });
+
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("storage bloqueado");
+    });
+    await expect(mockObterConta("token-salvo")).rejects.toMatchObject({
+      status: 401,
+    });
+    await expect(mockEncerrarSessao("token-salvo")).rejects.toMatchObject({
+      status: 401,
     });
   });
 });
