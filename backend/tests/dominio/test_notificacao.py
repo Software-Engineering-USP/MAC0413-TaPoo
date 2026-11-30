@@ -71,17 +71,20 @@ def test_mudanca_e_um_retrato_do_alerta() -> None:
     original = alerta(Severidade.ATENCAO)
     m = MudancaDeAlerta.entre(None, original, T0)
     original.escalar(Severidade.EMERGENCIA, "subiu", None, ())
-    assert m is not None and m.severidade is Severidade.ATENCAO
+    assert m is not None
+    assert m.severidade is Severidade.ATENCAO
 
 
 def test_mudanca_exige_utc() -> None:
+    alerta_id, sem_fuso = uuid4(), datetime(2026, 1, 1, 12)
     with pytest.raises(DadoInvalido):
-        MudancaDeAlerta(TipoMudancaAlerta.ABERTO, uuid4(), 1, ALERTA, "x", datetime(2026, 1, 1, 12))
+        MudancaDeAlerta(TipoMudancaAlerta.ABERTO, alerta_id, 1, ALERTA, "x", sem_fuso)
 
 
 def test_notificacao_exige_utc() -> None:
+    ids, sem_fuso = (uuid4(), uuid4(), uuid4()), datetime(2026, 1, 1, 12)
     with pytest.raises(DadoInvalido):
-        notificacao(ALERTA, uuid4(), datetime(2026, 1, 1, 12))
+        Notificacao(*ids, CanalNotificacao.EMAIL, ALERTA, sem_fuso)
 
 
 def test_aviso_precisa_de_locais_do_destinatario() -> None:
@@ -90,12 +93,13 @@ def test_aviso_precisa_de_locais_do_destinatario() -> None:
         1, "Rio", TipoEstacao.FLUVIOMETRICA, Coordenada(-23.5, -46.6), Municipio("São Paulo", "SP")
     )
     de_outra = LocalSalvo(uuid4(), "Casa", Localizacao(Coordenada(-23.5, -46.6)))
-    with pytest.raises(DadoInvalido, match="ao menos um local"):
-        Aviso(ana, mudanca(), estacao, ())
-    with pytest.raises(DadoInvalido, match="do destinatário"):
-        Aviso(ana, mudanca(), estacao, (de_outra,))
     da_ana = LocalSalvo(ana.id, "Casa", Localizacao(Coordenada(-23.5, -46.6)))
-    assert Aviso(ana, mudanca(), estacao, [da_ana]).locais == (da_ana,)
+    m = mudanca()
+    with pytest.raises(DadoInvalido, match="ao menos um local"):
+        Aviso(ana, m, estacao, ())
+    with pytest.raises(DadoInvalido, match="do destinatário"):
+        Aviso(ana, m, estacao, (de_outra,))
+    assert Aviso(ana, m, estacao, [da_ana]).locais == (da_ana,)
 
 
 def test_limite_sem_aviso_anterior_permite() -> None:
@@ -124,5 +128,6 @@ def test_limite_de_outro_alerta_depende_do_intervalo(ha: timedelta, permite: boo
 
 
 def test_limite_nao_aceita_intervalo_negativo() -> None:
+    negativo = timedelta(hours=-1)
     with pytest.raises(DadoInvalido):
-        LimiteDeAvisos(timedelta(hours=-1))
+        LimiteDeAvisos(negativo)
