@@ -62,9 +62,10 @@ classDiagram
 - `FonteAna` guarda o token em memória até pouco antes de expirar, renova-o quando a ANA recusa a sessão (401/403), divide períodos longos conforme o limite da ANA e mantém em cache o inventário
   de cada UF já carregada. `carregar_na_inicializacao` é `False`: o inventário só é
   pedido quando alguém consulta estações.
-- `FonteFake` gera séries horárias determinísticas para cinco estações fictícias
-  (`9000000x`) e é a única fonte que traz regras de alerta (`regras_de_exemplo()`).
-  `origem_dados` é `SIMULADO`, o que o frontend usa para exibir o aviso de demonstração.
+- `FonteSimulada` (`infra/fontes/simulada.py`, reexportada como `FonteFake` em `fake.py`)
+  carrega 20 estações fictícias (`90000001`–`90000020`) e regras padrão de
+  `cenario-demo.json` (substituíveis por `CENARIO_SIMULADO` e `REGRAS_ARQUIVO`).
+  `origem_dados` é `SIMULADO`, exibido na página da estação e no diálogo "Sobre".
 
 ## Repositórios (Repository)
 
@@ -175,8 +176,12 @@ classDiagram
 
 `DataHoraUtc` (um `TypeDecorator`) grava e lê datas sempre em UTC, inclusive no SQLite,
 que não guarda fuso. Medições são gravadas com *upsert* pela chave natural
-`(codigo_estacao, grandeza, data_hora_utc, origem)`. As tabelas são criadas na
-inicialização; não há migrações.
+`(codigo_estacao, grandeza, data_hora_utc, origem)`. O esquema é versionado por migrações
+Alembic em `app/infra/persistencia/migracoes/versions/` (aplicadas na inicialização).
+Além dos repositórios hidrológicos acima, a camada `infra/` inclui repositórios de
+contas, sessões, locais salvos e notificações (`modelos_orm.py` e `repositorios_sql.py`),
+hash de senhas Argon2id (`infra/seguranca/`) e envio de avisos por e-mail/log
+(`infra/notificacao/`).
 
 ## Agendador
 

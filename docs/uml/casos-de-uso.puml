@@ -47,6 +47,7 @@ Cidadao --> UC13
 UC04 .> UC05 : <<include>>
 UC04 .> UC06 : <<include>>
 UC04 .> UC07 : <<include>>
+UC01 .> UC20 : <<include>>
 UC02 .> UC20 : <<include>>
 UC05 .> UC21 : <<include>>
 

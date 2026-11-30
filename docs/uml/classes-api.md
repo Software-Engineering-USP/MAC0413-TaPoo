@@ -55,9 +55,13 @@ controlados. No `lifespan` o container é criado, a carga inicial é feita e o
 |---|---|---|
 | `main.py` | `GET /health`, `GET /metadados` | — |
 | `routers/estacoes.py` | `GET /estacoes`, `/estacoes/proximas`, `/estacoes/{codigo}`, `/medicoes`, `/chuva-mensal`, `/limites`, `/alertas` | `ConsultarDados`, `SincronizarEstacoes`, `ColetarMedicoes`, `CompararChuvaComNormal` |
-| `routers/alertas.py` | `GET /alertas` | `ConsultarDados` |
+| `routers/alertas.py` | `GET /alertas?uf=` | `ConsultarDados` |
 | `routers/municipios.py` | `GET /municipios/{uf}/{nome}/situacao` | `ConsultarDados` |
-| `erros.py` | `registrar_handlers(app)` | Traduz `RecursoNaoEncontrado`→404, `ErroAplicacao`→400, `DadoInvalido`/validação→422, `FonteIndisponivel`→503 com `Retry-After` |
+| `routers/auth.py` | `POST /auth/cadastro`, `/auth/login`, `/auth/logout`, `GET /auth/me` | `Autenticacao` |
+| `routers/me.py` | `GET/POST /me/locais`, `GET/PATCH/DELETE /me/locais/{id}`, `GET /me/notificacoes`, `PUT /me/notificacoes/{canal}` | `GerenciarLocaisSalvos`, `GerenciarPreferencias` |
+| `routers/interno.py` | `POST /interno/ciclo` (protegida por `CICLO_TOKEN`) | `MonitorarEstacoes` |
+| `routers/notificacoes.py` | `GET/POST /notificacoes/descadastro` (token assinado) | `GerenciarPreferencias` |
+| `erros.py` | `registrar_handlers(app)` | Traduz `RecursoNaoEncontrado`→404, `ErroAplicacao`→400, `CredenciaisInvalidas`/sessão→401, `ContaSuspensa`→403, `EmailJaCadastrado`→409, `DadoInvalido`/validação→422, `FonteIndisponivel`→503 com `Retry-After` |
 
 ## Esquemas de resposta (`schemas.py`)
 
@@ -129,7 +133,7 @@ classDiagram
       +float? janela_horas
       +float atencao
       +float alerta
-      +float emergencia
+      +float? emergencia
     }
     class SituacaoMunicipioOut {
       +str uf

@@ -32,8 +32,10 @@ em cidades reais só para o mapa fazer sentido.
 
 ## O que a fonte simulada garante
 
-As séries são determinísticas e terminam no instante em que o backend inicia, então o
-resultado abaixo se repete a cada execução:
+O cenário padrão (`backend/app/infra/fontes/dados/cenario-demo.json`) contém 20 estações
+fictícias (`90000001` a `90000020`) cobrindo todas as severidades. As séries são
+determinísticas e terminam no instante em que o backend inicia, então os cinco destaques
+abaixo se repetem a cada execução:
 
 | Código | Estação | Cenário | Severidade esperada | Motivo exibido |
 |---|---|---|---|---|
@@ -52,8 +54,10 @@ dia (por exemplo, "Chuva prevista de 58.0 mm em 24 h") e pode variar, mas a
 
 1. **Problema (30 s).** Abra o README na seção de contexto e cite um número (por
    exemplo, 8,3 milhões de pessoas em áreas de risco, IBGE/Cemaden).
-2. **Mapa (1 min).** Abra `http://localhost:3000`. Mostre os marcadores coloridos por
-   severidade e a legenda. Aponte o aviso de que o site não substitui a Defesa Civil.
+2. **Mapa (1 min).** Abra `http://localhost:3000` (ou a instância pública em
+   <https://mac0413-tapoo.vercel.app/>). Mostre os marcadores coloridos por severidade,
+   as áreas sob alerta (5 km) e a legenda. Aponte o aviso de que o site não substitui a
+   Defesa Civil.
 3. **Cidade com chuva intensa (1 min).** Busque "Petrópolis" no campo de busca. O
    marcador está em `EMERGENCIA`. No painel de alertas ativos, ele aparece primeiro
    (alertas são ordenados do mais grave para o menos grave).

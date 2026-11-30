@@ -176,7 +176,7 @@ classDiagram
     class RegraCotaReferencia {
       +float cota_atencao_cm
       +float cota_alerta_cm
-      +float cota_inundacao_cm
+      +float? cota_inundacao_cm
     }
     class RegraChuvaAcumulada {
       +timedelta janela
@@ -209,7 +209,7 @@ classDiagram
       +str unidade
       +float atencao
       +float alerta
-      +float emergencia
+      +float? emergencia
       +float? janela_horas
     }
     RegraAlerta ..> ContextoAvaliacao : avalia
@@ -224,6 +224,7 @@ classDiagram
     class AvaliacaoDeSituacao {
       <<ValueObject>>
       +tuple~FatorAvaliacao~ fatores
+      +int regras_sem_dados
       +severidade() Severidade
       +mensagem() str
       +fator_mais_grave() FatorAvaliacao
