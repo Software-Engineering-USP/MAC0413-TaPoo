@@ -68,8 +68,8 @@ def test_criar_devolve_local_com_situacao(cliente: TestClient) -> None:
     assert local["nome_local"] == "Sé"
     assert local["criado_em"] == "2026-01-10T12:00:00Z"
     assert local["situacao"]["severidade"] == "ALERTA"
-    assert local["situacao"]["quantidade_estacoes"] == 1
-    assert local["situacao"]["estacoes"][0]["codigo"] == 90000001
+    assert local["situacao"]["quantidade_estacoes"] == 2
+    assert [e["codigo"] for e in local["situacao"]["estacoes"]] == [90000001, 90000006]
     assert local["situacao"]["estacoes"][0]["distancia_km"] == pytest.approx(3.34, abs=0.01)
 
 

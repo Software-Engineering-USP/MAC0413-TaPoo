@@ -565,7 +565,7 @@ Cria a conta e já devolve uma sessão. Resposta completa em `frontend/src/mocks
   "tipo": "Bearer",
   "expira_em": "2026-02-09T12:00:00Z",
   "usuario": {
-    "id": "00000000-0000-0000-0000-000000000003",
+    "id": "00000000-0000-0000-0000-00000000000d",
     "nome": "Ana Souza",
     "email": "ana@exemplo.com",
     "status": "ATIVO",
@@ -599,7 +599,7 @@ Abre uma sessão com email e senha. Resposta completa em `frontend/src/mocks/aut
   "tipo": "Bearer",
   "expira_em": "2026-02-09T12:00:00Z",
   "usuario": {
-    "id": "00000000-0000-0000-0000-000000000003",
+    "id": "00000000-0000-0000-0000-00000000000d",
     "nome": "Ana Souza",
     "email": "ana@exemplo.com",
     "status": "ATIVO",
@@ -628,7 +628,7 @@ Exemplo: `GET /auth/me`. Dono da sessão do token enviado. Resposta completa em 
 
 ```json
 {
-  "id": "00000000-0000-0000-0000-000000000003",
+  "id": "00000000-0000-0000-0000-00000000000d",
   "nome": "Ana Souza",
   "email": "ana@exemplo.com",
   "status": "ATIVO",
@@ -649,7 +649,7 @@ Exemplo: `GET /me/locais`. Locais da conta, cada um com a sua situação. Respos
 ```json
 [
   {
-    "id": "00000000-0000-0000-0000-000000000004",
+    "id": "00000000-0000-0000-0000-00000000000e",
     "rotulo": "Casa",
     "latitude": -23.55,
     "longitude": -46.63,
@@ -659,7 +659,7 @@ Exemplo: `GET /me/locais`. Locais da conta, cada um com a sua situação. Respos
     "situacao": {
       "severidade": "ALERTA",
       "severidade_rotulo": "Alerta",
-      "quantidade_estacoes": 1,
+      "quantidade_estacoes": 2,
       "estacoes": [
         {
           "codigo": 90000001,
@@ -730,7 +730,7 @@ Salva um local e devolve a situação das estações no raio. Resposta completa 
 
 ```json
 {
-  "id": "00000000-0000-0000-0000-000000000004",
+  "id": "00000000-0000-0000-0000-00000000000e",
   "rotulo": "Casa",
   "latitude": -23.55,
   "longitude": -46.63,
@@ -740,7 +740,7 @@ Salva um local e devolve a situação das estações no raio. Resposta completa 
   "situacao": {
     "severidade": "ALERTA",
     "severidade_rotulo": "Alerta",
-    "quantidade_estacoes": 1,
+    "quantidade_estacoes": 2,
     "estacoes": [
       {
         "codigo": 90000001,
@@ -821,7 +821,7 @@ Renomeia o local e diminui o raio; o resto fica como estava. Resposta completa e
 
 ```json
 {
-  "id": "00000000-0000-0000-0000-000000000004",
+  "id": "00000000-0000-0000-0000-00000000000e",
   "rotulo": "Casa da família",
   "latitude": -23.55,
   "longitude": -46.63,
