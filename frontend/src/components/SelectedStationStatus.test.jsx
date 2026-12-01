@@ -80,4 +80,44 @@ describe("SelectedStationStatus", () => {
       "Não foi possível carregar as medições recentes",
     );
   });
+
+  it("distingue estação sem leituras integradas, sem pedir medições", () => {
+    const cemaden = {
+      ...station,
+      severidade: "NORMAL",
+      severidade_rotulo: "Normal",
+      grandezas: ["CHUVA"],
+      alerta: null,
+      provedor_leituras: "CEMADEN",
+      leituras_integradas: false,
+    };
+    render(<SelectedStationStatus station={cemaden} />);
+
+    expect(listarMedicoesEstacao).not.toHaveBeenCalled();
+    expect(screen.getByText("Sem leituras")).toBeInTheDocument();
+    expect(screen.queryByText("Normal")).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Leituras ainda não integradas"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/não mede nível do rio/)).toBeInTheDocument();
+    expect(screen.getByText(/publicadas pelo Cemaden/)).toBeInTheDocument();
+    expect(screen.queryByText("Sem leitura recente")).not.toBeInTheDocument();
+  });
+
+  it("mostra a fonte junto do horário da leitura", async () => {
+    listarMedicoesEstacao.mockResolvedValue(
+      series([{ valor: 300, data_hora_utc: "2026-01-01T01:00:00Z" }]),
+    );
+    render(
+      <SelectedStationStatus
+        station={{
+          ...station,
+          provedor_leituras: "ANA",
+          leituras_integradas: true,
+        }}
+      />,
+    );
+
+    expect(await screen.findAllByText(/Medido .* · ANA/)).toHaveLength(2);
+  });
 });

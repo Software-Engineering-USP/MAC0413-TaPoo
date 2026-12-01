@@ -10,6 +10,11 @@ import {
   usaApiReal,
 } from "../api/cliente";
 import { rivers } from "../mapData";
+import {
+  MENSAGEM_SEM_LEITURAS,
+  leiturasIntegradas,
+  nomeProvedor,
+} from "../leituras";
 import useMinhaLocalizacao from "../hooks/useMinhaLocalizacao";
 import useMapFullscreen from "../hooks/useMapFullscreen";
 import usePickPlace from "../hooks/usePickPlace";
@@ -28,6 +33,9 @@ const stationSeverities = {
   ALERTA: { abbreviation: "AL", className: "alerta" },
   EMERGENCIA: { abbreviation: "E", className: "emergencia" },
 };
+
+// Sem leituras não há severidade a mostrar: marcador neutro (#244).
+const stationSemLeituras = { abbreviation: "–", className: "sem-leituras" };
 
 const RAIOS_BUSCA_PROXIMA_KM = [5, 10, 25, 50];
 const ZOOM_MINHA_LOCALIZACAO = 13;
@@ -82,8 +90,10 @@ function alertAreaPopup(station, alert) {
   return popup;
 }
 
-function stationIcon(severity) {
-  const style = stationSeverities[severity] || stationSeverities.NORMAL;
+function stationIcon(severity, integradas = true) {
+  const style = integradas
+    ? stationSeverities[severity] || stationSeverities.NORMAL
+    : stationSemLeituras;
   return L.divIcon({
     className: `station-marker station-marker-${style.className}`,
     html: `<span aria-hidden="true">${style.abbreviation}</span>`,
@@ -140,7 +150,11 @@ function stationMarker(station, onOpenStation, onSelectStation) {
   const coordinates = stationCoordinates(station);
   if (!coordinates) return null;
 
-  const severity = station.severidade_rotulo || "Normal";
+  const integradas = leiturasIntegradas(station);
+  const provedor = nomeProvedor(station);
+  const severity = integradas
+    ? station.severidade_rotulo || "Normal"
+    : `${MENSAGEM_SEM_LEITURAS}${provedor ? ` (${provedor})` : ""}`;
   const name = station.nome || `Estação ${station.codigo}`;
   const popup = document.createElement("div");
   const title = document.createElement("strong");
@@ -170,10 +184,12 @@ function stationMarker(station, onOpenStation, onSelectStation) {
   popup.appendChild(detailButton);
 
   return L.marker(coordinates, {
-    icon: stationIcon(station.severidade),
+    icon: stationIcon(station.severidade, integradas),
     severity: station.severidade,
     title: `${name} — ${severity}`,
-    alt: `${name}, severidade ${severity}`,
+    alt: integradas
+      ? `${name}, severidade ${severity}`
+      : `${name}, ${severity}`,
   })
     .bindPopup(popup)
     .on("click", () => onSelectStation?.(station));

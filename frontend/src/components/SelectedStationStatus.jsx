@@ -1,5 +1,11 @@
 import { useEffect, useState } from "react";
 import { listarMedicoesEstacao } from "../api/cliente";
+import {
+  MENSAGEM_SEM_LEITURAS,
+  explicarSemLeituras,
+  leiturasIntegradas,
+  nomeProvedor,
+} from "../leituras";
 
 const severityStyles = {
   NORMAL: "text-emerald-700 bg-emerald-50",
@@ -39,7 +45,15 @@ async function loadMeasurement(codigo, grandeza, inicio, fim, signal) {
   }
 }
 
-function getMeasurementMessage({ status, result, unavailableMessage, value }) {
+function getMeasurementMessage({
+  status,
+  result,
+  measures,
+  unavailableMessage,
+  value,
+}) {
+  if (!measures) return unavailableMessage;
+  if (status === "sem-leituras") return MENSAGEM_SEM_LEITURAS;
   if (status === "loading") return "Carregando...";
   if (result?.error) return "Medi\u00e7\u00e3o indispon\u00edvel";
   if (!result?.series) return unavailableMessage;
@@ -52,18 +66,21 @@ function MeasurementCard({
   iconClassName,
   status,
   result,
+  measures,
   unavailableMessage,
   value,
   timestamp,
+  source,
   variation,
 }) {
   const message = getMeasurementMessage({
     status,
     result,
+    measures,
     unavailableMessage,
     value,
   });
-  const isLoading = status === "loading";
+  const isLoading = status === "loading" || status === "sem-leituras";
   const hasError = Boolean(result?.error);
 
   return (
@@ -82,6 +99,7 @@ function MeasurementCard({
           {timestamp && (
             <p className="mt-0.5 text-[11px] text-slate-500">
               Medido {formatMeasurementTime(timestamp)}
+              {source ? ` \u00b7 ${source}` : ""}
             </p>
           )}
           {variation !== null && variation !== undefined && (
@@ -115,6 +133,11 @@ export default function SelectedStationStatus({ station }) {
   useEffect(() => {
     if (!station) {
       setMeasurements({ status: "idle" });
+      return undefined;
+    }
+
+    if (!leiturasIntegradas(station)) {
+      setMeasurements({ status: "sem-leituras" });
       return undefined;
     }
 
@@ -161,8 +184,18 @@ export default function SelectedStationStatus({ station }) {
   const nivelAtual = nivelLeituras.at(-1);
   const variacaoNivel =
     nivelLeituras.length > 1 ? nivelAtual.valor - nivelLeituras[0].valor : null;
-  const severityClass =
-    severityStyles[station.severidade] ?? severityStyles.NORMAL;
+  const integradas = leiturasIntegradas(station);
+  // Sem leituras não há como dizer que está "Normal".
+  const severityClass = integradas
+    ? (severityStyles[station.severidade] ?? severityStyles.NORMAL)
+    : "text-slate-600 bg-slate-100";
+  const severityLabel = integradas
+    ? station.severidade_rotulo || "Normal"
+    : "Sem leituras";
+  // Com leituras, a série nula já diz que a estação não mede a grandeza.
+  const mede = (grandeza) =>
+    integradas || (station.grandezas ?? []).includes(grandeza);
+  const source = nomeProvedor(station);
 
   return (
     <section className="dashboard-card rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -179,7 +212,7 @@ export default function SelectedStationStatus({ station }) {
         <span
           className={`rounded-full px-2.5 py-1 text-xs font-bold ${severityClass}`}
         >
-          {station.severidade_rotulo || "Normal"}
+          {severityLabel}
         </span>
       </div>
 
@@ -196,6 +229,7 @@ export default function SelectedStationStatus({ station }) {
           iconClassName="text-slate-600"
           status={measurements.status}
           result={chuva}
+          measures={mede("CHUVA")}
           unavailableMessage={"Esta esta\u00e7\u00e3o n\u00e3o mede chuva"}
           value={
             chuvaLeituras.length
@@ -203,6 +237,7 @@ export default function SelectedStationStatus({ station }) {
               : "Sem leitura recente"
           }
           timestamp={chuvaLeituras.at(-1)?.data_hora_utc}
+          source={source}
         />
         <MeasurementCard
           label={"N\u00cdVEL DO RIO"}
@@ -210,6 +245,7 @@ export default function SelectedStationStatus({ station }) {
           iconClassName="text-sky-600"
           status={measurements.status}
           result={nivel}
+          measures={mede("NIVEL")}
           unavailableMessage={
             "Esta esta\u00e7\u00e3o n\u00e3o mede n\u00edvel do rio"
           }
@@ -219,9 +255,16 @@ export default function SelectedStationStatus({ station }) {
               : "Sem leitura recente"
           }
           timestamp={nivelAtual?.data_hora_utc}
+          source={source}
           variation={variacaoNivel}
         />
       </div>
+
+      {measurements.status === "sem-leituras" && (
+        <p className="mt-3 text-xs leading-relaxed text-slate-500">
+          {explicarSemLeituras(station)}
+        </p>
+      )}
 
       {measurements.status === "error" && (
         <output className="mt-3 block text-xs text-amber-700">

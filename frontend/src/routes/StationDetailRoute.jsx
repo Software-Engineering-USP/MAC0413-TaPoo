@@ -9,6 +9,12 @@ import {
 } from "../api/cliente";
 import CivilDefenseWarning from "../components/CivilDefenseWarning";
 import MonthlyRainCard from "../components/MonthlyRainCard";
+import {
+  MENSAGEM_SEM_LEITURAS,
+  explicarSemLeituras,
+  leiturasIntegradas,
+  nomeProvedor,
+} from "../leituras";
 
 const granularityLabels = { CHUVA: "Chuva", NIVEL: "Nível", VAZAO: "Vazão" };
 const severityClasses = {
@@ -275,7 +281,12 @@ function useStationMeasurements(codigo, station, grandeza, periodoHoras) {
     const controller = new AbortController();
     setSerie(null);
     setError("");
-    if (!station || String(station.codigo) !== String(codigo) || !grandeza) {
+    if (
+      !station ||
+      String(station.codigo) !== String(codigo) ||
+      !grandeza ||
+      !leiturasIntegradas(station)
+    ) {
       setLoading(false);
       return () => controller.abort();
     }
@@ -390,6 +401,12 @@ export default function StationDetailRoute() {
   const severity = station.severidade || "NORMAL";
   const typeLabel = stationTypeLabel(station);
   const sourceLabel = dataOriginLabel(metadados);
+  const integradas = leiturasIntegradas(station);
+  const provedor = nomeProvedor(station);
+  let lastUpdatedLabel = "sem leitura disponível";
+  if (!integradas)
+    lastUpdatedLabel = MENSAGEM_SEM_LEITURAS.toLocaleLowerCase("pt-BR");
+  else if (lastUpdated) lastUpdatedLabel = formatDate(lastUpdated);
 
   return (
     <section className="station-detail">
@@ -418,14 +435,19 @@ export default function StationDetailRoute() {
           </p>
           <p className="station-detail-source">
             {sourceLabel}
+            {provedor ? ` · leituras: ${provedor}` : ""}
             {" · última atualização: "}
-            {lastUpdated ? formatDate(lastUpdated) : "sem leitura disponível"}
+            {lastUpdatedLabel}
           </p>
         </div>
         <span
-          className={`station-detail-severity ${severityClasses[severity] || severityClasses.NORMAL}`}
+          className={`station-detail-severity ${
+            integradas
+              ? severityClasses[severity] || severityClasses.NORMAL
+              : "station-detail-severity-unknown"
+          }`}
         >
-          {station.severidade_rotulo || "Normal"}
+          {integradas ? station.severidade_rotulo || "Normal" : "Sem leituras"}
         </span>
       </header>
 
@@ -457,7 +479,11 @@ export default function StationDetailRoute() {
       ) : (
         <article className="station-detail-card">
           <h3>Situação atual</h3>
-          <p>Nenhum alerta ativo para esta estação.</p>
+          <p>
+            {integradas
+              ? "Nenhum alerta ativo para esta estação."
+              : "Sem leituras, não é possível avaliar a situação desta estação."}
+          </p>
         </article>
       )}
 
@@ -486,27 +512,34 @@ export default function StationDetailRoute() {
                 </select>
               </label>
             )}
-            <label className="station-measure-select">
-              <span>Período</span>
-              <select
-                value={periodoHoras}
-                onChange={(event) =>
-                  setPeriodoHoras(Number(event.target.value))
-                }
-              >
-                <option value={24}>24 horas</option>
-                <option value={168}>7 dias</option>
-                <option value={720}>30 dias</option>
-              </select>
-            </label>
+            {/* Sem leituras não há série; a grandeza ainda escolhe os limites. */}
+            {integradas && (
+              <label className="station-measure-select">
+                <span>Período</span>
+                <select
+                  value={periodoHoras}
+                  onChange={(event) =>
+                    setPeriodoHoras(Number(event.target.value))
+                  }
+                >
+                  <option value={24}>24 horas</option>
+                  <option value={168}>7 dias</option>
+                  <option value={720}>30 dias</option>
+                </select>
+              </label>
+            )}
           </div>
         </div>
-        <MeasurementResult
-          loading={measurementLoading}
-          error={measurementError}
-          serie={serie}
-          limite={matchingLimit}
-        />
+        {integradas ? (
+          <MeasurementResult
+            loading={measurementLoading}
+            error={measurementError}
+            serie={serie}
+            limite={matchingLimit}
+          />
+        ) : (
+          <p className="station-detail-empty">{explicarSemLeituras(station)}</p>
+        )}
         {latest && (
           <p className="station-detail-muted">
             Consistência:{" "}
@@ -521,7 +554,7 @@ export default function StationDetailRoute() {
         )}
       </article>
 
-      {station.grandezas.includes("CHUVA") && (
+      {integradas && station.grandezas.includes("CHUVA") && (
         <MonthlyRainCard codigo={station.codigo} />
       )}
 
