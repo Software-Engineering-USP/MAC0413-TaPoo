@@ -12,26 +12,25 @@ import {
 import { rivers } from "../mapData";
 import useMinhaLocalizacao from "../hooks/useMinhaLocalizacao";
 import useMapFullscreen from "../hooks/useMapFullscreen";
+import {
+  alertAreaPopup,
+  clusterIcon,
+  escapeHtml,
+  savedPlaceIcon,
+  stationCoordinates,
+  stationMarker,
+} from "../mapMarkers";
+import { findSavedPlaceMatch } from "../mapSearch";
 import { descreverUf, stateOptions } from "../ufs";
 import {
   INTERVALO_ATUALIZACAO_MS,
   RAIO_LOCAL_KM,
   chaveLocal,
-  classeSituacao,
   descreverSituacao,
 } from "../situacaoLocal";
 
-const stationSeverities = {
-  NORMAL: { abbreviation: "N", className: "normal" },
-  ATENCAO: { abbreviation: "A", className: "atencao" },
-  ALERTA: { abbreviation: "AL", className: "alerta" },
-  EMERGENCIA: { abbreviation: "E", className: "emergencia" },
-};
-
 const RAIOS_BUSCA_PROXIMA_KM = [5, 10, 25, 50];
 const ZOOM_MINHA_LOCALIZACAO = 13;
-
-const ORDEM_SEVERIDADE = ["NORMAL", "ATENCAO", "ALERTA", "EMERGENCIA"];
 
 // Cores das áreas sob alerta; as mesmas dos marcadores de estação.
 const alertAreaColors = {
@@ -60,124 +59,6 @@ function useIsDesktop() {
   return isDesktop;
 }
 
-function alertAreaPopup(station, alert) {
-  const popup = document.createElement("div");
-  const title = document.createElement("strong");
-  title.textContent = `${alert.severidade_rotulo} — ${
-    station.nome || `Estação ${station.codigo}`
-  }`;
-  popup.appendChild(title);
-  [
-    [station.municipio, station.uf].filter(Boolean).join(" — "),
-    alert.mensagem,
-    `Área estimada: raio de ${RAIO_LOCAL_KM} km em volta da estação.`,
-  ]
-    .filter(Boolean)
-    .forEach((text) => {
-      const row = document.createElement("div");
-      row.textContent = text;
-      popup.appendChild(row);
-    });
-  return popup;
-}
-
-function stationIcon(severity) {
-  const style = stationSeverities[severity] || stationSeverities.NORMAL;
-  return L.divIcon({
-    className: `station-marker station-marker-${style.className}`,
-    html: `<span aria-hidden="true">${style.abbreviation}</span>`,
-    iconSize: [30, 30],
-    iconAnchor: [15, 15],
-  });
-}
-
-function clusterSize(count) {
-  if (count < 10) return 34;
-  if (count < 100) return 40;
-  return 46;
-}
-
-// O grupo herda a cor da estação mais grave entre as agrupadas, para um
-// alerta não sumir dentro de um cluster de estações normais.
-function clusterIcon(cluster) {
-  const severity = cluster
-    .getAllChildMarkers()
-    .map((marker) => marker.options.severity)
-    .reduce(
-      (worst, current) =>
-        ORDEM_SEVERIDADE.indexOf(current) > ORDEM_SEVERIDADE.indexOf(worst)
-          ? current
-          : worst,
-      "NORMAL",
-    );
-  const style = stationSeverities[severity] || stationSeverities.NORMAL;
-  const count = cluster.getChildCount();
-  const size = clusterSize(count);
-  return L.divIcon({
-    className: `station-marker station-cluster station-marker-${style.className}`,
-    html: `<span>${count}</span>`,
-    iconSize: [size, size],
-  });
-}
-
-function stationCoordinates(station) {
-  const latitude = Number(station.latitude);
-  const longitude = Number(station.longitude);
-  const invalidCoordinates =
-    !Number.isFinite(latitude) ||
-    !Number.isFinite(longitude) ||
-    latitude < -90 ||
-    latitude > 90 ||
-    longitude < -180 ||
-    longitude > 180 ||
-    (latitude === 0 && longitude === 0);
-
-  return invalidCoordinates ? null : [latitude, longitude];
-}
-
-function stationMarker(station, onOpenStation, onSelectStation) {
-  const coordinates = stationCoordinates(station);
-  if (!coordinates) return null;
-
-  const severity = station.severidade_rotulo || "Normal";
-  const name = station.nome || `Estação ${station.codigo}`;
-  const popup = document.createElement("div");
-  const title = document.createElement("strong");
-  title.textContent = name;
-  popup.appendChild(title);
-
-  const municipality = [station.municipio, station.uf]
-    .filter(Boolean)
-    .join(" — ");
-  const details = [
-    municipality,
-    station.rio && `Rio: ${station.rio}`,
-    `Situação: ${severity}`,
-    station.alerta?.mensagem,
-  ].filter(Boolean);
-  details.forEach((detail) => {
-    const row = document.createElement("div");
-    row.textContent = detail;
-    popup.appendChild(row);
-  });
-
-  const detailButton = document.createElement("button");
-  detailButton.type = "button";
-  detailButton.className = "station-popup-action";
-  detailButton.textContent = "Ver detalhes da estação";
-  detailButton.addEventListener("click", () => onOpenStation(station.codigo));
-  popup.appendChild(detailButton);
-
-  return L.marker(coordinates, {
-    icon: stationIcon(station.severidade),
-    severity: station.severidade,
-    title: `${name} — ${severity}`,
-    alt: `${name}, severidade ${severity}`,
-  })
-    .bindPopup(popup)
-    .on("click", () => onSelectStation?.(station));
-}
-
 const numberFormat = new Intl.NumberFormat("pt-BR");
 
 function countStations(count, singular, plural) {
@@ -197,32 +78,6 @@ function stationSearchSummary(total, shown, uf) {
   return `${countStations(shown, "estação encontrada", "estações encontradas")} ${area}. Selecione um marcador para ver os detalhes.`;
 }
 
-function normalizeSearchText(value) {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLocaleLowerCase("pt-BR")
-    .trim();
-}
-
-function findSavedPlaceMatch(query, savedPlaces) {
-  const normalizedQuery = normalizeSearchText(query);
-  const matches = savedPlaces.filter((place) =>
-    normalizeSearchText(place.name).includes(normalizedQuery),
-  );
-  const exactMatches = matches.filter(
-    (place) => normalizeSearchText(place.name) === normalizedQuery,
-  );
-
-  if (exactMatches.length === 1) {
-    return { place: exactMatches[0], ambiguous: false };
-  }
-  if (exactMatches.length > 1 || matches.length > 1) {
-    return { place: null, ambiguous: true };
-  }
-  return { place: matches[0] || null, ambiguous: false };
-}
-
 function nearbySearchMessage(stationCount, radiusKm, label) {
   if (stationCount === 0) {
     return `Nenhuma estação encontrada em até ${radiusKm} km de ${label}.`;
@@ -231,27 +86,6 @@ function nearbySearchMessage(stationCount, radiusKm, label) {
   const stations =
     stationCount === 1 ? "estação encontrada" : "estações encontradas";
   return `${count} ${stations} em até ${radiusKm} km de ${label}.`;
-}
-
-function savedPlaceIcon(situacao) {
-  return L.divIcon({
-    className: `city-marker saved-place-marker situacao-${classeSituacao(situacao)}`,
-    iconSize: [20, 20],
-    iconAnchor: [10, 10],
-  });
-}
-
-function escapeHtml(value) {
-  return value.replace(/[&<>"']/g, (character) => {
-    const entities = {
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#39;",
-    };
-    return entities[character];
-  });
 }
 
 function MapSearchControls({
