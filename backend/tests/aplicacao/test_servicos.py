@@ -340,3 +340,31 @@ def test_situacao_diz_se_as_leituras_da_estacao_estao_integradas() -> None:
     assert so_ana.situacao_estacao(4).leituras_integradas is False
     # Sem restrição, como nas fontes simuladas, tudo está integrado.
     assert ConsultarDados(estacoes, Medicoes(), Alertas()).situacao_estacao(4).leituras_integradas
+
+
+def test_municipio_com_estacao_sem_fonte_e_outra_normal_fica_normal() -> None:
+    """A estação sem fonte não tem alerta nem "sem dados": não piora o município (#243)."""
+    cemaden = Estacao(
+        5,
+        "São Paulo_Pinheiros",
+        TipoEstacao.PLUVIOMETRICA,
+        Coordenada(-23.56, -46.70),
+        Municipio("São Paulo", "SP"),
+        provedor_leituras=ProvedorLeituras.CEMADEN,
+    )
+    estacoes = Estacoes()
+    estacoes.salvar_varias([SAO_PAULO, cemaden])
+    consulta = ConsultarDados(
+        estacoes,
+        Medicoes(),
+        Alertas(),
+        provedores_integrados=frozenset({ProvedorLeituras.ANA}),
+    )
+
+    situacao = consulta.situacao_municipio("SP", "São Paulo")
+
+    assert situacao.severidade is Severidade.NORMAL
+    assert {s.estacao.codigo: s.leituras_integradas for s in situacao.estacoes} == {
+        1: True,
+        5: False,
+    }

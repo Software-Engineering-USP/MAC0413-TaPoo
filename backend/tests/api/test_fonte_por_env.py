@@ -12,8 +12,11 @@ from app.api.dependencias import (
     montar_container,
 )
 from app.aplicacao.filtros import FiltroEstacoes
-from app.dominio.enums import OrigemDados
+from app.dominio.enums import OrigemDados, ProvedorLeituras, TipoEstacao
 from app.dominio.erros import FonteIndisponivel
+from app.dominio.estacao import Estacao
+from app.dominio.geografia import Coordenada
+from app.dominio.municipio import Municipio
 from app.infra.fontes.ana import FonteAna
 from app.infra.fontes.simulada import FonteSimulada
 
@@ -203,3 +206,44 @@ def test_ciclo_segue_quando_a_fonte_esta_fora_do_ar(monkeypatch, tmp_path, caplo
     with caplog.at_level(logging.WARNING):
         assert executar_ciclo(container) == 0
     assert "não foi possível conferir as estações das regras" in caplog.text
+
+
+class FonteRealSoComAna(FonteRealStub):
+    """Fonte "real" que conhece uma estação do Cemaden, mas só busca leituras da ANA."""
+
+    provedores_de_leituras = frozenset({ProvedorLeituras.ANA})
+
+    def buscar_estacao(self, codigo: int):
+        if codigo != 2346728:
+            return super().buscar_estacao(codigo)
+        self.buscas.append(codigo)
+        return Estacao(
+            codigo,
+            "SÃO PAULO_Pinheiros",
+            TipoEstacao.PLUVIOMETRICA,
+            Coordenada(-23.56, -46.70),
+            Municipio("São Paulo", "SP"),
+            provedor_leituras=ProvedorLeituras.CEMADEN,
+        )
+
+
+def test_ciclo_avisa_uma_vez_regra_de_estacao_sem_fonte_de_leituras(
+    monkeypatch, tmp_path, caplog
+) -> None:
+    monkeypatch.setenv("REGRAS_ARQUIVO", str(_arquivo_regras(tmp_path, 90000001, 2346728)))
+    monkeypatch.setenv("REPO", "memoria")
+    container = montar_container(FonteRealSoComAna(), relogio=lambda: AGORA)
+
+    with caplog.at_level(logging.WARNING):
+        executar_ciclo(container)
+        executar_ciclo(container)
+
+    avisos = [r.getMessage() for r in caplog.records if "2346728" in r.getMessage()]
+    esperado = (
+        "há regra de alerta para a estação 2346728, mas as leituras dela vêm do CEMADEN, "
+        "que ainda não está integrado"
+    )
+    assert avisos == [esperado]
+    # A estação fica conhecida (aparece no mapa), mas nada é coletado para ela.
+    assert container.consulta.situacao_estacao(2346728).leituras_integradas is False
+    assert not any("90000001" in aviso for aviso in (r.getMessage() for r in caplog.records))
