@@ -71,7 +71,7 @@ describe("SavedPlacesCard", () => {
     expect(screen.getByText("Salve um local")).toBeInTheDocument();
   });
 
-  it("rola a lista automaticamente ao adicionar um local no desktop e no mobile", () => {
+  it("rola a lista lateral na horizontal e o painel na vertical", () => {
     const scrollTo = vi.fn();
     HTMLElement.prototype.scrollTo = scrollTo;
     const { rerender } = render(
@@ -95,20 +95,20 @@ describe("SavedPlacesCard", () => {
       behavior: "smooth",
     });
 
-    vi.stubGlobal("matchMedia", () => ({ matches: true }));
     rerender(
       <SavedPlacesCard
         places={[
           ...places,
           { name: "Parque", center: [-23.7, -46.8], zoom: 13 },
         ]}
+        variant="panel"
         onSave={vi.fn()}
         onSelect={vi.fn()}
         onRemove={vi.fn()}
       />,
     );
     expect(scrollTo).toHaveBeenLastCalledWith({
-      left: expect.any(Number),
+      top: expect.any(Number),
       behavior: "smooth",
     });
   });
