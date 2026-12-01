@@ -186,9 +186,7 @@ def test_smtp_com_starttls_e_login(smtp_falso) -> None:
 
 
 def test_smtp_ssl_sem_login(smtp_falso) -> None:
-    EnviadorSmtp("smtp.test", 465, "avisos@hybro.test", seguranca="ssl").enviar(
-        _montar(_aviso())
-    )
+    EnviadorSmtp("smtp.test", 465, "avisos@hybro.test", seguranca="ssl").enviar(_montar(_aviso()))
     smtp = smtp_falso.ultimo
     assert "context" in smtp.kwargs
     assert smtp.chamadas == ["send", "quit"]
