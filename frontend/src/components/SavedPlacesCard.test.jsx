@@ -74,8 +74,6 @@ describe("SavedPlacesCard", () => {
   it("rola a lista automaticamente ao adicionar um local no desktop e no mobile", () => {
     const scrollTo = vi.fn();
     HTMLElement.prototype.scrollTo = scrollTo;
-    vi.stubGlobal("matchMedia", () => ({ matches: false }));
-
     const { rerender } = render(
       <SavedPlacesCard
         places={places.slice(0, 1)}
@@ -93,7 +91,7 @@ describe("SavedPlacesCard", () => {
       />,
     );
     expect(scrollTo).toHaveBeenLastCalledWith({
-      top: expect.any(Number),
+      left: expect.any(Number),
       behavior: "smooth",
     });
 

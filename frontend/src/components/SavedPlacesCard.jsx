@@ -25,10 +25,9 @@ export default function SavedPlacesCard({
     if (!placeWasAdded) return;
     if (places.length === 0 || !listRef.current) return;
 
-    const isMobile =
-      variant !== "panel" && window.matchMedia("(max-width: 767px)").matches;
+    const scrollHorizontally = variant !== "panel";
     listRef.current.scrollTo({
-      [isMobile ? "left" : "top"]: isMobile
+      [scrollHorizontally ? "left" : "top"]: scrollHorizontally
         ? listRef.current.scrollWidth
         : listRef.current.scrollHeight,
       behavior: "smooth",
@@ -133,7 +132,7 @@ export default function SavedPlacesCard({
                 <button
                   type="button"
                   onClick={() => onRemove(index)}
-                  className="saved-place-remove text-slate-500 hover:text-red-700 hover:bg-red-100 transition focus:opacity-100"
+                  className="saved-place-remove text-slate-500 hover:text-red-700 hover:bg-red-100 transition"
                   aria-label={`Remover ${place.name} dos locais salvos`}
                   title="Remover local"
                 >
