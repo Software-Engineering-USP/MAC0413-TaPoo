@@ -253,8 +253,7 @@ export default function MapView({
   const alertAreaLayerRef = useRef(null);
   const isDesktop = useIsDesktop();
   const [isMapFullscreen, setIsMapFullscreen] = useState(false);
-  const searchInSidebar =
-    isDesktop && Boolean(searchSlot) && !isMapFullscreen;
+  const searchInSidebar = isDesktop && Boolean(searchSlot) && !isMapFullscreen;
   const stationRequestRef = useRef(null);
   const [searchStatus, setSearchStatus] = useState({
     message: "",
@@ -932,7 +931,9 @@ export default function MapView({
         aria-label={
           isMapFullscreen ? "Sair da tela cheia do mapa" : "Expandir mapa"
         }
-        title={isMapFullscreen ? "Sair da tela cheia" : "Ver mapa em tela cheia"}
+        title={
+          isMapFullscreen ? "Sair da tela cheia" : "Ver mapa em tela cheia"
+        }
       >
         <i
           className={`fa-solid ${isMapFullscreen ? "fa-compress" : "fa-expand"}`}

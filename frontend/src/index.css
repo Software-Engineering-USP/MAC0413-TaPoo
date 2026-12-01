@@ -1450,7 +1450,11 @@ body {
     padding: 0.9rem;
     overflow: hidden;
     background:
-      radial-gradient(ellipse at 14% 10%, rgb(22 166 201 / 0.12), transparent 34%),
+      radial-gradient(
+        ellipse at 14% 10%,
+        rgb(22 166 201 / 0.12),
+        transparent 34%
+      ),
       #e8f2f4;
   }
 
