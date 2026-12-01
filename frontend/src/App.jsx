@@ -62,6 +62,9 @@ export default function App() {
   // Local em edição no diálogo; `null` quando o diálogo salva um local novo.
   const [placeBeingEdited, setPlaceBeingEdited] = useState(null);
   const [isSavingPlace, setSavingPlace] = useState(false);
+  // Antes de nomear um local novo, a pessoa aponta no mapa onde ele fica.
+  const [isPickingPlace, setPickingPlace] = useState(false);
+  const [pickedPlace, setPickedPlace] = useState(null);
   const [placeToRemove, setPlaceToRemove] = useState(null);
   const locais = useLocaisSalvos({ token: authToken, conta: account });
   const savedPlaces = locais.places;
@@ -193,14 +196,34 @@ export default function App() {
     navigate("/", { replace: true });
   };
 
-  const saveCurrentPlace = () => {
+  const startPickingPlace = () => {
     setPlaceBeingEdited(null);
+    setPickedPlace(null);
+    setPickingPlace(true);
+    // No celular o painel cobre o mapa: volta para ele para apontar o local.
+    if (isSheetOpen && window.matchMedia("(max-width: 767px)").matches) {
+      closeInfoSheet();
+    }
+  };
+
+  const pickPlace = (latlng, zoom) => {
+    setPickingPlace(false);
+    setPickedPlace({ center: [latlng.lat, latlng.lng], zoom });
     setPlaceName("Novo local");
     setPlaceRadius(RAIO_LOCAL_KM);
     setSaveDialogOpen(true);
   };
 
+  const closeSaveDialog = () => {
+    setSaveDialogOpen(false);
+    setPickedPlace(null);
+    locais.limparErro();
+  };
+
   const editPlace = (place) => {
+    // Editar no meio da escolha de um local novo encerra a escolha.
+    setPickingPlace(false);
+    setPickedPlace(null);
     setPlaceBeingEdited(place);
     setPlaceName(place.name);
     setPlaceRadius(raioDoLocal(place));
@@ -220,22 +243,23 @@ export default function App() {
         raioKm: placeRadius,
       });
     } else {
-      const map = mapRef.current;
-      if (!map) {
+      if (!pickedPlace) {
         setSavingPlace(false);
         return;
       }
-      const center = map.getCenter();
       salvo = await locais.adicionar({
         name,
-        center: [center.lat, center.lng],
-        zoom: map.getZoom(),
+        center: pickedPlace.center,
+        zoom: pickedPlace.zoom,
         raioKm: placeRadius,
       });
     }
     setSavingPlace(false);
     // Em caso de erro o diálogo fica aberto, com a mensagem, para tentar de novo.
-    if (salvo) setSaveDialogOpen(false);
+    if (salvo) {
+      setSaveDialogOpen(false);
+      setPickedPlace(null);
+    }
   };
 
   const confirmRemovePlace = async () => {
@@ -315,7 +339,7 @@ export default function App() {
         accountActionTitle={accountActionTitle}
         savedPlaces={savedPlaces}
         situacoes={situacoes}
-        onSavePlace={saveCurrentPlace}
+        onSavePlace={startPickingPlace}
         onSelectPlace={(place) =>
           mapRef.current?.flyTo(place.center, place.zoom)
         }
@@ -332,7 +356,7 @@ export default function App() {
             onOpenStation: (codigo) => navigate(`/estacoes/${codigo}`),
             savedPlaces,
             situacoes,
-            onSavePlace: saveCurrentPlace,
+            onSavePlace: startPickingPlace,
             onSelectSavedPlace: selectSavedPlace,
             onRequestRemovePlace: setPlaceToRemove,
             onEditSavedPlace: editPlace,
@@ -358,6 +382,10 @@ export default function App() {
         selectedUf={selectedUf}
         onUfChange={setSelectedUf}
         nearbyRequest={nearbyRequest}
+        isPickingPlace={isPickingPlace}
+        onPickPlace={pickPlace}
+        onCancelPickPlace={() => setPickingPlace(false)}
+        pickedPlace={pickedPlace?.center ?? null}
       />
       <MobileNavigation
         isInfoSheetOpen={isInfoSheetOpen}
@@ -379,10 +407,7 @@ export default function App() {
         error={isSaveDialogOpen ? locais.erro : ""}
         destination={locais.modo}
         onSubmit={confirmSavePlace}
-        onClose={() => {
-          setSaveDialogOpen(false);
-          locais.limparErro();
-        }}
+        onClose={closeSaveDialog}
       />
       <ConfirmDialog
         open={placeToRemove !== null}
