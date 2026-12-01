@@ -105,6 +105,7 @@ function MapSearchControls({
   isLocating,
   ufSuggestion,
   onChangeUf,
+  showSuccessFeedback,
 }) {
   return (
     <div
@@ -206,9 +207,8 @@ function MapSearchControls({
         </button>
       </form>
       {(isSidebar ||
-        ["loading", "error", "empty", "success"].includes(
-          searchStatus.state,
-        )) &&
+        searchStatus.state !== "success" ||
+        showSuccessFeedback) &&
         searchStatus.message && (
           <output
             className={`map-search-feedback map-search-feedback-${searchStatus.state}`}
@@ -443,16 +443,23 @@ export default function MapView({
     };
   }, [mapRef]);
 
-  const loadStations = async (uf, query) => {
+  const loadStations = async (uf, query, ambiguousSavedPlace = false) => {
     stationRequestRef.current?.abort();
     lastNearbyRef.current = null;
     setUfSuggestion(null);
     const request = new AbortController();
     stationRequestRef.current = request;
+    const ambiguityHint = ambiguousSavedPlace
+      ? " Há mais de um local salvo com esse trecho; escolha um na lista para centralizar o mapa."
+      : "";
+    const loadingMessage = query
+      ? [
+          `Buscando “${query}” em ${uf}...`,
+          ambiguousSavedPlace ? " Há vários locais salvos com esse trecho." : "",
+        ].join("")
+      : `Carregando estações de ${uf}...`;
     setSearchStatus({
-      message: query
-        ? `Buscando “${query}” em ${uf}...`
-        : `Carregando estações de ${uf}...`,
+      message: loadingMessage,
       state: "loading",
     });
 
@@ -483,14 +490,20 @@ export default function MapView({
       }
 
       setSearchStatus({
-        message: stationSearchSummary(stations.length, markers.length, uf),
+        message: [
+          stationSearchSummary(stations.length, markers.length, uf),
+          ambiguityHint,
+        ].join(""),
         state: markers.length > 0 ? "success" : "empty",
       });
       if (query) searchInputRef.current?.blur();
     } catch (error) {
       if (error.name === "AbortError") return;
       setSearchStatus({
-        message: `Não foi possível carregar as estações: ${error.message}`,
+        message: [
+          `Não foi possível carregar as estações: ${error.message}`,
+          ambiguityHint,
+        ].join(""),
         state: "error",
       });
     }
@@ -518,7 +531,7 @@ export default function MapView({
 
     if (savedPlaceMatch.place) {
       const place = savedPlaceMatch.place;
-      stationLayerRef.current?.clearLayers();
+      lastNearbyRef.current = null;
       nearbyLayerRef.current?.clearLayers();
       onSearch(event);
       setSearchStatus({
@@ -528,21 +541,9 @@ export default function MapView({
       return;
     }
 
-    if (savedPlaceMatch.ambiguous) {
+    if (query.length === 0) {
       stationLayerRef.current?.clearLayers();
       nearbyLayerRef.current?.clearLayers();
-      setSearchStatus({
-        message:
-          "Há mais de um local salvo com esse trecho. Escolha um na lista de locais salvos ou digite o nome completo.",
-        state: "error",
-      });
-      return;
-    }
-
-    stationLayerRef.current?.clearLayers();
-    nearbyLayerRef.current?.clearLayers();
-
-    if (query.length === 0) {
       await loadStations(selectedUf, "");
       return;
     }
@@ -556,7 +557,9 @@ export default function MapView({
       return;
     }
 
-    await loadStations(selectedUf, query);
+    stationLayerRef.current?.clearLayers();
+    nearbyLayerRef.current?.clearLayers();
+    await loadStations(selectedUf, query, savedPlaceMatch.ambiguous);
   };
 
   // Estações em volta de um ponto: a posição do usuário ou um local salvo.
@@ -902,6 +905,7 @@ export default function MapView({
           isLocating={isLocating}
           ufSuggestion={ufSuggestion}
           onChangeUf={changeUf}
+          showSuccessFeedback={isDesktop || isMapFullscreen}
         />
       </SearchControlsPlacement>
       <MapOverlays
