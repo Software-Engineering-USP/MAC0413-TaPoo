@@ -37,6 +37,9 @@ const {
     removeLayer: vi.fn(),
     setView: vi.fn(),
     getZoom: vi.fn(() => 10),
+    on: vi.fn(),
+    off: vi.fn(),
+    closePopup: vi.fn(),
   };
   const chainable = () => ({
     addTo: vi.fn(() => chainable()),
@@ -343,6 +346,56 @@ describe("MapView", () => {
       target: { value: "RJ" },
     });
     expect(layer.clearLayers).toHaveBeenCalled();
+  });
+
+  describe("apontar no mapa um local novo", () => {
+    it("usa o ponto clicado, sai com Cancelar ou Escape e remove o listener", () => {
+      const onPickPlace = vi.fn();
+      const onCancelPickPlace = vi.fn();
+      const { rerender, props, container } = setup({
+        isPickingPlace: true,
+        onPickPlace,
+        onCancelPickPlace,
+      });
+
+      expect(
+        screen.getByText(/Clique no mapa onde fica o local/),
+      ).toBeInTheDocument();
+      expect(container.querySelector("main")).toHaveClass("picking-place");
+
+      const [, handleClick] = map.on.mock.calls.find(
+        ([event]) => event === "click",
+      );
+      handleClick({ latlng: { lat: -23.1, lng: -46.2 } });
+      expect(map.closePopup).toHaveBeenCalled();
+      expect(onPickPlace).toHaveBeenCalledWith({ lat: -23.1, lng: -46.2 }, 10);
+
+      fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(onCancelPickPlace).toHaveBeenCalledTimes(2);
+
+      rerender(<MapView {...props} isPickingPlace={false} />);
+      expect(map.off).toHaveBeenCalledWith("click", handleClick);
+      expect(screen.queryByText(/Clique no mapa onde fica/)).toBeNull();
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(onCancelPickPlace).toHaveBeenCalledTimes(2);
+    });
+
+    it("marca o ponto escolhido até o diálogo fechar", () => {
+      const { rerender, props } = setup({ pickedPlace: [-23.1, -46.2] });
+      expect(marker).toHaveBeenCalledWith(
+        [-23.1, -46.2],
+        expect.objectContaining({
+          icon: expect.objectContaining({
+            className: expect.stringContaining("picked-place-marker"),
+          }),
+        }),
+      );
+
+      map.removeLayer.mockClear();
+      rerender(<MapView {...props} pickedPlace={null} />);
+      expect(map.removeLayer).toHaveBeenCalled();
+    });
   });
 
   it("renderiza rótulos escapados para locais salvos", () => {

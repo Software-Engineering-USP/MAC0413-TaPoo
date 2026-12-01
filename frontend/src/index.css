@@ -1692,3 +1692,60 @@ body {
     width: auto;
   }
 }
+
+/* Modo "apontar no mapa" ao salvar um local novo. */
+.map-pick-place-banner {
+  position: absolute;
+  top: 1rem;
+  left: 50%;
+  z-index: 450;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  width: max-content;
+  max-width: calc(100% - 2rem);
+  transform: translateX(-50%);
+  border: 1px solid #bae6fd;
+  border-radius: 0.75rem;
+  padding: 0.55rem 0.75rem;
+  background: #f0f9ff;
+  box-shadow: 0 2px 10px rgb(15 23 42 / 0.18);
+  color: #075985;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.map-pick-place-banner button {
+  flex-shrink: 0;
+  border-radius: 0.5rem;
+  background: #0369a1;
+  padding: 0.3rem 0.7rem;
+  color: white;
+}
+
+.map-pick-place-banner button:hover {
+  background: #075985;
+}
+
+.picking-place .interactive-map.leaflet-container,
+.picking-place .interactive-map .leaflet-interactive {
+  cursor: crosshair;
+}
+
+.leaflet-marker-icon.saved-place-marker.picked-place-marker {
+  background: #0f172a;
+  box-shadow:
+    0 0 0 7px rgba(2, 132, 199, 0.3),
+    0 1px 5px rgba(15, 23, 42, 0.45);
+}
+
+@media (max-width: 767px) {
+  .map-pick-place-banner {
+    top: 1rem;
+    right: 0.75rem;
+    left: 0.75rem;
+    width: auto;
+    max-width: none;
+    transform: none;
+  }
+}

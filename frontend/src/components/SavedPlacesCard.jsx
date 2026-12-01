@@ -151,7 +151,7 @@ export default function SavedPlacesCard({
             className="fa-solid fa-bookmark mr-1 mobile-save-icon"
             aria-hidden="true"
           ></i>
-          <span className="desktop-save-label">+ Salvar Atual</span>
+          <span className="desktop-save-label">+ Salvar Local</span>
           <span className="mobile-save-label">Salve um local</span>
         </button>
       </div>

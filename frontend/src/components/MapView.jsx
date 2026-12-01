@@ -484,6 +484,26 @@ function MapOverlays({
   );
 }
 
+function PickPlaceBanner({ onCancel }) {
+  return (
+    <div className="map-pick-place-banner" role="status">
+      <i className="fa-solid fa-location-dot" aria-hidden="true" />
+      <span>Clique no mapa onde fica o local que você quer salvar.</span>
+      <button type="button" onClick={onCancel}>
+        Cancelar
+      </button>
+    </div>
+  );
+}
+
+function pickedPlaceIcon() {
+  return L.divIcon({
+    className: "city-marker saved-place-marker picked-place-marker",
+    iconSize: [20, 20],
+    iconAnchor: [10, 10],
+  });
+}
+
 function SearchControlsPlacement({ isSidebar, searchSlot, children }) {
   return isSidebar ? createPortal(children, searchSlot) : children;
 }
@@ -503,6 +523,10 @@ export default function MapView({
   selectedUf,
   onUfChange,
   nearbyRequest,
+  isPickingPlace = false,
+  onPickPlace,
+  onCancelPickPlace,
+  pickedPlace = null,
 }) {
   const mapContainerRef = useRef(null);
   const stationLayerRef = useRef(null);
@@ -1042,10 +1066,45 @@ export default function MapView({
     };
   }, [mapRef, savedPlaces, situacoes]);
 
+  // Modo "apontar no mapa" de um local novo: o próximo clique define o ponto.
+  const pickHandlersRef = useRef({ onPickPlace, onCancelPickPlace });
+  pickHandlersRef.current = { onPickPlace, onCancelPickPlace };
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!isPickingPlace || !map) return undefined;
+
+    const handleClick = (event) => {
+      map.closePopup();
+      pickHandlersRef.current.onPickPlace?.(event.latlng, map.getZoom());
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") pickHandlersRef.current.onCancelPickPlace?.();
+    };
+    map.on("click", handleClick);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      map.off("click", handleClick);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isPickingPlace, mapRef]);
+
+  // Marca o ponto escolhido enquanto a pessoa dá nome ao local.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!pickedPlace || !map) return undefined;
+    const marker = L.marker(pickedPlace, {
+      icon: pickedPlaceIcon(),
+      interactive: false,
+    }).addTo(map);
+    return () => {
+      if (map.hasLayer(marker)) map.removeLayer(marker);
+    };
+  }, [pickedPlace, mapRef]);
+
   return (
     <main
       ref={mapViewRef}
-      className={`app-main mobile-map-view flex-1 h-full relative z-0 bg-[#eaf4f8] ${isMapFullscreen ? "map-fullscreen" : ""}`}
+      className={`app-main mobile-map-view flex-1 h-full relative z-0 bg-[#eaf4f8] ${isMapFullscreen ? "map-fullscreen" : ""} ${isPickingPlace ? "picking-place" : ""}`}
     >
       <SearchControlsPlacement
         isSidebar={searchInSidebar}
@@ -1081,6 +1140,7 @@ export default function MapView({
         locationControlLabel={locationControlLabel}
         onLocationControl={handleLocationControl}
       />
+      {isPickingPlace && <PickPlaceBanner onCancel={onCancelPickPlace} />}
       <div
         ref={mapContainerRef}
         className="interactive-map"
