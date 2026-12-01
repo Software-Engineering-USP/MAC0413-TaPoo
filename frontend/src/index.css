@@ -2,6 +2,15 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --aqua-ink: #0b2436;
+  --aqua-deep: #073b5b;
+  --aqua-blue: #087eaf;
+  --aqua-bright: #16a6c9;
+  --aqua-mist: #e7f5f8;
+  --aqua-line: #c6e1e8;
+}
+
 html,
 body,
 #root {
@@ -12,6 +21,8 @@ body,
 
 body {
   @apply flex h-screen w-full overflow-hidden bg-slate-50 font-sans text-slate-800 antialiased selection:bg-sky-100;
+  background: #e8f2f4;
+  color: var(--aqua-ink);
 }
 
 #root {
@@ -597,11 +608,18 @@ body {
 .app-sidebar {
   overflow-x: hidden;
   overflow-y: auto;
+  background: #f1f7f8;
+  border-color: var(--aqua-line);
+  box-shadow: 5px 0 26px rgb(7 59 91 / 0.1);
 }
 
 .app-header {
   position: sticky;
   top: 0;
+  border: 0;
+  background: linear-gradient(115deg, #073b5b 0%, #087eaf 58%, #16a6c9 100%);
+  color: white;
+  box-shadow: 0 4px 16px rgb(7 59 91 / 0.18);
 }
 
 @media (min-width: 768px) {
@@ -614,8 +632,9 @@ body {
   display: flex;
   flex-direction: column;
   flex: none;
-  gap: 1.25rem;
+  gap: 0.9rem;
   overflow: visible;
+  padding: 1rem;
 }
 
 .saved-places-track {
@@ -678,16 +697,21 @@ body {
 }
 
 .saved-place-chip {
+  display: flex;
   width: 100%;
   max-width: none;
   flex: 0 0 auto;
-  border-color: #f1f5f9;
-  border-radius: 0.75rem;
-  background: #f8fafc;
-  padding: 0.5rem 0.75rem;
+  align-items: center;
+  gap: 0.55rem;
+  border-color: #c7e0e7;
+  border-radius: 0.55rem;
+  background: #fff;
+  padding: 0.5rem 0.55rem 0.5rem 0.75rem;
+  box-shadow: none;
 }
 
 .saved-place-select {
+  flex: 1 1 auto;
   min-width: 0;
   align-items: flex-start;
   border: 0;
@@ -772,7 +796,10 @@ body {
 }
 
 .saved-place-details {
+  width: 0;
   min-width: 0;
+  flex: 1 1 0%;
+  overflow: hidden;
 }
 
 .saved-place-risk {
@@ -1302,32 +1329,6 @@ body {
 }
 
 /* Visual identity: water-inspired surfaces with sharper, clearer controls. */
-:root {
-  --aqua-ink: #0b2436;
-  --aqua-deep: #073b5b;
-  --aqua-blue: #087eaf;
-  --aqua-bright: #16a6c9;
-  --aqua-mist: #e7f5f8;
-  --aqua-line: #c6e1e8;
-}
-
-body {
-  background: #e8f2f4;
-  color: var(--aqua-ink);
-}
-
-.app-sidebar {
-  background: #f1f7f8;
-  border-color: var(--aqua-line);
-  box-shadow: 5px 0 26px rgb(7 59 91 / 0.1);
-}
-
-.app-header {
-  background: linear-gradient(115deg, #073b5b 0%, #087eaf 58%, #16a6c9 100%);
-  border: 0;
-  color: white;
-  box-shadow: 0 4px 16px rgb(7 59 91 / 0.18);
-}
 
 .app-header .app-title,
 .app-header .system-info-button,
@@ -1338,19 +1339,19 @@ body {
 
 .app-header .app-title span {
   border-color: rgb(255 255 255 / 0.38);
-  background: rgb(255 255 255 / 0.16);
+  background: var(--aqua-deep);
   color: white;
 }
 
 .app-header .app-brand-icon {
   border-color: rgb(255 255 255 / 0.55);
-  background: rgb(255 255 255 / 0.16);
+  background: var(--aqua-deep);
   color: white;
   box-shadow: none;
 }
 
 .app-header button:hover {
-  background: rgb(255 255 255 / 0.15);
+  background: var(--aqua-deep);
   color: white;
 }
 
@@ -1360,11 +1361,6 @@ body {
   border-color: var(--aqua-line);
   border-radius: 0.7rem;
   box-shadow: 0 2px 8px rgb(7 59 91 / 0.06);
-}
-
-.dashboard-sheet {
-  gap: 0.9rem;
-  padding: 1rem;
 }
 
 .dashboard-card {
@@ -1377,13 +1373,6 @@ body {
 
 .saved-places-heading h2 {
   color: var(--aqua-deep);
-}
-
-.saved-place-chip {
-  border-color: #c7e0e7;
-  border-radius: 0.55rem;
-  background: #fff;
-  box-shadow: none;
 }
 
 .saved-place-chip:hover {
@@ -1570,16 +1559,6 @@ body {
 
 /* Keep the saved-place actions aligned and prevent their icons from shrinking
    or overflowing the compact horizontal chips. */
-.saved-place-chip {
-  display: flex;
-  align-items: center;
-  gap: 0.15rem;
-}
-
-.saved-place-select {
-  flex: 1 1 auto;
-  min-width: 0;
-}
 
 .saved-place-nearby,
 .saved-place-edit,
@@ -1608,13 +1587,8 @@ body {
   .saved-place-chip {
     min-width: 10.5rem;
     max-width: 12rem;
-    gap: 0.1rem;
+    gap: 0.55rem;
   }
-}
-
-.saved-place-chip {
-  gap: 0.55rem;
-  padding-right: 0.55rem;
 }
 
 .saved-place-actions {
@@ -1667,13 +1641,6 @@ body {
     height: 1.9rem;
     flex-basis: 1.9rem;
   }
-}
-
-.saved-place-details {
-  width: 0;
-  min-width: 0;
-  flex: 1 1 0%;
-  overflow: hidden;
 }
 
 .saved-place-name,
