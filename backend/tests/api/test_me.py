@@ -5,6 +5,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api.dependencias import montar_container
+from app.aplicacao.filtros import FiltroEstacoes
+from app.dominio.erros import FonteIndisponivel
 from app.infra.fontes.fake import FonteFake
 from app.main import create_app
 from tests.api.conftest import AGORA
@@ -84,6 +86,33 @@ def test_raio_padrao_e_local_sem_estacoes(cliente: TestClient) -> None:
         "quantidade_estacoes": 0,
         "estacoes": [],
     }
+
+
+def test_salvar_local_nao_falha_se_inventario_estiver_indisponivel() -> None:
+    class FonteIndisponivelSemInventario(FonteFake):
+        carregar_na_inicializacao = False
+
+        def listar_estacoes(self, filtro: FiltroEstacoes):
+            raise FonteIndisponivel("ANA indisponível")
+
+    app = create_app(
+        lambda: montar_container(
+            FonteIndisponivelSemInventario(AGORA),
+            relogio=lambda: AGORA,
+            hasher=hasher_rapido(),
+        ),
+        intervalo=lambda: None,
+    )
+    with TestClient(app) as client:
+        token = entrar(client)
+
+        resposta = client.post("/me/locais", json=CASA, headers=token)
+
+        assert resposta.status_code == 201
+        assert resposta.json()["situacao"]["quantidade_estacoes"] == 0
+        locais = client.get("/me/locais", headers=token)
+        assert locais.status_code == 200
+        assert [local["rotulo"] for local in locais.json()] == ["Casa"]
 
 
 def test_listar_obter_atualizar_e_remover(cliente: TestClient) -> None:
