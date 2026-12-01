@@ -206,9 +206,7 @@ function MapSearchControls({
           Buscar
         </button>
       </form>
-      {(isSidebar ||
-        searchStatus.state !== "success" ||
-        showSuccessFeedback) &&
+      {(isSidebar || searchStatus.state !== "success" || showSuccessFeedback) &&
         searchStatus.message && (
           <output
             className={`map-search-feedback map-search-feedback-${searchStatus.state}`}
@@ -455,7 +453,9 @@ export default function MapView({
     const loadingMessage = query
       ? [
           `Buscando “${query}” em ${uf}...`,
-          ambiguousSavedPlace ? " Há vários locais salvos com esse trecho." : "",
+          ambiguousSavedPlace
+            ? " Há vários locais salvos com esse trecho."
+            : "",
         ].join("")
       : `Carregando estações de ${uf}...`;
     setSearchStatus({

@@ -46,10 +46,7 @@ describe("Sidebar", () => {
       name: /Ativar notificações/,
     });
     expect(inactiveBtn).toHaveAttribute("aria-pressed", "false");
-    expect(inactiveBtn).toHaveAttribute(
-      "data-notification-state",
-      "inactive",
-    );
+    expect(inactiveBtn).toHaveAttribute("data-notification-state", "inactive");
     fireEvent.click(inactiveBtn);
     expect(alternar).toHaveBeenCalledOnce();
 
