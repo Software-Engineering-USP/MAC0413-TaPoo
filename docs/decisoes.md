@@ -211,3 +211,31 @@ Uma revisão nova sai de `uv run alembic revision --autogenerate -m "..."`, roda
 **Consequências.**
 - (+) Integrar o Cemaden é escrever a `FonteCemaden` e acrescentar uma entrada em `fontes_de_leituras`.
 - (−) Cada busca de leituras lê a estação no repositório mais uma vez.
+
+## 12. Leituras do Cemaden pela API do PED, dentro do limite de requisições
+
+**Contexto.** As estações do Cemaden ficavam sem leituras (decisões 10 e 11). O PED do Cemaden tem as leituras, mas com regras próprias:
+- login com token de 4 h;
+- até 31 dias por consulta;
+- respostas em texto, não JSON;
+- limite de 12 requisições por minuto.
+
+Além disso, o código da estação no Cemaden não é o da ANA.
+
+**Decisão.** `FonteCemaden` (`backend/app/infra/fontes/cemaden.py`, #245) implementa a porta `FonteDadosHidrologicos` só para as leituras e entra em `fontes_de_leituras` quando há `CEMADEN_EMAIL` e `CEMADEN_SENHA` e o inventário é real.
+- O código do Cemaden sai do `Codigo_Adicional` da ANA e do cadastro do Cemaden, desempatando pelo tipo e depois pelo nome (detalhes em `apis.md`). Estação sem correspondente devolve lista vazia.
+- `LimiteDeRequisicoes` (janela deslizante) faz quem passaria do limite esperar.
+- Períodos recentes saem de uma consulta da UF inteira, guardada por 5 minutos. Os mais antigos vão em janelas de 31 dias.
+- A chuva vem como `MedicaoChuva` em UTC, `BRUTO`, com a qualificação do Cemaden em `status_fonte`.
+
+**Por quê.**
+- **Consulta por UF na coleta:** o ciclo visita as estações monitoradas uma a uma. Com uma consulta por estação, 12 estações do Cemaden já gastariam o minuto inteiro. Por UF, o ciclo custa uma requisição por estado.
+- **Esperar, e não falhar:** a API responde ao excesso com erro, e uma leitura atrasada alguns segundos é melhor que uma leitura perdida.
+- **Mapear na fonte, e não na sincronização:** o cadastro do Cemaden só interessa a quem busca as leituras. O inventário e o banco continuam iguais, sem migração.
+- **Sem guardar a origem em cada `Medicao`:** a estação já diz de onde vêm as leituras dela (`provedor_leituras`), e uma estação não muda de provedor entre uma leitura e outra.
+
+**Consequências.**
+- (+) As estações do Cemaden passam a ter chuva recente, alertas e chuva do mês, sem mudança no front.
+- (−) O limite vale por processo. Mais de um processo do backend passaria do limite.
+- (−) O tempo de resposta do Cemaden varia muito (de 2 s a 80 s pela mesma consulta), então a chuva do mês de uma estação do Cemaden pode demorar.
+- (−) Cerca de 10% das estações do Cemaden listadas pela ANA não têm correspondente e continuam sem leituras.
