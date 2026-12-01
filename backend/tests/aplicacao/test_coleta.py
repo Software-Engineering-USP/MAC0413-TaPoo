@@ -105,5 +105,6 @@ def test_executar_todas_pula_estacao_com_leituras_nao_integradas(caplog) -> None
         assert coletar.executar_todas() == 1
 
     assert caplog.text == ""
+    periodo = Periodo(T0 - timedelta(minutes=1), T0)
     with pytest.raises(LeiturasNaoIntegradas):
-        coletar.executar_periodo(2, Periodo(T0 - timedelta(minutes=1), T0))
+        coletar.executar_periodo(2, periodo)
