@@ -24,6 +24,9 @@ describe("Sidebar", () => {
     const onOpenAbout = vi.fn();
     renderSidebar({ onOpenAbout, notificacoes: { suportado: false } });
     expect(screen.queryByRole("button", { name: /notifica/i })).toBeNull();
+    expect(
+      screen.getByRole("region", { name: "Informações e alertas" }),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByTitle("Informações do Sistema"));
     expect(onOpenAbout).toHaveBeenCalledOnce();
     expect(screen.getByText("Conteúdo")).toBeInTheDocument();
@@ -43,6 +46,10 @@ describe("Sidebar", () => {
       name: /Ativar notificações/,
     });
     expect(inactiveBtn).toHaveAttribute("aria-pressed", "false");
+    expect(inactiveBtn).toHaveAttribute(
+      "data-notification-state",
+      "inactive",
+    );
     fireEvent.click(inactiveBtn);
     expect(alternar).toHaveBeenCalledOnce();
 
@@ -65,9 +72,11 @@ describe("Sidebar", () => {
         <div>Conteúdo</div>
       </Sidebar>,
     );
-    expect(
-      screen.getByRole("button", { name: /Notificações ativas/ }),
-    ).toHaveAttribute("aria-pressed", "true");
+    const activeBtn = screen.getByRole("button", {
+      name: /Notificações ativas/,
+    });
+    expect(activeBtn).toHaveAttribute("aria-pressed", "true");
+    expect(activeBtn).toHaveAttribute("data-notification-state", "active");
 
     rerender(
       <Sidebar
@@ -90,6 +99,6 @@ describe("Sidebar", () => {
     );
     expect(
       screen.getByRole("button", { name: /Notificações bloqueadas/ }),
-    ).toBeInTheDocument();
+    ).toHaveAttribute("data-notification-state", "denied");
   });
 });
