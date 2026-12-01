@@ -11,6 +11,7 @@ import {
 } from "../api/cliente";
 import { rivers } from "../mapData";
 import useMinhaLocalizacao from "../hooks/useMinhaLocalizacao";
+import useMapFullscreen from "../hooks/useMapFullscreen";
 import { descreverUf, stateOptions } from "../ufs";
 import {
   INTERVALO_ATUALIZACAO_MS,
@@ -184,15 +185,42 @@ function countStations(count, singular, plural) {
 }
 
 function stationSearchSummary(total, shown, uf) {
-  if (total === 0) return "Nenhuma estação encontrada.";
+  const area = uf ? `em ${uf}` : "no Brasil";
+  if (total === 0) return `Nenhuma estação encontrada ${area}.`;
   if (shown === 0) {
-    return `${countStations(total, "estação encontrada", "estações encontradas")}, mas nenhuma tem coordenadas válidas para exibir.`;
+    return `${countStations(total, "estação encontrada", "estações encontradas")} ${area}, mas nenhuma tem coordenadas válidas para exibir.`;
   }
   const withoutCoordinates = total - shown;
   if (withoutCoordinates > 0) {
-    return `${countStations(shown, "estação exibida", "estações exibidas")} em ${uf}; ${numberFormat.format(withoutCoordinates)} sem coordenadas válidas.`;
+    return `${countStations(shown, "estação exibida", "estações exibidas")} ${area}; ${numberFormat.format(withoutCoordinates)} sem coordenadas válidas.`;
   }
-  return `${countStations(shown, "estação encontrada", "estações encontradas")} em ${uf}. Selecione um marcador para ver os detalhes.`;
+  return `${countStations(shown, "estação encontrada", "estações encontradas")} ${area}. Selecione um marcador para ver os detalhes.`;
+}
+
+function normalizeSearchText(value) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("pt-BR")
+    .trim();
+}
+
+function findSavedPlaceMatch(query, savedPlaces) {
+  const normalizedQuery = normalizeSearchText(query);
+  const matches = savedPlaces.filter((place) =>
+    normalizeSearchText(place.name).includes(normalizedQuery),
+  );
+  const exactMatches = matches.filter(
+    (place) => normalizeSearchText(place.name) === normalizedQuery,
+  );
+
+  if (exactMatches.length === 1) {
+    return { place: exactMatches[0], ambiguous: false };
+  }
+  if (exactMatches.length > 1 || matches.length > 1) {
+    return { place: null, ambiguous: true };
+  }
+  return { place: matches[0] || null, ambiguous: false };
 }
 
 function nearbySearchMessage(stationCount, radiusKm, label) {
@@ -344,7 +372,9 @@ function MapSearchControls({
         </button>
       </form>
       {(isSidebar ||
-        ["loading", "error", "empty"].includes(searchStatus.state)) &&
+        ["loading", "error", "empty", "success"].includes(
+          searchStatus.state,
+        )) &&
         searchStatus.message && (
           <output
             className={`map-search-feedback map-search-feedback-${searchStatus.state}`}
@@ -484,8 +514,7 @@ export default function MapView({
   const centerOnFixRef = useRef(false);
   const alertAreaLayerRef = useRef(null);
   const isDesktop = useIsDesktop();
-  const [isMapFullscreen, setIsMapFullscreen] = useState(false);
-  const fullscreenInitializedRef = useRef(false);
+  const [isMapFullscreen, setIsMapFullscreen] = useMapFullscreen(mapRef);
   const searchInSidebar = isDesktop && Boolean(searchSlot) && !isMapFullscreen;
   const stationRequestRef = useRef(null);
   const [searchStatus, setSearchStatus] = useState({
@@ -507,29 +536,6 @@ export default function MapView({
         icon: "fa-circle-info text-amber-600",
       },
     }[searchStatus.state];
-
-  useEffect(() => {
-    if (!fullscreenInitializedRef.current) {
-      fullscreenInitializedRef.current = true;
-      return undefined;
-    }
-
-    const closeOnEscape = (event) => {
-      if (event.key === "Escape") setIsMapFullscreen(false);
-    };
-    const resizeMap = window.setTimeout(
-      () => mapRef.current?.invalidateSize(),
-      0,
-    );
-    if (isMapFullscreen) {
-      window.addEventListener("keydown", closeOnEscape);
-    }
-
-    return () => {
-      window.removeEventListener("keydown", closeOnEscape);
-      window.clearTimeout(resizeMap);
-    };
-  }, [isMapFullscreen, mapRef]);
 
   useEffect(() => {
     const mobileBreakpoint = window.matchMedia("(max-width: 767px)");
@@ -671,16 +677,15 @@ export default function MapView({
 
     const query = searchQuery.trim();
     onSelectStation?.(null);
-    const normalizedQuery = query.toLocaleLowerCase("pt-BR");
-    const matchingPlaces =
+    const savedPlaceMatch =
       query.length >= 2
-        ? savedPlaces.filter((place) =>
-            place.name.toLocaleLowerCase("pt-BR").includes(normalizedQuery),
-          )
-        : [];
+        ? findSavedPlaceMatch(query, savedPlaces)
+        : { place: null, ambiguous: false };
 
-    if (matchingPlaces.length === 1) {
-      const place = matchingPlaces[0];
+    if (savedPlaceMatch.place) {
+      const place = savedPlaceMatch.place;
+      stationLayerRef.current?.clearLayers();
+      nearbyLayerRef.current?.clearLayers();
       onSearch(event);
       setSearchStatus({
         message: `Mapa centralizado em “${place.name}”.`,
@@ -688,6 +693,20 @@ export default function MapView({
       });
       return;
     }
+
+    if (savedPlaceMatch.ambiguous) {
+      stationLayerRef.current?.clearLayers();
+      nearbyLayerRef.current?.clearLayers();
+      setSearchStatus({
+        message:
+          "Há mais de um local salvo com esse trecho. Escolha um na lista de locais salvos ou digite o nome completo.",
+        state: "error",
+      });
+      return;
+    }
+
+    stationLayerRef.current?.clearLayers();
+    nearbyLayerRef.current?.clearLayers();
 
     if (query.length === 0) {
       await loadStations(selectedUf, "");
