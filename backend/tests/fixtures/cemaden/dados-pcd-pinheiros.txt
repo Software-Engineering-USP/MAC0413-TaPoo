@@ -1,0 +1,20 @@
+OBS.: PCD com horario UTC!
+cod.estacao;nome;municipio;uf;latitude;longitude;datahora;sensor;valor;qualificacao;offset
+355030853A;Pinheiros;SÃO PAULO;SP;-23.563;-46.703;2026-12-01 10:30:00;chuva;0.0;0000;
+355030853A;Pinheiros;SÃO PAULO;SP;-23.563;-46.703;2026-12-01 10:30:00;intensidade_precipitacao;0.0;0000;
+355030853A;Pinheiros;SÃO PAULO;SP;-23.563;-46.703;2026-12-01 11:00:00;intensidade_precipitacao;0.0;0000;
+355030853A;Pinheiros;SÃO PAULO;SP;-23.563;-46.703;2026-12-01 11:00:00;chuva;0.0;0000;
+355030853A;Pinheiros;SÃO PAULO;SP;-23.563;-46.703;2026-12-01 11:40:00;chuva;0.2;0004;
+355030853A;Pinheiros;SÃO PAULO;SP;-23.563;-46.703;2026-12-01 11:40:00;intensidade_precipitacao;1.0;0004;
+355030853A;Pinheiros;SÃO PAULO;SP;-23.563;-46.703;2026-12-01 12:10:00;chuva;0.0;0000;
+355030853A;Pinheiros;SÃO PAULO;SP;-23.563;-46.703;2026-12-01 12:10:00;intensidade_precipitacao;0.0;0000;
+355030853A;Pinheiros;SÃO PAULO;SP;-23.563;-46.703;2026-12-01 13:00:00;intensidade_precipitacao;0.0;0000;
+355030853A;Pinheiros;SÃO PAULO;SP;-23.563;-46.703;2026-12-01 13:00:00;chuva;0.0;0000;
+355030853A;Pinheiros;SÃO PAULO;SP;-23.563;-46.703;2026-12-01 14:10:00;intensidade_precipitacao;1.0;0004;
+355030853A;Pinheiros;SÃO PAULO;SP;-23.563;-46.703;2026-12-01 14:10:00;chuva;0.2;0004;
+355030853A;Pinheiros;SÃO PAULO;SP;-23.563;-46.703;2026-12-01 15:00:00;chuva;0.0;0000;
+355030853A;Pinheiros;SÃO PAULO;SP;-23.563;-46.703;2026-12-01 15:00:00;intensidade_precipitacao;0.0;0000;
+355030853A;Pinheiros;SÃO PAULO;SP;-23.563;-46.703;2026-12-01 16:00:00;intensidade_precipitacao;0.0;0000;
+355030853A;Pinheiros;SÃO PAULO;SP;-23.563;-46.703;2026-12-01 16:00:00;chuva;0.0;0000;
+355030853A;Pinheiros;SÃO PAULO;SP;-23.563;-46.703;2026-12-01 16:30:00;intensidade_precipitacao;1.0;0004;
+355030853A;Pinheiros;SÃO PAULO;SP;-23.563;-46.703;2026-12-01 16:30:00;chuva;0.2;0004;

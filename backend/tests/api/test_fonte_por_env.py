@@ -9,6 +9,7 @@ from app.api.dependencias import (
     criar_fonte,
     criar_repositorios,
     executar_ciclo,
+    fontes_de_leituras,
     montar_container,
 )
 from app.aplicacao.filtros import FiltroEstacoes
@@ -18,6 +19,7 @@ from app.dominio.estacao import Estacao
 from app.dominio.geografia import Coordenada
 from app.dominio.municipio import Municipio
 from app.infra.fontes.ana import FonteAna
+from app.infra.fontes.cemaden import FonteCemaden
 from app.infra.fontes.simulada import FonteSimulada
 
 
@@ -247,3 +249,29 @@ def test_ciclo_avisa_uma_vez_regra_de_estacao_sem_fonte_de_leituras(
     # A estação fica conhecida (aparece no mapa), mas nada é coletado para ela.
     assert container.consulta.situacao_estacao(2346728).leituras_integradas is False
     assert not any("90000001" in aviso for aviso in (r.getMessage() for r in caplog.records))
+
+
+def test_cemaden_ganha_fonte_com_credenciais_e_inventario_real(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    estacoes = criar_repositorios().estacoes
+    real, simulada = FonteRealSoComAna(), FonteSimulada(AGORA)
+
+    monkeypatch.setenv("CEMADEN_EMAIL", "")
+    monkeypatch.setenv("CEMADEN_SENHA", "")
+    assert set(fontes_de_leituras(real, estacoes)) == {ProvedorLeituras.ANA}
+
+    monkeypatch.setenv("CEMADEN_EMAIL", "grupo@example.com")
+    monkeypatch.setenv("CEMADEN_SENHA", "senha")
+    fontes = fontes_de_leituras(real, estacoes)
+    assert fontes[ProvedorLeituras.ANA] is real
+    assert isinstance(fontes[ProvedorLeituras.CEMADEN], FonteCemaden)
+    # A fonte simulada inventa as próprias leituras, inclusive as do Cemaden.
+    assert fontes_de_leituras(simulada, estacoes) == dict.fromkeys(ProvedorLeituras, simulada)
+
+
+def test_container_com_cemaden_integra_as_leituras_dele(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CEMADEN_EMAIL", "grupo@example.com")
+    monkeypatch.setenv("CEMADEN_SENHA", "senha")
+    container = montar_container(FonteRealSoComAna(), relogio=lambda: AGORA)
+    assert container.coletar._fonte.provedores_de_leituras == set(ProvedorLeituras)

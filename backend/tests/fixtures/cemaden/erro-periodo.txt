@@ -1,0 +1,2 @@
+Alerta
+A diferença entre as datas de início e fim deve ser de até 31 dia(s)!
