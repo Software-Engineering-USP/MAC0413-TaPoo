@@ -11,7 +11,7 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 
 from app.aplicacao.filtros import FiltroEstacoes
-from app.dominio.enums import Grandeza, NivelConsistencia, TipoEstacao
+from app.dominio.enums import Grandeza, NivelConsistencia, ProvedorLeituras, TipoEstacao
 from app.dominio.erros import DadoInvalido, FonteIndisponivel
 from app.dominio.municipio import Municipio
 from app.dominio.periodo import Periodo
@@ -79,6 +79,8 @@ def test_mapeia_estacao_pluviometrica_com_campos_opcionais() -> None:
     assert estacao.municipio.nome == "Não informado"
     assert estacao.uf == "SP"
     assert not estacao.telemetrica
+    assert estacao.provedor_leituras is None
+    assert estacao.codigo_adicional is None
     assert not estacao.operando
 
     with pytest.raises(DadoInvalido, match="tipo de estação desconhecido"):
@@ -142,6 +144,46 @@ def test_fixture_real_de_inventario_ana_e_mapeavel() -> None:
     assert estacao.codigo == 15400000
     assert estacao.uf == "RO"
     assert estacao.telemetrica
+    assert estacao.provedor_leituras is ProvedorLeituras.ANA
+
+
+def test_fixture_real_de_estacao_do_cemaden_tem_provedor_cemaden() -> None:
+    """Pluviômetros do Cemaden aparecem no inventário, mas sem série na API da ANA (#241)."""
+    resposta = carregar_fixture("inventario-cemaden.json")
+    (item,) = FonteAna._itens(resposta)
+
+    estacao = FonteAna._mapear_estacao(item)
+
+    assert item["Operadora_Sigla"] == "CEMADEN"
+    assert estacao.codigo == 2346728
+    assert estacao.tipo is TipoEstacao.PLUVIOMETRICA
+    assert estacao.telemetrica
+    assert estacao.provedor_leituras is ProvedorLeituras.CEMADEN
+    assert estacao.codigo_adicional == "355030853"
+
+
+@pytest.mark.parametrize(
+    ("operadora", "provedor"),
+    [
+        ("CEMADEN", ProvedorLeituras.CEMADEN),
+        (" cemaden ", ProvedorLeituras.CEMADEN),
+        ("SGB-CPRM", ProvedorLeituras.ANA),
+        (None, ProvedorLeituras.ANA),
+    ],
+)
+def test_provedor_de_leituras_sai_da_operadora(operadora, provedor) -> None:
+    estacao = FonteAna._mapear_estacao(
+        {
+            "codigoestacao": "1",
+            "Tipo_Estacao": "Pluviometrica",
+            "Latitude": "-23.5",
+            "Longitude": "-46.6",
+            "UF_Estacao": "SP",
+            "Data_Periodo_Telemetrica_Inicio": "2014-01-01 00:00:00.0",
+            "Operadora_Sigla": operadora,
+        }
+    )
+    assert estacao.provedor_leituras is provedor
 
 
 def test_fixture_real_de_medicoes_ana_mapeia_as_tres_grandezas() -> None:

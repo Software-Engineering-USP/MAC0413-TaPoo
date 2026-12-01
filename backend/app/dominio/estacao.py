@@ -8,7 +8,7 @@ o motivo está em docs/decisoes.md.
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from app.dominio.enums import Grandeza, TipoEstacao
+from app.dominio.enums import Grandeza, ProvedorLeituras, TipoEstacao
 from app.dominio.erros import DadoInvalido
 from app.dominio.geografia import Coordenada
 from app.dominio.municipio import Municipio
@@ -30,11 +30,18 @@ class Estacao:
     rio: str | None = None
     operando: bool = True
     telemetrica: bool = True
+    # Quem publica as leituras (#241). Estação não telemétrica não tem leituras a buscar,
+    # então fica sempre sem provedor, qualquer que seja o valor recebido.
+    provedor_leituras: ProvedorLeituras | None = ProvedorLeituras.ANA
+    # Código da estação na operadora (`Codigo_Adicional` do inventário da ANA).
+    codigo_adicional: str | None = None
     atualizado_em: datetime = field(default_factory=agora_utc)
 
     def __post_init__(self) -> None:
         if self.codigo <= 0:
             raise DadoInvalido("codigo da estação precisa ser positivo")
+        if not self.telemetrica:
+            self.provedor_leituras = None
         self.atualizado_em = exigir_utc(self.atualizado_em, "atualizado_em")
 
     @property

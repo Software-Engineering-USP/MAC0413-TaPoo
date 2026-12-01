@@ -174,3 +174,18 @@ Uma revisão nova sai de `uv run alembic revision --autogenerate -m "..."`, roda
 - (−) Alguém pode cadastrar o email de outra pessoa e ligar os avisos. A pessoa recebe no máximo os avisos de alerta dos locais cadastrados, sempre com o descadastro. Se isso virar problema, a confirmação de email entra antes de ligar os avisos.
 - (−) O envio é síncrono, dentro do ciclo (decisão 8): um servidor SMTP lento atrasa a coleta.
 
+## 10. Provedor das leituras como dado da estação
+
+**Contexto.** Quase todas as estações abertas no mapa mostravam "Sem leitura recente". A rota `HidroinfoanaSerieTelemetricaAdotada` da ANA não devolve registro nenhum para boa parte das estações que o inventário marca como telemétricas: em SP, 633 das 1325 telemétricas em operação têm `Operadora_Sigla = CEMADEN`, e a série desses pluviômetros não é publicada por essa API (#240). Até então, `telemetrica` (preenchida a partir de `Data_Periodo_Telemetrica_Inicio`) era o único sinal de que a estação tinha leituras.
+
+**Decisão.** `Estacao` ganha `provedor_leituras: ProvedorLeituras | None` (`ANA`, `CEMADEN`) e `codigo_adicional` (#241). O provedor é decidido na sincronização do inventário, em `FonteAna._mapear_estacao`: operadora Cemaden vira `CEMADEN`, outra operadora vira `ANA`. Estação não telemétrica fica sempre sem provedor, qualquer que seja o valor recebido. O `Codigo_Adicional` do inventário é guardado porque é o candidato a código da estação no Cemaden (#245). A API expõe `provedor_leituras` em `EstacaoOut`. A migração 0006 marca como `ANA` as telemétricas já gravadas, e a próxima sincronização corrige as do Cemaden.
+
+**Por quê.**
+- **O inventário continua vindo só da ANA**, que já lista as estações do Cemaden com coordenadas, município e tipo. Juntar dois inventários exigiria resolver duplicatas sem ganho.
+- **Decidir pela operadora, e não por "a ANA devolveu vazio"**: uma resposta vazia também acontece com estação temporariamente fora do ar. Esse caso precisa continuar aparecendo como "sem leitura recente", porque indica um problema na estação.
+- **Não esconder as estações do Cemaden do mapa.** Elas voltam a ter leituras quando a fonte do Cemaden for integrada. Por isso `apenas_telemetricas` continua filtrando por `telemetrica`, e não pelo provedor.
+
+**Consequências.**
+- (+) A coleta, os alertas (#243) e o front (#244) passam a ter como distinguir "não sabemos buscar as leituras desta estação" de "a estação não transmitiu".
+- (+) Uma fonte nova entra como mais um valor de `ProvedorLeituras` e mais uma fonte registrada na fonte roteada (#242), sem mudar o inventário.
+- (−) Se uma operadora além do Cemaden também ficar sem série na ANA, ela continua marcada como `ANA` até alguém incluí-la na regra.
