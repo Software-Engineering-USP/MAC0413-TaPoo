@@ -1073,6 +1073,9 @@ export default function MapView({
     const map = mapRef.current;
     if (!isPickingPlace || !map) return undefined;
 
+    // Um popup aberto cobriria o ponto que a pessoa quer apontar.
+    map.closePopup();
+
     const handleClick = (event) => {
       map.closePopup();
       pickHandlersRef.current.onPickPlace?.(event.latlng, map.getZoom());

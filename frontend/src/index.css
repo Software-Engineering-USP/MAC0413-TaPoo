@@ -1727,9 +1727,15 @@ body {
   background: #075985;
 }
 
-.picking-place .interactive-map.leaflet-container,
-.picking-place .interactive-map .leaflet-interactive {
+.picking-place .interactive-map.leaflet-container {
   cursor: crosshair;
+}
+
+/* Áreas de alerta, estações e locais têm popup, e o Leaflet não repassa ao mapa
+   o clique em uma camada com popup. Enquanto se aponta o local, o clique
+   atravessa essas camadas e chega ao mapa. */
+.picking-place .interactive-map .leaflet-interactive {
+  pointer-events: none;
 }
 
 .leaflet-marker-icon.saved-place-marker.picked-place-marker {
