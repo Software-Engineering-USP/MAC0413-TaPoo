@@ -4,6 +4,7 @@ import {
   MemoryRouter,
   Route,
   Routes,
+  useLocation,
   useNavigate,
   useOutletContext,
 } from "react-router";
@@ -57,6 +58,10 @@ vi.mock("./components/MapView", () => ({
     onSearch,
     onOpenStation,
     nearbyRequest,
+    isPickingPlace,
+    onPickPlace,
+    onCancelPickPlace,
+    pickedPlace,
   }) {
     const [mapAvailable, setMapAvailable] = useState(true);
     mapRef.current = mapAvailable
@@ -82,6 +87,15 @@ vi.mock("./components/MapView", () => ({
         <button onClick={() => onSearchChange("Casa")}>Atualizar busca</button>
         <button onClick={(event) => onSearch(event)}>Buscar no mapa</button>
         <button onClick={() => onOpenStation(123)}>Abrir estação</button>
+        {isPickingPlace && (
+          <>
+            <button onClick={() => onPickPlace({ lat: -23.5, lng: -46.6 }, 14)}>
+              Apontar no mapa
+            </button>
+            <button onClick={onCancelPickPlace}>Cancelar escolha</button>
+          </>
+        )}
+        {pickedPlace && <span>Ponto escolhido: {pickedPlace.join(",")}</span>}
         {nearbyRequest && (
           <span>
             Próximas de {nearbyRequest.label} em{" "}
@@ -101,12 +115,22 @@ vi.mock("./components/MobileNavigation", () => ({
   ),
 }));
 vi.mock("./components/AppDialogs", () => ({
-  SavePlaceDialog: ({ open, mode, onSubmit, onNameChange, onRadiusChange }) =>
+  SavePlaceDialog: ({
+    open,
+    mode,
+    onSubmit,
+    onClose,
+    onNameChange,
+    onRadiusChange,
+  }) =>
     open ? (
       <form aria-label="salvar">
         <span>Modo: {mode}</span>
         <button type="button" onClick={() => onRadiusChange(20)}>
           Raio de 20 km
+        </button>
+        <button type="button" onClick={onClose}>
+          Fechar salvar
         </button>
         <button type="button" onClick={() => onNameChange("Casa")}>
           Definir nome
@@ -131,8 +155,10 @@ vi.mock("./components/AppDialogs", () => ({
 function DashboardProbe() {
   const context = useOutletContext();
   const navigate = useNavigate();
+  const location = useLocation();
   return (
     <div>
+      <span>Rota: {location.pathname}</span>
       <button onClick={context.onSavePlace}>Pedir para salvar</button>
       <button onClick={() => context.onRequestRemovePlace(0)}>
         Pedir remoção
@@ -208,6 +234,7 @@ describe("App shell", () => {
     );
     renderApp();
     fireEvent.click(screen.getByText("Pedir para salvar"));
+    fireEvent.click(screen.getByText("Apontar no mapa"));
     fireEvent.click(screen.getByText("Definir nome"));
     fireEvent.click(screen.getByText("Salvar local"));
     await waitFor(() => {
@@ -247,6 +274,7 @@ describe("App shell", () => {
     fireEvent.click(screen.getByText("Sobre"));
     fireEvent.click(screen.getByText("Fechar sobre"));
     fireEvent.click(screen.getByText("Pedir para salvar"));
+    fireEvent.click(screen.getByText("Apontar no mapa"));
     fireEvent.click(screen.getByText("Definir nome vazio"));
     fireEvent.click(screen.getByText("Salvar local"));
     expect(screen.getByRole("form", { name: "salvar" })).toBeInTheDocument();
@@ -319,22 +347,40 @@ describe("App shell", () => {
     });
   });
 
-  it("ignora salvamento sem mapa e seleciona local salvo em tela móvel", () => {
+  it("só abre o diálogo de um local novo depois de apontar no mapa", () => {
+    renderApp();
+    fireEvent.click(screen.getByText("Pedir para salvar"));
+    expect(screen.queryByRole("form", { name: "salvar" })).toBeNull();
+
+    fireEvent.click(screen.getByText("Cancelar escolha"));
+    expect(screen.queryByText("Apontar no mapa")).toBeNull();
+    expect(screen.queryByRole("form", { name: "salvar" })).toBeNull();
+
+    fireEvent.click(screen.getByText("Pedir para salvar"));
+    fireEvent.click(screen.getByText("Apontar no mapa"));
+    expect(screen.getByText("Modo: novo")).toBeInTheDocument();
+    expect(
+      screen.getByText("Ponto escolhido: -23.5,-46.6"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Fechar salvar"));
+    expect(screen.queryByText(/Ponto escolhido/)).toBeNull();
+  });
+
+  it("volta ao mapa no celular para apontar o local e seleciona local salvo", () => {
     localStorage.setItem(
       "aquaWatchSavedPlaces",
       JSON.stringify([{ name: "Casa", center: [-23.5, -46.6], zoom: 12 }]),
     );
     vi.stubGlobal("matchMedia", () => ({ matches: true }));
-    renderApp();
+    renderApp("/locais");
+
+    expect(screen.getByText("Rota: /locais")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Pedir para salvar"));
+    expect(screen.getByText("Apontar no mapa")).toBeInTheDocument();
+    expect(screen.getByText("Rota: /")).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("Desativar mapa"));
-    fireEvent.click(screen.getByText("Pedir para salvar"));
-    fireEvent.click(screen.getByText("Definir nome"));
-    fireEvent.click(screen.getByText("Salvar local"));
-    expect(
-      JSON.parse(localStorage.getItem("aquaWatchSavedPlaces")),
-    ).toHaveLength(1);
-
     fireEvent.click(screen.getByText("Selecionar local do painel"));
     expect(mapFlight).not.toHaveBeenCalled();
   });
@@ -439,6 +485,7 @@ describe("App shell", () => {
       localStorage.setItem("aquaWatchSavedPlaces", JSON.stringify([praia]));
       renderApp();
       fireEvent.click(screen.getByText("Pedir para salvar"));
+      fireEvent.click(screen.getByText("Apontar no mapa"));
       expect(screen.getByText("Modo: novo")).toBeInTheDocument();
       fireEvent.click(screen.getByText("Definir nome"));
       fireEvent.click(screen.getByText("Raio de 20 km"));
@@ -462,6 +509,19 @@ describe("App shell", () => {
       expect(await screen.findByText("Locais: Casa/20")).toBeInTheDocument();
       const [salvo] = JSON.parse(localStorage.getItem("aquaWatchSavedPlaces"));
       expect(salvo).toMatchObject({ name: "Casa", raioKm: 20, zoom: 12 });
+    });
+
+    it("editar um local no meio da escolha encerra a escolha", () => {
+      localStorage.setItem("aquaWatchSavedPlaces", JSON.stringify([praia]));
+      renderApp();
+      fireEvent.click(screen.getByText("Pedir para salvar"));
+      expect(screen.getByText("Apontar no mapa")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByText("Pedir edição"));
+
+      expect(screen.queryByText("Apontar no mapa")).toBeNull();
+      expect(screen.queryByText(/Ponto escolhido/)).toBeNull();
+      expect(screen.getByText("Modo: editar")).toBeInTheDocument();
     });
 
     it("remove o local confirmado", async () => {

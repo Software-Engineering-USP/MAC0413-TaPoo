@@ -21,6 +21,7 @@ import {
   stationMarker,
 } from "../mapMarkers";
 import { findSavedPlaceMatch } from "../mapSearch";
+import usePickPlace from "../hooks/usePickPlace";
 import { descreverUf, stateOptions } from "../ufs";
 import {
   INTERVALO_ATUALIZACAO_MS,
@@ -106,6 +107,7 @@ function MapSearchControls({
   ufSuggestion,
   onChangeUf,
   showSuccessFeedback,
+  children,
 }) {
   return (
     <div
@@ -229,6 +231,7 @@ function MapSearchControls({
           </button>
         </div>
       )}
+      {children}
     </div>
   );
 }
@@ -320,6 +323,22 @@ function SearchControlsPlacement({ isSidebar, searchSlot, children }) {
   return isSidebar ? createPortal(children, searchSlot) : children;
 }
 
+function PickPlaceBanner({ onCancel, inline = false }) {
+  // Com a busca sobre o mapa (celular, tela cheia), o aviso entra logo abaixo dela,
+  // no mesmo bloco, e não a cobre. Com a busca na barra lateral, fica sobre o mapa.
+  return (
+    <output
+      className={`map-pick-place-banner ${inline ? "map-pick-place-banner-inline" : ""}`}
+    >
+      <i className="fa-solid fa-location-dot" aria-hidden="true" />
+      <span>Clique no mapa onde fica o local que você quer salvar.</span>
+      <button type="button" onClick={onCancel}>
+        Cancelar
+      </button>
+    </output>
+  );
+}
+
 export default function MapView({
   mapRef,
   mapViewRef,
@@ -335,6 +354,10 @@ export default function MapView({
   selectedUf,
   onUfChange,
   nearbyRequest,
+  isPickingPlace = false,
+  onPickPlace,
+  onCancelPickPlace,
+  pickedPlace = null,
 }) {
   const mapContainerRef = useRef(null);
   const stationLayerRef = useRef(null);
@@ -879,10 +902,17 @@ export default function MapView({
     };
   }, [mapRef, savedPlaces, situacoes]);
 
+  usePickPlace(mapRef, {
+    isPickingPlace,
+    pickedPlace,
+    onPickPlace,
+    onCancelPickPlace,
+  });
+
   return (
     <main
       ref={mapViewRef}
-      className={`app-main mobile-map-view flex-1 h-full relative z-0 bg-[#eaf4f8] ${isMapFullscreen ? "map-fullscreen" : ""}`}
+      className={`app-main mobile-map-view flex-1 h-full relative z-0 bg-[#eaf4f8] ${isMapFullscreen ? "map-fullscreen" : ""} ${isPickingPlace ? "picking-place" : ""}`}
     >
       <SearchControlsPlacement
         isSidebar={searchInSidebar}
@@ -906,7 +936,11 @@ export default function MapView({
           ufSuggestion={ufSuggestion}
           onChangeUf={changeUf}
           showSuccessFeedback={isDesktop || isMapFullscreen}
-        />
+        >
+          {isPickingPlace && !searchInSidebar && (
+            <PickPlaceBanner onCancel={onCancelPickPlace} inline />
+          )}
+        </MapSearchControls>
       </SearchControlsPlacement>
       <MapOverlays
         isFullscreen={isMapFullscreen}
@@ -919,6 +953,9 @@ export default function MapView({
         locationControlLabel={locationControlLabel}
         onLocationControl={handleLocationControl}
       />
+      {isPickingPlace && searchInSidebar && (
+        <PickPlaceBanner onCancel={onCancelPickPlace} />
+      )}
       <div
         ref={mapContainerRef}
         className="interactive-map"

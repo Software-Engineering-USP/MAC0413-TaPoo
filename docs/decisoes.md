@@ -73,9 +73,11 @@ Uma revisão nova sai de `uv run alembic revision --autogenerate -m "..."`, roda
 
 ## 5. Email normalizado e senha fora de `Usuario`
 
-**Contexto.** O email identifica a conta no login. A senha e a sessão são da autenticação (#202), que ainda não existe.
+**Contexto.** O email identifica a conta no login; senha e sessão pertencem à autenticação (#202), não à entidade `Usuario`.
 
-**Decisão.** `Usuario` normaliza o email ao ser criado (sem espaços nas pontas, `casefold`), e os repositórios buscam pelo email normalizado. A unicidade vale entre contas: `salvar` lança `EmailJaCadastrado`, e no SQL a restrição `uq_usuarios_email` resolve dois cadastros simultâneos. A validação de formato é simples de propósito, porque quem confirma o endereço é o envio de email. A entidade não guarda senha nem hash.
+**Decisão.** `Usuario` normaliza o email ao ser criado (sem espaços nas pontas, `casefold`), e os repositórios buscam pelo email normalizado. A unicidade vale entre contas: `salvar` lança `EmailJaCadastrado`, e no SQL a restrição `uq_usuarios_email` resolve dois cadastros simultâneos. A validação de formato é simples de propósito; o endereço não é confirmado no cadastro (decisão 9). A entidade não guarda senha nem hash.
+
+**Privacidade mínima.** A conta guarda nome, email, estado e data de criação. O email é o contato usado para o login e, quando a pessoa ativa os avisos, para enviar notificações. A senha nunca é guardada em texto puro: fica um hash Argon2id separado. A sessão guarda o hash SHA-256 do token, seu dono e os horários de criação e expiração. Um local salvo guarda o rótulo, as coordenadas, o raio e, quando informado, o nome do lugar; essas coordenadas são necessárias para calcular a situação na região escolhida. Preferências e registros de notificações guardam o canal, a severidade e os identificadores do local e do alerta. O cadastro não pede CPF, telefone, endereço residencial ou data de nascimento.
 
 **Consequências.**
 - (+) `Ana@Exemplo.com` e `ana@exemplo.com` são a mesma conta em qualquer repositório.
@@ -98,6 +100,8 @@ Uma revisão nova sai de `uv run alembic revision --autogenerate -m "..."`, roda
 **Por que não cookie.** Para o navegador, um cookie posto por `onrender.com` numa página de `vercel.app` é de terceiros. O Safari bloqueia esses cookies e o Chrome restringe. Exigiriam `SameSite=None` e proteção contra CSRF.
 
 **Por que SHA-256 no token e argon2 na senha.** A senha é escolhida por uma pessoa e pode ser adivinhada por dicionário, então precisa de um hash lento e salgado. O token tem 256 bits aleatórios: não existe dicionário para ele, e um hash rápido basta para que um vazamento do banco não sirva para entrar.
+
+**Convivência entre `localStorage` e conta.** Sem entrar, os locais ficam no navegador (`aquaWatchSavedPlaces`) e a consulta ao mapa continua pública. Com uma sessão ativa, o front mostra os locais da conta, guardados na API, em vez dos locais daquele navegador. No primeiro acesso à conta, oferece importar os locais do navegador que ainda não existem na conta; a pessoa pode importar ou dispensar a oferta. A cópia do navegador não é apagada pela importação. Ao sair, os locais da conta continuam no servidor e o front volta a mostrar os locais do navegador. O token da sessão também fica no `localStorage` (`aquaWatchSession`) para restaurar a sessão após recarregar a página; sair remove esse token e pede à API para revogar a sessão.
 
 **Consequências.**
 - (+) Logout, suspensão e "sair de todos os dispositivos" (`SessaoRepositorio.remover_do_usuario`) funcionam de verdade.
