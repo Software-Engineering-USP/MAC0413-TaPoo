@@ -77,6 +77,12 @@ com o token. Por isso a fonte só renova quando a mensagem fala do token.
 2. Períodos que começam nas últimas 6 h, como os da coleta periódica, saem de uma consulta
    `dados_rede` da UF inteira, guardada por 5 minutos. Um ciclo gasta uma requisição por
    UF, não uma por estação. SP inteiro, 3,5 h de chuva: 556 estações, 200 kB, 2 a 10 s.
+   Para isso valer sempre, a fonte declara `janela_maxima_da_coleta` de 5 h. A coleta
+   nunca pede mais que isso para trás, nem na primeira vez de uma estação (que seriam
+   2 dias) nem depois de uma estação ficar horas sem transmitir. Sem esse limite, um
+   banco com centenas de estações do Cemaden faria um primeiro ciclo de centenas de
+   requisições, perto de uma hora no limite de 12 por minuto. O que for mais antigo
+   continua disponível sob demanda, na página da estação e na chuva do mês.
 3. Períodos mais antigos, como a chuva do mês, usam `dados_pcd` em janelas de 31 dias,
    então um mês custa uma requisição. O cadastro é baixado uma vez por dia. Se o
    download falhar, a fonte segue com o cadastro anterior ou espera 5 minutos antes

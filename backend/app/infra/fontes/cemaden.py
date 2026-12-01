@@ -47,6 +47,9 @@ _INTERVALO_DO_LIMITE = 61.0
 # alguns minutos: um ciclo gasta uma requisição por UF, não uma por estação.
 _JANELA_DA_UF = timedelta(hours=6)
 _VALIDADE_DA_UF = timedelta(minutes=5)
+# O que a coleta periódica pede para trás: cabe na consulta da UF com folga, então nem a
+# primeira coleta de uma estação (que pediria 2 dias) gasta uma requisição só dela.
+_JANELA_DA_COLETA = timedelta(hours=5)
 # O token vale 4 h; renovamos antes, e também sempre que a API o recusar (401).
 _VALIDADE_TOKEN = timedelta(hours=3, minutes=50)
 # O cadastro nacional (cerca de 5.700 estações, 3 MB) muda pouco. Já respondeu em 1,6 s
@@ -236,6 +239,16 @@ class FonteCemaden(FonteDadosHidrologicos):
 
     def buscar_estacao(self, codigo: int) -> Estacao | None:
         return None
+
+    def janela_maxima_da_coleta(self, codigo: int) -> timedelta | None:
+        """A coleta pede só o que cabe na consulta da UF: uma requisição por UF por ciclo.
+
+        Sem isso, a primeira coleta de cada estação (2 dias) e a de uma estação que ficou
+        horas sem transmitir iriam, cada uma, para a consulta só da estação. Com centenas
+        de estações, o primeiro ciclo levaria perto de uma hora no limite de 12 por minuto.
+        O que for mais antigo continua disponível sob demanda (página e chuva do mês).
+        """
+        return _JANELA_DA_COLETA
 
     def buscar_medicoes(
         self, codigo: int, periodo: Periodo, alteradas_desde: datetime | None = None

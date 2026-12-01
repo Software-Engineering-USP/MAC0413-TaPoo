@@ -100,3 +100,24 @@ def test_estacao_desconhecida() -> None:
 
     with pytest.raises(EstacaoNaoEncontrada):
         fonte.buscar_medicoes(99, PERIODO)
+
+
+class FonteComJanela(FonteStub):
+    def janela_maxima_da_coleta(self, codigo: int) -> timedelta | None:
+        return timedelta(hours=5)
+
+
+def test_janela_da_coleta_vem_da_fonte_das_leituras_da_estacao() -> None:
+    fonte, _ = roteada({ProvedorLeituras.CEMADEN: FonteComJanela([], [])})
+
+    assert fonte.janela_maxima_da_coleta(2) == timedelta(hours=5)
+    # A fonte da ANA não pede janela; a estação convencional segue para o inventário.
+    assert fonte.janela_maxima_da_coleta(1) is None
+    assert fonte.janela_maxima_da_coleta(3) is None
+
+
+def test_sem_fonte_ou_estacao_nao_ha_janela_da_coleta() -> None:
+    fonte, _ = roteada()
+
+    assert fonte.janela_maxima_da_coleta(2) is None  # Cemaden sem fonte registrada
+    assert fonte.janela_maxima_da_coleta(99) is None  # estação desconhecida

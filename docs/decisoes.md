@@ -226,10 +226,11 @@ Além disso, o código da estação no Cemaden não é o da ANA.
 - O código do Cemaden sai do `Codigo_Adicional` da ANA e do cadastro do Cemaden, desempatando pelo tipo e depois pelo nome (detalhes em `apis.md`). Estação sem correspondente devolve lista vazia.
 - `LimiteDeRequisicoes` (janela deslizante) faz quem passaria do limite esperar.
 - Períodos recentes saem de uma consulta da UF inteira, guardada por 5 minutos. Os mais antigos vão em janelas de 31 dias.
+- A porta ganha `janela_maxima_da_coleta(codigo)`, que por padrão é `None`. A `FonteRoteada` repassa a pergunta à fonte das leituras da estação, e a `FonteCemaden` responde 5 h. `ColetarMedicoes` nunca pede mais que isso para trás, então toda coleta de uma estação do Cemaden, inclusive a primeira, cabe na consulta da UF.
 - A chuva vem como `MedicaoChuva` em UTC, `BRUTO`, com a qualificação do Cemaden em `status_fonte`.
 
 **Por quê.**
-- **Consulta por UF na coleta:** o ciclo visita as estações monitoradas uma a uma. Com uma consulta por estação, 12 estações do Cemaden já gastariam o minuto inteiro. Por UF, o ciclo custa uma requisição por estado.
+- **Consulta por UF na coleta:** o ciclo visita as estações monitoradas uma a uma. Com uma consulta por estação, 12 estações do Cemaden já gastariam o minuto inteiro. Por UF, o ciclo custa uma requisição por estado. A janela máxima da coleta garante isso também na primeira coleta e depois de uma falha longa da estação. Ela fica na fonte, e não na coleta, porque o limite é do Cemaden: a ANA continua com os 2 dias de antes.
 - **Esperar, e não falhar:** a API responde ao excesso com erro, e uma leitura atrasada alguns segundos é melhor que uma leitura perdida.
 - **Mapear na fonte, e não na sincronização:** o cadastro do Cemaden só interessa a quem busca as leituras. O inventário e o banco continuam iguais, sem migração.
 - **Sem guardar a origem em cada `Medicao`:** a estação já diz de onde vêm as leituras dela (`provedor_leituras`), e uma estação não muda de provedor entre uma leitura e outra.

@@ -10,7 +10,10 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
+from app.aplicacao.coleta import ColetarMedicoes
 from app.aplicacao.filtros import FiltroEstacoes
+from app.aplicacao.fonte_roteada import FonteRoteada
+from app.aplicacao.monitoramento import MonitorarEstacoes
 from app.dominio.enums import NivelConsistencia, ProvedorLeituras, TipoEstacao
 from app.dominio.erros import FonteIndisponivel
 from app.dominio.estacao import Estacao
@@ -24,6 +27,12 @@ from app.infra.fontes.cemaden import (
     LimiteDeRequisicoes,
     interpretar_dados_pcd,
     resolver_codigo,
+)
+from app.infra.memoria.repositorios import (
+    AlertaRepositorioMemoria,
+    EstacaoRepositorioMemoria,
+    MedicaoRepositorioMemoria,
+    RegraRepositorioMemoria,
 )
 
 _FIXTURES = Path(__file__).parents[1] / "fixtures" / "cemaden"
@@ -529,3 +538,39 @@ def test_erro_do_servidor_e_repetido_uma_vez(api: ApiFake) -> None:
     api.falhas.extend(erro_http("u", 503, "Erro") for _ in range(2))
     with pytest.raises(ErroFonteCemaden, match="HTTP 503"):
         fonte().buscar_medicoes(2346728, ultimas(12))
+
+
+def test_janela_da_coleta_cabe_na_consulta_da_uf(api: ApiFake) -> None:
+    """A primeira coleta de cada estação (que pediria 2 dias) não vira consulta só dela."""
+    janela = fonte().janela_maxima_da_coleta(2346728)
+    assert janela <= cemaden._JANELA_DA_UF - cemaden._VALIDADE_DA_UF
+
+    f = fonte(PINHEIROS, CIDADE_LIDER)
+    for codigo in (2346728, 2346682):
+        f.buscar_medicoes(codigo, Periodo(AGORA - janela, AGORA))
+
+    assert len(api.ufs_consultadas()) == 1
+    assert api.dados_consultados() == []
+
+
+def test_primeiro_ciclo_de_coleta_gasta_uma_requisicao_por_uf(api: ApiFake) -> None:
+    """Estações sem nenhuma leitura gravada: o ciclo inteiro sai de uma consulta de SP."""
+    estacoes = EstacaoRepositorioMemoria()
+    estacoes.salvar_varias([PINHEIROS, CIDADE_LIDER, SEM_CORRESPONDENTE])
+    medicoes = MedicaoRepositorioMemoria()
+    limite = LimiteContado()
+    cemaden_fonte = FonteCemaden(
+        "grupo@example.com", SENHA, estacoes, relogio=lambda: AGORA, limite=limite
+    )
+    roteada = FonteRoteada(cemaden_fonte, {ProvedorLeituras.CEMADEN: cemaden_fonte}, estacoes)
+    monitorar = MonitorarEstacoes(medicoes, RegraRepositorioMemoria(), AlertaRepositorioMemoria())
+    coletar = ColetarMedicoes(roteada, estacoes, medicoes, monitorar, relogio=lambda: AGORA)
+
+    salvas = coletar.executar_todas()
+
+    assert api.dados_consultados() == []
+    assert len(api.ufs_consultadas()) == 1
+    # Login, cadastro e a consulta de SP: nada por estação.
+    assert limite.vezes == 3
+    # As leituras de Pinheiros das últimas 5 h (a resposta gravada vai das 14:10 às 16:30).
+    assert salvas == 4
