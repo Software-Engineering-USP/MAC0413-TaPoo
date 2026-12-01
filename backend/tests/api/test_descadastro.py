@@ -134,7 +134,7 @@ def test_canais_por_configuracao() -> None:
     config = ConfigEmail(
         host="smtp.test",
         porta=587,
-        remetente="avisos@aquawatch.test",
+        remetente="avisos@hybro.test",
         usuario=None,
         senha=None,
         seguranca="starttls",

@@ -68,8 +68,8 @@ export default function useNotificacoes(savedPlaces, situacoes) {
 
       try {
         new Notification(`${situacao.rotulo}: ${place.name}`, {
-          body: `${descreverSituacao(situacao)}. Abra o AquaWatch para ver as estações.`,
-          tag: `aquawatch-${chave}`,
+          body: `${descreverSituacao(situacao)}. Abra o HyBRo para ver as estações.`,
+          tag: `hybro-${chave}`,
         });
       } catch (error) {
         console.error("Unable to show notification.", error);
