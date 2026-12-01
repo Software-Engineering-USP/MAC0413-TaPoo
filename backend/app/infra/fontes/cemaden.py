@@ -75,6 +75,12 @@ def _nome_local(estacao: Estacao) -> str:
     return _normalizar(estacao.nome.split("_", 1)[-1])
 
 
+def _tem_prefixo(item: dict[str, Any], prefixo: str) -> bool:
+    """O código do Cemaden é o prefixo da ANA seguido de exatamente uma letra."""
+    codigo = str(item.get("codestacao", ""))
+    return codigo.startswith(prefixo) and len(codigo) == len(prefixo) + 1
+
+
 def resolver_codigo(estacao: Estacao, cadastro: Iterable[dict[str, Any]]) -> str | None:
     """Código do Cemaden (ex.: 355030853A) da estação que a ANA lista como 355030853.
 
@@ -85,7 +91,7 @@ def resolver_codigo(estacao: Estacao, cadastro: Iterable[dict[str, Any]]) -> str
     prefixo = (estacao.codigo_adicional or "").strip()
     if not prefixo:
         return None
-    candidatas = [item for item in cadastro if str(item.get("codestacao", ""))[:-1] == prefixo]
+    candidatas = [item for item in cadastro if _tem_prefixo(item, prefixo)]
     for filtro in (
         lambda item: True,
         lambda item: (
@@ -402,36 +408,50 @@ class FonteCemaden(FonteDadosHidrologicos):
         timeout = self._timeout if timeout is None else timeout
         for tentativa in range(2):
             token = self._obter_token()
-            requisicao = Request(url, headers={"token": token})
             self._limite.aguardar()
             try:
-                with urlopen(requisicao, timeout=timeout) as resposta:
-                    return resposta.read().decode("utf-8")
+                return self._abrir(Request(url, headers={"token": token}), rota, timeout)
             except HTTPError as erro:
                 corpo = self._corpo_do_erro(erro)
-                # 401: token expirado. 400 sobre o token: em branco. Os dois pedem outro.
-                if tentativa == 0 and (erro.code == 401 or "token" in corpo.casefold()):
-                    self._invalidar_token(token)
-                    continue
-                # O servidor às vezes responde 500 e, na tentativa seguinte, 200.
-                if tentativa == 0 and erro.code >= 500:
-                    logger.info("Cemaden %s: HTTP %s; tentando de novo", rota, erro.code)
+                if tentativa == 0 and self._repetir_apos(erro.code, corpo, token, rota):
                     continue
                 logger.warning("Cemaden %s: HTTP %s: %s", rota, erro.code, corpo[:200])
                 raise ErroFonteCemaden(
                     f"A consulta à API do Cemaden falhou (HTTP {erro.code})."
                 ) from erro
-            except TimeoutError as erro:
-                raise self._erro_de_tempo(rota, timeout) from erro
-            except URLError as erro:
-                if isinstance(erro.reason, TimeoutError):
-                    raise self._erro_de_tempo(rota, timeout) from erro
-                logger.warning("Cemaden %s: falha de rede: %s", rota, erro.reason)
-                raise ErroFonteCemaden("A consulta à API do Cemaden falhou (rede).") from erro
-            except (OSError, UnicodeDecodeError) as erro:
-                logger.warning("Cemaden %s: resposta ilegível: %s", rota, type(erro).__name__)
-                raise ErroFonteCemaden("A consulta à API do Cemaden falhou.") from erro
         raise ErroFonteCemaden("A consulta à API do Cemaden falhou depois de repetir.")
+
+    def _repetir_apos(self, codigo_http: int, corpo: str, token: str, rota: str) -> bool:
+        """Se vale tentar de novo depois deste erro HTTP (só na primeira tentativa).
+
+        - 401 (token expirado) ou 400 sobre o token (em branco): pede outro token.
+        - 5xx: o servidor às vezes responde 500 e, na tentativa seguinte, 200.
+        """
+        if codigo_http == 401 or "token" in corpo.casefold():
+            self._invalidar_token(token)
+            return True
+        if codigo_http >= 500:
+            logger.info("Cemaden %s: HTTP %s; tentando de novo", rota, codigo_http)
+            return True
+        return False
+
+    def _abrir(self, requisicao: Request, rota: str, timeout: float) -> str:
+        """Faz a requisição; erros HTTP sobem para `_get`, os de rede viram erro da fonte."""
+        try:
+            with urlopen(requisicao, timeout=timeout) as resposta:
+                return resposta.read().decode("utf-8")
+        except HTTPError:
+            raise
+        except TimeoutError as erro:
+            raise self._erro_de_tempo(rota, timeout) from erro
+        except URLError as erro:
+            if isinstance(erro.reason, TimeoutError):
+                raise self._erro_de_tempo(rota, timeout) from erro
+            logger.warning("Cemaden %s: falha de rede: %s", rota, erro.reason)
+            raise ErroFonteCemaden("A consulta à API do Cemaden falhou (rede).") from erro
+        except (OSError, UnicodeDecodeError) as erro:
+            logger.warning("Cemaden %s: resposta ilegível: %s", rota, type(erro).__name__)
+            raise ErroFonteCemaden("A consulta à API do Cemaden falhou.") from erro
 
     @staticmethod
     def _erro_de_tempo(rota: str, timeout: float) -> ErroFonteCemaden:

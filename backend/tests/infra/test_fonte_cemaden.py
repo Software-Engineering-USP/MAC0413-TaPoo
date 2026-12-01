@@ -169,10 +169,11 @@ def ultimas(horas: int) -> Periodo:
 
 
 def test_rejeita_credenciais_vazias() -> None:
+    repositorio = Repositorio()
     with pytest.raises(ValueError, match="e-mail e senha"):
-        FonteCemaden("", "senha", Repositorio())
+        FonteCemaden("", "senha", repositorio)
     with pytest.raises(ValueError, match="e-mail e senha"):
-        FonteCemaden("a@b", " ", Repositorio())
+        FonteCemaden("a@b", " ", repositorio)
 
 
 def test_declara_so_o_cemaden_e_nao_lista_estacoes() -> None:
@@ -306,8 +307,10 @@ def test_token_expirado_e_renovado_uma_vez(api: ApiFake) -> None:
 def test_token_recusado_de_novo_vira_erro_da_fonte(api: ApiFake) -> None:
     api.falhas.extend(erro_http("u", 401, fixture("erro-token-invalido.txt")) for _ in range(2))
 
+    fonte_cemaden = fonte()
+    periodo = ultimas(6)
     with pytest.raises(ErroFonteCemaden, match="HTTP 401") as erro:
-        fonte().buscar_medicoes(2346728, ultimas(6))
+        fonte_cemaden.buscar_medicoes(2346728, periodo)
     assert SENHA not in str(erro.value)
 
 
@@ -316,8 +319,10 @@ def test_erro_http_que_nao_e_de_token_nao_renova_sessao(
 ) -> None:
     api.falhas.append(erro_http("u", 400, fixture("erro-periodo.txt")))
 
+    fonte_cemaden = fonte()
+    periodo = ultimas(6)
     with caplog.at_level(logging.WARNING), pytest.raises(FonteIndisponivel, match="HTTP 400"):
-        fonte().buscar_medicoes(2346728, ultimas(6))
+        fonte_cemaden.buscar_medicoes(2346728, periodo)
     assert api.tokens_emitidos == 1
     assert "31 dia" in caplog.text
 
@@ -333,8 +338,10 @@ def test_erro_http_que_nao_e_de_token_nao_renova_sessao(
 )
 def test_falhas_de_rede_viram_erro_da_fonte(api: ApiFake, falha: Exception, mensagem: str) -> None:
     api.falhas.append(falha)
+    fonte_cemaden = fonte()
+    periodo = ultimas(6)
     with pytest.raises(ErroFonteCemaden, match=mensagem):
-        fonte().buscar_medicoes(2346728, ultimas(6))
+        fonte_cemaden.buscar_medicoes(2346728, periodo)
 
 
 def test_estacao_sem_correspondente_nao_tem_leituras(
@@ -356,8 +363,10 @@ def test_autenticacao_recusada_nao_expoe_credenciais(monkeypatch: pytest.MonkeyP
         raise erro_http(requisicao.full_url, 401, "Alerta\nUsuário ou senha inválidos!")
 
     monkeypatch.setattr(cemaden, "urlopen", recusar)
+    fonte_cemaden = fonte()
+    periodo = ultimas(6)
     with pytest.raises(ErroFonteCemaden, match="recusada") as erro:
-        fonte().buscar_medicoes(2346728, ultimas(6))
+        fonte_cemaden.buscar_medicoes(2346728, periodo)
     assert SENHA not in str(erro.value)
     assert "grupo@example.com" not in str(erro.value)
 
@@ -380,8 +389,10 @@ def test_falhas_na_autenticacao(
         return Resposta(resposta)
 
     monkeypatch.setattr(cemaden, "urlopen", autenticar)
+    fonte_cemaden = fonte()
+    periodo = ultimas(6)
     with pytest.raises(ErroFonteCemaden, match=mensagem):
-        fonte().buscar_medicoes(2346728, ultimas(6))
+        fonte_cemaden.buscar_medicoes(2346728, periodo)
 
 
 @pytest.mark.parametrize("cadastro", ["não é json", json.dumps({"erro": 1})])
@@ -394,8 +405,10 @@ def test_cadastro_ilegivel_vira_erro_da_fonte(
         return api(requisicao, timeout)
 
     monkeypatch.setattr(cemaden, "urlopen", responder)
+    fonte_cemaden = fonte()
+    periodo = ultimas(6)
     with pytest.raises(ErroFonteCemaden, match="cadastro"):
-        fonte().buscar_medicoes(2346728, ultimas(6))
+        fonte_cemaden.buscar_medicoes(2346728, periodo)
 
 
 def test_periodo_recente_sai_de_uma_consulta_da_uf_para_todas_as_estacoes(api: ApiFake) -> None:
@@ -498,11 +511,13 @@ def test_falha_do_cadastro_pausa_novas_tentativas(
 
     monkeypatch.setattr(cemaden, "urlopen", responder)
     f = fonte(PINHEIROS, CIDADE_LIDER, relogio=lambda: agora[0])
+    periodo = ultimas(12)
     with pytest.raises(ErroFonteCemaden, match="não respondeu"):
-        f.buscar_medicoes(2346728, ultimas(12))
+        f.buscar_medicoes(2346728, periodo)
     # As outras estações do ciclo não pedem o cadastro de novo.
+    periodo = ultimas(12)
     with pytest.raises(ErroFonteCemaden, match="indisponível"):
-        f.buscar_medicoes(2346682, ultimas(12))
+        f.buscar_medicoes(2346682, periodo)
     assert len(api.consultas) == 1
 
     fora_do_ar[0] = False
@@ -536,8 +551,10 @@ def test_erro_do_servidor_e_repetido_uma_vez(api: ApiFake) -> None:
     assert api.tokens_emitidos == 1
 
     api.falhas.extend(erro_http("u", 503, "Erro") for _ in range(2))
+    fonte_cemaden = fonte()
+    periodo = ultimas(12)
     with pytest.raises(ErroFonteCemaden, match="HTTP 503"):
-        fonte().buscar_medicoes(2346728, ultimas(12))
+        fonte_cemaden.buscar_medicoes(2346728, periodo)
 
 
 def test_janela_da_coleta_cabe_na_consulta_da_uf(api: ApiFake) -> None:
