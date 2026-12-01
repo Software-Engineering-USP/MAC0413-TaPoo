@@ -179,7 +179,7 @@ export function AboutDialog({ open, onClose }) {
       >
         <div className="flex items-center justify-between">
           <h2 id="aboutTitle" className="text-lg font-bold text-slate-900">
-            Sobre o AquaWatch
+            Sobre o HyBRo
           </h2>
           <button
             type="button"

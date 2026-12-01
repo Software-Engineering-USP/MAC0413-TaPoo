@@ -38,7 +38,7 @@ def _pagina(titulo: str, corpo: str, status_code: int = status.HTTP_200_OK) -> H
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>{escape(titulo)} · AquaWatch</title>
+  <title>{escape(titulo)} · HyBRo</title>
   <style>
     body {{ font-family: Arial, sans-serif; background: #f1f5f9; color: #0f172a;
            margin: 0; padding: 2rem 1rem; }}
@@ -60,7 +60,7 @@ def _link_invalido() -> HTMLResponse:
     return _pagina(
         "Link inválido",
         "<p>Este link de descadastro não é válido. Confira se ele foi copiado inteiro do "
-        "email, ou desligue os avisos em Conta → Notificações no AquaWatch.</p>",
+        "email, ou desligue os avisos em Conta → Notificações no HyBRo.</p>",
         status.HTTP_400_BAD_REQUEST,
     )
 
@@ -76,7 +76,7 @@ def confirmar_descadastro(request: Request, token: Token) -> HTMLResponse:
     return _pagina(
         "Parar os avisos por email?",
         "<p>Você não vai mais receber avisos de alerta dos seus locais salvos por email. "
-        "Dá para ligar de novo em Conta → Notificações no AquaWatch.</p>"
+        "Dá para ligar de novo em Conta → Notificações no HyBRo.</p>"
         f'<form method="post" action="{acao}">'
         '<button type="submit">Parar de receber avisos</button></form>',
     )
@@ -92,5 +92,5 @@ def descadastrar(request: Request, token: Token) -> HTMLResponse:
     return _pagina(
         "Pronto",
         "<p>Você não vai mais receber avisos por email. Para voltar a recebê-los, ative os "
-        "avisos em Conta → Notificações no AquaWatch.</p>",
+        "avisos em Conta → Notificações no HyBRo.</p>",
     )

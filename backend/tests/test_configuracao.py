@@ -223,7 +223,7 @@ def ambiente_email(monkeypatch, tmp_path):
     def completo(**extra: str) -> None:
         valores = {
             "SMTP_HOST": "smtp.test",
-            "SMTP_REMETENTE": "avisos@aquawatch.test",
+            "SMTP_REMETENTE": "avisos@hybro.test",
             "APP_URL": "https://app.test",
             "API_URL_PUBLICA": "https://api.test",
             "DESCADASTRO_SEGREDO": "s" * 32,

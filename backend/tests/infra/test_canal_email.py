@@ -66,7 +66,7 @@ def test_email_traz_local_severidade_estacao_horario_fonte_e_links() -> None:
     mensagem = _montar(_aviso())
 
     assert mensagem.destinatario == "ana@exemplo.com"
-    assert mensagem.assunto == "AquaWatch: Emergência perto de Casa"
+    assert mensagem.assunto == "HyBRo: Emergência perto de Casa"
     texto = mensagem.texto
     assert "Olá, Ana." in texto
     assert "A estação Rio Tietê - São Paulo (exemplo) entrou em Emergência." in texto
@@ -90,7 +90,7 @@ def test_agravamento_e_varios_locais_no_assunto() -> None:
     mensagem = _montar(
         _aviso("Casa", "Trabalho", tipo=TipoMudancaAlerta.AGRAVADO, anterior=Severidade.ALERTA)
     )
-    assert mensagem.assunto == "AquaWatch: alerta subiu para Emergência perto de Casa e mais 1"
+    assert mensagem.assunto == "HyBRo: alerta subiu para Emergência perto de Casa e mais 1"
     assert "subiu de Alerta para Emergência" in mensagem.texto
     assert "- Trabalho:" in mensagem.texto
 
@@ -166,18 +166,18 @@ def smtp_falso(monkeypatch):
 
 
 def test_smtp_com_starttls_e_login(smtp_falso) -> None:
-    enviador = EnviadorSmtp("smtp.test", 587, "avisos@aquawatch.test", usuario="u", senha="p")
+    enviador = EnviadorSmtp("smtp.test", 587, "avisos@hybro.test", usuario="u", senha="p")
     enviador.enviar(_montar(_aviso()))
 
     smtp = smtp_falso.ultimo
     assert smtp.args == ("smtp.test", 587)
     assert smtp.chamadas == ["starttls", "login:u:p", "send", "quit"]
     email = smtp.mensagem
-    assert email["From"] == "AquaWatch <avisos@aquawatch.test>"
+    assert email["From"] == "HyBRo <avisos@hybro.test>"
     assert email["To"] == "ana@exemplo.com"
-    assert email["Subject"] == "AquaWatch: Emergência perto de Casa"
+    assert email["Subject"] == "HyBRo: Emergência perto de Casa"
     assert email["List-Unsubscribe-Post"] == "List-Unsubscribe=One-Click"
-    assert email["Message-ID"].endswith("@aquawatch.test>")
+    assert email["Message-ID"].endswith("@hybro.test>")
     assert email.is_multipart()
     assert {parte.get_content_type() for parte in email.iter_parts()} == {
         "text/plain",
@@ -186,9 +186,7 @@ def test_smtp_com_starttls_e_login(smtp_falso) -> None:
 
 
 def test_smtp_ssl_sem_login(smtp_falso) -> None:
-    EnviadorSmtp("smtp.test", 465, "avisos@aquawatch.test", seguranca="ssl").enviar(
-        _montar(_aviso())
-    )
+    EnviadorSmtp("smtp.test", 465, "avisos@hybro.test", seguranca="ssl").enviar(_montar(_aviso()))
     smtp = smtp_falso.ultimo
     assert "context" in smtp.kwargs
     assert smtp.chamadas == ["send", "quit"]

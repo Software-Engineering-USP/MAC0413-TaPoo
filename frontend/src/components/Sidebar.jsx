@@ -31,7 +31,7 @@ export default function Sidebar({
           </div>
           <div>
             <h1 className="app-title font-bold text-slate-900 tracking-tight text-xl leading-tight">
-              AquaWatch{" "}
+              HyBRo{" "}
               <span className="text-sky-600 text-[10px] font-bold px-1.5 py-0.5 bg-sky-50 rounded border border-sky-100 align-middle ml-1">
                 WEB
               </span>
