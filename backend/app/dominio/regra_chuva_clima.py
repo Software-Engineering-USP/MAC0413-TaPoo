@@ -14,7 +14,6 @@ poucos milímetros. Exemplos com normais reais:
 - Petrolina, qualquer mês (419 mm por ano): os pisos, 30 / 50 / 80 mm.
 """
 
-from dataclasses import replace
 from datetime import timedelta
 
 from app.dominio.alerta import LimitesClassificacao, RegraChuvaAcumulada
@@ -89,10 +88,17 @@ class RegraChuvaPeloClima(RegraChuvaAcumulada):
         self.mes = mes
 
     def limites(self) -> LimitesClassificacao:
-        return replace(
-            super().limites(),
+        base = super().limites()
+        return LimitesClassificacao(
+            grandeza=base.grandeza,
+            tipo=base.tipo,
             descricao=(
                 "Limites genéricos de chuva em 24 h, pelo clima local "
                 f"(normal de {_MESES[self.mes - 1]} do INMET em {self.referencia})"
             ),
+            unidade=base.unidade,
+            atencao=base.atencao,
+            alerta=base.alerta,
+            emergencia=base.emergencia,
+            janela_horas=base.janela_horas,
         )
