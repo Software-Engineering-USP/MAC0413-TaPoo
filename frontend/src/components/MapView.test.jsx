@@ -152,7 +152,7 @@ function setup(props = {}) {
 }
 
 // No desktop o resumo da busca aparece na barra lateral, inclusive o de sucesso.
-function setupDesktop() {
+function setupDesktop(props = {}) {
   vi.stubGlobal("matchMedia", () => ({
     matches: true,
     addEventListener: vi.fn(),
@@ -160,7 +160,7 @@ function setupDesktop() {
   }));
   const searchSlot = document.createElement("div");
   document.body.appendChild(searchSlot);
-  return setup({ searchSlot });
+  return { ...setup({ ...props, searchSlot }), searchSlot };
 }
 
 describe("MapView", () => {
@@ -196,6 +196,57 @@ describe("MapView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
     expect(
       screen.getByText("Informe ao menos 2 caracteres para pesquisar."),
+    ).toBeInTheDocument();
+  });
+
+  it("abre a tela cheia, move a busca para o mapa e fecha com Escape", async () => {
+    const { searchSlot } = setupDesktop();
+    const main = screen.getByRole("main");
+
+    expect(searchSlot.querySelector(".map-search-controls")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Expandir mapa" }));
+
+    expect(main).toHaveClass("map-fullscreen");
+    expect(main.querySelector(".map-search-controls")).not.toBeNull();
+    expect(searchSlot.querySelector(".map-search-controls")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Sair da tela cheia do mapa" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(map.invalidateSize).toHaveBeenCalledTimes(2));
+
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(main).toHaveClass("map-fullscreen");
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(main).not.toHaveClass("map-fullscreen");
+    expect(searchSlot.querySelector(".map-search-controls")).not.toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Expandir mapa" }),
+    ).toHaveAttribute("aria-pressed", "false");
+    await waitFor(() => expect(map.invalidateSize).toHaveBeenCalledTimes(3));
+
+    fireEvent.click(screen.getByRole("button", { name: "Expandir mapa" }));
+    await waitFor(() => expect(map.invalidateSize).toHaveBeenCalledTimes(4));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Sair da tela cheia do mapa" }),
+    );
+    expect(main).not.toHaveClass("map-fullscreen");
+    await waitFor(() => expect(map.invalidateSize).toHaveBeenCalledTimes(5));
+  });
+
+  it("centraliza um local salvo encontrado pela busca do mapa", async () => {
+    listarEstacoes.mockResolvedValue([]);
+    const { props } = setupDesktop({
+      searchQuery: "Casa",
+      savedPlaces: [{ name: "Casa", center: [-23.5, -46.6], zoom: 12 }],
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+
+    expect(props.onSearch).toHaveBeenCalledOnce();
+    expect(listarEstacoes).toHaveBeenCalledOnce();
+    expect(
+      await screen.findByText("Mapa centralizado em “Casa”."),
     ).toBeInTheDocument();
   });
 
