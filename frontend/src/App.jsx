@@ -242,11 +242,11 @@ export default function App() {
     event.preventDefault();
     const input = searchInputRef.current;
     if (!input) return;
-    const { place } = findSavedPlaceMatch(searchQuery, savedPlaces);
+    const { place, ambiguous } = findSavedPlaceMatch(searchQuery, savedPlaces);
 
     if (!place) {
       input.setCustomValidity(
-        matches.length > 1
+        ambiguous
           ? "Há mais de um local salvo com esse trecho. Digite o nome completo ou escolha um na lista."
           : "Local salvo não encontrado.",
       );
