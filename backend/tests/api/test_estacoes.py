@@ -1,8 +1,13 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.dependencias import criar_repositorios, montar_container
+from app.api.dependencias import criar_repositorios, executar_ciclo, montar_container
+from app.aplicacao.filtros import FiltroEstacoes
 from app.dominio.alerta import RegraCotaReferencia
+from app.dominio.enums import ProvedorLeituras, TipoEstacao
+from app.dominio.estacao import Estacao
+from app.dominio.geografia import Coordenada
+from app.dominio.municipio import Municipio
 from app.infra.fontes.ana import ErroFonteAna, FonteAna
 from app.infra.fontes.fake import CODIGO_ESTACAO_TIETE, FonteFake
 from app.main import create_app
@@ -322,3 +327,50 @@ def test_cota_sem_inundacao_expoe_emergencia_nula_e_para_em_alerta() -> None:
         (300, 400, None)
     ]
     assert estacao["severidade"] == "ALERTA"
+
+
+CODIGO_CEMADEN = 2346728
+
+
+class FonteSoComAna(FonteFake):
+    """Cenário simulado com uma estação do Cemaden e só as leituras da ANA integradas."""
+
+    provedores_de_leituras = frozenset({ProvedorLeituras.ANA})
+
+    def _cemaden(self) -> Estacao:
+        return Estacao(
+            CODIGO_CEMADEN,
+            "SÃO PAULO_Pinheiros",
+            TipoEstacao.PLUVIOMETRICA,
+            Coordenada(-23.5631, -46.7024),
+            Municipio("São Paulo", "SP"),
+            provedor_leituras=ProvedorLeituras.CEMADEN,
+            codigo_adicional="355030853",
+        )
+
+    def listar_estacoes(self, filtro: FiltroEstacoes) -> list[Estacao]:
+        estacoes = super().listar_estacoes(filtro)
+        return [*estacoes, self._cemaden()] if filtro.aceita(self._cemaden()) else estacoes
+
+    def buscar_estacao(self, codigo: int) -> Estacao | None:
+        return self._cemaden() if codigo == CODIGO_CEMADEN else super().buscar_estacao(codigo)
+
+
+def test_estacao_sem_fonte_de_leituras_responde_409_nas_leituras() -> None:
+    app = create_app(
+        lambda: montar_container(FonteSoComAna(AGORA), relogio=lambda: AGORA),
+        intervalo=lambda: None,
+    )
+    with TestClient(app) as client:
+        estacao = client.get(f"/estacoes/{CODIGO_CEMADEN}").json()
+        assert estacao["provedor_leituras"] == "CEMADEN"
+        assert estacao["leituras_integradas"] is False
+        assert client.get(f"/estacoes/{CODIGO_ESTACAO_TIETE}").json()["leituras_integradas"]
+
+        for rota in ("medicoes?grandeza=CHUVA", "chuva-mensal"):
+            resposta = client.get(f"/estacoes/{CODIGO_CEMADEN}/{rota}")
+            assert resposta.status_code == 409, rota
+            assert "CEMADEN" in resposta.json()["detail"]
+
+        # O ciclo não quebra com a estação do Cemaden (a carga inicial já coletou o resto).
+        assert executar_ciclo(app.state.container) == 0

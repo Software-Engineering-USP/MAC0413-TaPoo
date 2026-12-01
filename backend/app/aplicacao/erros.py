@@ -1,5 +1,7 @@
 from uuid import UUID
 
+from app.dominio.enums import ProvedorLeituras
+
 
 class ErroAplicacao(Exception):
     """Base dos erros que a camada de API traduz em respostas HTTP."""
@@ -52,6 +54,21 @@ class EmailJaCadastrado(Conflito):
     def __init__(self, email: str) -> None:
         super().__init__(f"já existe uma conta com o email {email}")
         self.email = email
+
+
+class LeiturasNaoIntegradas(Conflito):
+    """A estação existe, mas nenhuma fonte configurada busca as leituras do provedor dela.
+
+    Traduzido em 409. É diferente de "sem leitura recente": aqui não há nem a quem
+    perguntar (#242).
+    """
+
+    def __init__(self, codigo: int, provedor: ProvedorLeituras) -> None:
+        super().__init__(
+            f"as leituras da estação {codigo} vêm do {provedor.value}, que ainda não está integrado"
+        )
+        self.codigo = codigo
+        self.provedor = provedor
 
 
 class NaoAutenticado(ErroAplicacao):

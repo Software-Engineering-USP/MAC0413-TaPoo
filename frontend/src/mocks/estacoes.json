@@ -11,6 +11,7 @@
     "operando": true,
     "telemetrica": true,
     "provedor_leituras": "ANA",
+    "leituras_integradas": true,
     "grandezas": [
       "CHUVA",
       "NIVEL",
@@ -48,6 +49,7 @@
     "operando": true,
     "telemetrica": true,
     "provedor_leituras": "ANA",
+    "leituras_integradas": true,
     "grandezas": [
       "CHUVA"
     ],
@@ -67,6 +69,7 @@
     "operando": true,
     "telemetrica": true,
     "provedor_leituras": "ANA",
+    "leituras_integradas": true,
     "grandezas": [
       "CHUVA",
       "NIVEL",
@@ -88,6 +91,7 @@
     "operando": true,
     "telemetrica": true,
     "provedor_leituras": "ANA",
+    "leituras_integradas": true,
     "grandezas": [
       "CHUVA"
     ],
@@ -123,6 +127,7 @@
     "operando": true,
     "telemetrica": false,
     "provedor_leituras": null,
+    "leituras_integradas": true,
     "grandezas": [
       "CHUVA"
     ],
@@ -142,6 +147,7 @@
     "operando": true,
     "telemetrica": true,
     "provedor_leituras": "ANA",
+    "leituras_integradas": true,
     "grandezas": [
       "CHUVA",
       "NIVEL",
@@ -179,6 +185,7 @@
     "operando": true,
     "telemetrica": true,
     "provedor_leituras": "ANA",
+    "leituras_integradas": true,
     "grandezas": [
       "CHUVA",
       "NIVEL",
@@ -216,6 +223,7 @@
     "operando": true,
     "telemetrica": true,
     "provedor_leituras": "ANA",
+    "leituras_integradas": true,
     "grandezas": [
       "CHUVA"
     ],
@@ -251,6 +259,7 @@
     "operando": true,
     "telemetrica": true,
     "provedor_leituras": "ANA",
+    "leituras_integradas": true,
     "grandezas": [
       "CHUVA"
     ],
@@ -270,6 +279,7 @@
     "operando": true,
     "telemetrica": true,
     "provedor_leituras": "ANA",
+    "leituras_integradas": true,
     "grandezas": [
       "CHUVA",
       "NIVEL",
@@ -291,6 +301,7 @@
     "operando": true,
     "telemetrica": true,
     "provedor_leituras": "ANA",
+    "leituras_integradas": true,
     "grandezas": [
       "CHUVA"
     ],
@@ -326,6 +337,7 @@
     "operando": true,
     "telemetrica": true,
     "provedor_leituras": "ANA",
+    "leituras_integradas": true,
     "grandezas": [
       "CHUVA"
     ],
@@ -361,6 +373,7 @@
     "operando": true,
     "telemetrica": true,
     "provedor_leituras": "ANA",
+    "leituras_integradas": true,
     "grandezas": [
       "CHUVA",
       "NIVEL",
@@ -398,6 +411,7 @@
     "operando": true,
     "telemetrica": true,
     "provedor_leituras": "ANA",
+    "leituras_integradas": true,
     "grandezas": [
       "CHUVA",
       "NIVEL",
@@ -435,6 +449,7 @@
     "operando": true,
     "telemetrica": true,
     "provedor_leituras": "ANA",
+    "leituras_integradas": true,
     "grandezas": [
       "CHUVA"
     ],
@@ -454,6 +469,7 @@
     "operando": true,
     "telemetrica": true,
     "provedor_leituras": "ANA",
+    "leituras_integradas": true,
     "grandezas": [
       "CHUVA",
       "NIVEL",
@@ -491,6 +507,7 @@
     "operando": true,
     "telemetrica": true,
     "provedor_leituras": "ANA",
+    "leituras_integradas": true,
     "grandezas": [
       "CHUVA",
       "NIVEL",
@@ -528,6 +545,7 @@
     "operando": true,
     "telemetrica": true,
     "provedor_leituras": "ANA",
+    "leituras_integradas": true,
     "grandezas": [
       "CHUVA"
     ],
@@ -547,6 +565,7 @@
     "operando": true,
     "telemetrica": true,
     "provedor_leituras": "ANA",
+    "leituras_integradas": true,
     "grandezas": [
       "CHUVA",
       "NIVEL",
@@ -584,6 +603,7 @@
     "operando": true,
     "telemetrica": true,
     "provedor_leituras": "ANA",
+    "leituras_integradas": true,
     "grandezas": [
       "CHUVA"
     ],

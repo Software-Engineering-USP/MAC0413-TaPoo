@@ -12,7 +12,7 @@ from uuid import UUID
 
 from app.aplicacao.filtros import FiltroEstacoes
 from app.dominio.alerta import Alerta, RegraAlerta
-from app.dominio.enums import CanalNotificacao, Grandeza, OrigemDados
+from app.dominio.enums import CanalNotificacao, Grandeza, OrigemDados, ProvedorLeituras
 from app.dominio.estacao import Estacao
 from app.dominio.geografia import Coordenada
 from app.dominio.local_salvo import LocalSalvo
@@ -36,6 +36,15 @@ class FonteDadosHidrologicos(ABC):
     def regras_iniciais(self) -> list[RegraAlerta]:
         """Regras de alerta que acompanham a fonte; fontes reais não trazem nenhuma."""
         return []
+
+    @property
+    def provedores_de_leituras(self) -> frozenset[ProvedorLeituras]:
+        """Provedores cujas leituras esta fonte sabe buscar (#242).
+
+        O padrão, todos, serve às fontes que inventam ou guardam as próprias leituras
+        (fake, simulada). Uma fonte real declara só o provedor que ela consulta.
+        """
+        return frozenset(ProvedorLeituras)
 
     @abstractmethod
     def listar_estacoes(self, filtro: FiltroEstacoes) -> list[Estacao]: ...

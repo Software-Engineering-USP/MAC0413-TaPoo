@@ -162,6 +162,10 @@ def test_fixture_real_de_estacao_do_cemaden_tem_provedor_cemaden() -> None:
     assert estacao.codigo_adicional == "355030853"
 
 
+def test_fonte_ana_so_busca_leituras_da_ana() -> None:
+    assert FonteAna("id", "senha").provedores_de_leituras == {ProvedorLeituras.ANA}
+
+
 @pytest.mark.parametrize(
     ("operadora", "provedor"),
     [

@@ -87,6 +87,8 @@ class FonteAna(FonteDadosHidrologicos):
     """
 
     carregar_na_inicializacao = False
+    # Estações do Cemaden estão no inventário, mas sem série nesta API (#241).
+    provedores_de_leituras = frozenset({ProvedorLeituras.ANA})
 
     def __init__(
         self,

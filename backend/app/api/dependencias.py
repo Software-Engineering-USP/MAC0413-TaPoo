@@ -21,6 +21,7 @@ from app.aplicacao.chuva_mensal import CompararChuvaComNormal
 from app.aplicacao.coleta import ColetarMedicoes
 from app.aplicacao.consulta import ConsultarDados
 from app.aplicacao.erros import NaoAutenticado
+from app.aplicacao.fonte_roteada import FonteRoteada
 from app.aplicacao.locais_salvos import GerenciarLocaisSalvos
 from app.aplicacao.monitoramento import MonitorarEstacoes
 from app.aplicacao.portas import (
@@ -59,7 +60,7 @@ from app.configuracao import (
     url_banco,
 )
 from app.dominio.alerta import RegraAlerta
-from app.dominio.enums import OrigemDados
+from app.dominio.enums import OrigemDados, ProvedorLeituras
 from app.dominio.erros import FonteIndisponivel
 from app.dominio.notificacao import LimiteDeAvisos
 from app.dominio.tempo import agora_utc
@@ -162,6 +163,18 @@ def criar_fonte(relogio: Callable[[], datetime] = agora_utc) -> FonteDadosHidrol
     if credencial is not None:
         return FonteAna(*credencial, base_url=base_url_ana(), timeout=timeout_ana())
     return FonteSimulada(relogio(), arquivo=arquivo_cenario_simulado() or ARQUIVO_CENARIO)
+
+
+def fontes_de_leituras(
+    fonte: FonteDadosHidrologicos,
+) -> dict[ProvedorLeituras, FonteDadosHidrologicos]:
+    """Que fonte busca as leituras de cada provedor (#242).
+
+    A fonte do inventário atende os provedores que ela declara. Um provedor novo (como
+    o Cemaden, #245) entra aqui como mais uma entrada; provedor sem entrada fica como
+    "leituras não integradas".
+    """
+    return dict.fromkeys(fonte.provedores_de_leituras, fonte)
 
 
 def regras_do_arquivo() -> list[RegraAlerta] | None:
@@ -283,6 +296,8 @@ def montar_container(
         repositorios = criar_repositorios(regras=regras)
     if fonte.origem_dados is OrigemDados.REAL:
         repositorios.estacoes.remover_varias(CODIGOS_ESTACOES_SIMULADAS)
+    # O inventário segue direto da fonte; as leituras passam pelo provedor da estação.
+    leituras = FonteRoteada(fonte, fontes_de_leituras(fonte), repositorios.estacoes)
     avisar = AvisarLocaisAfetados(
         repositorios.estacoes,
         repositorios.locais,
@@ -302,7 +317,7 @@ def montar_container(
         observadores=[avisar],
     )
     coletar = ColetarMedicoes(
-        fonte,
+        leituras,
         repositorios.estacoes,
         repositorios.medicoes,
         monitorar,
@@ -313,6 +328,7 @@ def montar_container(
         repositorios.medicoes,
         repositorios.alertas,
         repositorios.regras,
+        provedores_integrados=leituras.provedores_de_leituras,
     )
     return Container(
         consulta=consulta,

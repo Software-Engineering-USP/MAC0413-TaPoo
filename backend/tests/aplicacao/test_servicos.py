@@ -10,7 +10,7 @@ from app.aplicacao.monitoramento import MonitorarEstacoes
 from app.aplicacao.portas import FonteDePrevisao
 from app.aplicacao.sincronizacao import SincronizarEstacoes
 from app.dominio.alerta import RegraChuvaAcumulada, RegraChuvaPrevisao, RegraCotaReferencia
-from app.dominio.enums import Grandeza, Severidade, StatusAlerta, TipoEstacao
+from app.dominio.enums import Grandeza, ProvedorLeituras, Severidade, StatusAlerta, TipoEstacao
 from app.dominio.erros import FonteIndisponivel
 from app.dominio.estacao import Estacao
 from app.dominio.geografia import Coordenada
@@ -312,3 +312,31 @@ def test_situacao_municipio_exige_uf_correta() -> None:
     consulta = Cenario([]).consulta
     with pytest.raises(MunicipioNaoEncontrado):
         consulta.situacao_municipio("MG", "Campinas")
+
+
+def test_situacao_diz_se_as_leituras_da_estacao_estao_integradas() -> None:
+    """Com só a ANA integrada, a estação do Cemaden não tem a quem pedir leituras (#242)."""
+    cemaden = Estacao(
+        4,
+        "São Paulo_Pinheiros",
+        TipoEstacao.PLUVIOMETRICA,
+        Coordenada(-23.56, -46.70),
+        Municipio("São Paulo", "SP"),
+        provedor_leituras=ProvedorLeituras.CEMADEN,
+    )
+    estacoes = Estacoes()
+    estacoes.salvar_varias([SAO_PAULO, BH, cemaden])
+    so_ana = ConsultarDados(
+        estacoes,
+        Medicoes(),
+        Alertas(),
+        provedores_integrados=frozenset({ProvedorLeituras.ANA}),
+    )
+
+    integradas = {
+        s.estacao.codigo: s.leituras_integradas for s in so_ana.listar_estacoes(FiltroEstacoes())
+    }
+    assert integradas == {1: True, 3: True, 4: False}
+    assert so_ana.situacao_estacao(4).leituras_integradas is False
+    # Sem restrição, como nas fontes simuladas, tudo está integrado.
+    assert ConsultarDados(estacoes, Medicoes(), Alertas()).situacao_estacao(4).leituras_integradas

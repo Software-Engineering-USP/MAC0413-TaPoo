@@ -11,6 +11,7 @@
     "operando": true,
     "telemetrica": true,
     "provedor_leituras": "ANA",
+    "leituras_integradas": true,
     "grandezas": [
       "CHUVA",
       "NIVEL",

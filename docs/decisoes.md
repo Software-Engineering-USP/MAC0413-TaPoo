@@ -189,3 +189,25 @@ Uma revisão nova sai de `uv run alembic revision --autogenerate -m "..."`, roda
 - (+) A coleta, os alertas (#243) e o front (#244) passam a ter como distinguir "não sabemos buscar as leituras desta estação" de "a estação não transmitiu".
 - (+) Uma fonte nova entra como mais um valor de `ProvedorLeituras` e mais uma fonte registrada na fonte roteada (#242), sem mudar o inventário.
 - (−) Se uma operadora além do Cemaden também ficar sem série na ANA, ela continua marcada como `ANA` até alguém incluí-la na regra.
+
+## 11. Leituras buscadas por uma fonte roteada (Composite)
+
+**Contexto.** Com o provedor das leituras na estação (decisão 10), falta buscar cada leitura na fonte certa sem espalhar `if provedor == ...` pela coleta, pela chuva do mês e pela API. Hoje só a ANA está integrada, e o Cemaden vem depois (#245).
+
+**Decisão.** `FonteRoteada` (`backend/app/aplicacao/fonte_roteada.py`, #242) implementa a mesma porta `FonteDadosHidrologicos` e recebe a fonte do inventário, um dicionário provedor → fonte e o repositório de estações.
+- `buscar_medicoes` lê a estação no repositório e delega à fonte do provedor dela.
+- Estação sem provedor (não telemétrica) segue para a fonte do inventário, como antes do roteamento.
+- Provedor sem fonte registrada lança `LeiturasNaoIntegradas`, sem consultar ninguém. A API traduz em 409.
+- Cada fonte declara em `provedores_de_leituras` quais provedores sabe buscar. A ANA declara só `ANA`; fake e simulada, todos. `fontes_de_leituras` (em `api/dependencias.py`) monta o dicionário, e é ali que o Cemaden vai entrar.
+- A sincronização continua recebendo a fonte do inventário direto. Só `ColetarMedicoes` recebe a roteada, e as rotas de leituras e a chuva do mês passam por ela.
+- `ConsultarDados` recebe os provedores integrados e preenche `SituacaoEstacao.leituras_integradas`, exposto em `EstacaoOut`. O front decide por esse campo se pede leituras (#244).
+- `ColetarMedicoes.executar` pula, sem log e sem avaliar regras, a estação com `LeiturasNaoIntegradas`. Assim o ciclo não quebra antes de a #243 tirar essas estações de `monitoradas()`.
+
+**Por quê.**
+- **Composite na porta que já existe:** a coleta e a chuva do mês não mudam, e a roteada pode ser testada com fontes falsas.
+- **409, e não lista vazia:** uma série vazia seria lida como "sem leitura recente", que é justamente a confusão que o épico #240 quer desfazer.
+- **Fake e simulada atendem todos os provedores:** elas inventam as próprias leituras, então o cenário de demonstração continua igual.
+
+**Consequências.**
+- (+) Integrar o Cemaden é escrever a `FonteCemaden` e acrescentar uma entrada em `fontes_de_leituras`.
+- (−) Cada busca de leituras lê a estação no repositório mais uma vez.

@@ -90,6 +90,7 @@ Exemplo: `GET /estacoes`. Todas as estações, com a situação de cada uma. Res
     "operando": true,
     "telemetrica": true,
     "provedor_leituras": "ANA",
+    "leituras_integradas": true,
     "grandezas": [
       "CHUVA",
       "NIVEL",
@@ -134,6 +135,7 @@ Exemplo: `GET /estacoes?q=tiete`. Busca por nome, município ou rio. Resposta co
     "operando": true,
     "telemetrica": true,
     "provedor_leituras": "ANA",
+    "leituras_integradas": true,
     "grandezas": [
       "CHUVA",
       "NIVEL",
@@ -188,6 +190,7 @@ Exemplo: `GET /estacoes/proximas?lat=-23.55&lon=-46.63&raio_km=100`. Estações 
     "operando": true,
     "telemetrica": true,
     "provedor_leituras": "ANA",
+    "leituras_integradas": true,
     "grandezas": [
       "CHUVA",
       "NIVEL",
@@ -240,6 +243,7 @@ Exemplo: `GET /estacoes/90000001`. Detalhe de uma estação em alerta. Resposta 
   "operando": true,
   "telemetrica": true,
   "provedor_leituras": "ANA",
+  "leituras_integradas": true,
   "grandezas": [
     "CHUVA",
     "NIVEL",
@@ -521,6 +525,7 @@ Exemplo: `GET /municipios/RJ/Petr%C3%B3polis/situacao`. Situação de um municí
       "operando": true,
       "telemetrica": true,
       "provedor_leituras": "ANA",
+      "leituras_integradas": true,
       "grandezas": [
         "CHUVA"
       ],
@@ -682,6 +687,7 @@ Exemplo: `GET /me/locais`. Locais da conta, cada um com a sua situação. Respos
           "operando": true,
           "telemetrica": true,
           "provedor_leituras": "ANA",
+          "leituras_integradas": true,
           "grandezas": [
             "CHUVA",
             "NIVEL",
@@ -764,6 +770,7 @@ Salva um local e devolve a situação das estações no raio. Resposta completa 
         "operando": true,
         "telemetrica": true,
         "provedor_leituras": "ANA",
+        "leituras_integradas": true,
         "grandezas": [
           "CHUVA",
           "NIVEL",
@@ -856,6 +863,7 @@ Renomeia o local e diminui o raio; o resto fica como estava. Resposta completa e
         "operando": true,
         "telemetrica": true,
         "provedor_leituras": "ANA",
+        "leituras_integradas": true,
         "grandezas": [
           "CHUVA",
           "NIVEL",
@@ -1103,6 +1111,7 @@ Valores: `SEM_DADOS`, `ABAIXO`, `NORMAL`, `ACIMA`.
 | `operando` | `boolean` | sim |
 | `telemetrica` | `boolean` | sim |
 | `provedor_leituras` | [`ProvedorLeituras`](#provedorleituras) \| `null` | sim |
+| `leituras_integradas` | `boolean` | sim |
 | `grandezas` | lista de [`Grandeza`](#grandeza) | sim |
 | `severidade` | [`Severidade`](#severidade) | sim |
 | `severidade_rotulo` | `string` | sim |
@@ -1125,6 +1134,7 @@ Valores: `SEM_DADOS`, `ABAIXO`, `NORMAL`, `ACIMA`.
 | `operando` | `boolean` | sim |
 | `telemetrica` | `boolean` | sim |
 | `provedor_leituras` | [`ProvedorLeituras`](#provedorleituras) \| `null` | sim |
+| `leituras_integradas` | `boolean` | sim |
 | `grandezas` | lista de [`Grandeza`](#grandeza) | sim |
 | `severidade` | [`Severidade`](#severidade) | sim |
 | `severidade_rotulo` | `string` | sim |
