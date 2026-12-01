@@ -252,7 +252,9 @@ export default function MapView({
   const centerOnFixRef = useRef(false);
   const alertAreaLayerRef = useRef(null);
   const isDesktop = useIsDesktop();
-  const searchInSidebar = isDesktop && Boolean(searchSlot);
+  const [isMapFullscreen, setIsMapFullscreen] = useState(false);
+  const searchInSidebar =
+    isDesktop && Boolean(searchSlot) && !isMapFullscreen;
   const stationRequestRef = useRef(null);
   const [searchStatus, setSearchStatus] = useState({
     message: "",
@@ -273,6 +275,24 @@ export default function MapView({
         icon: "fa-circle-info text-amber-600",
       },
     }[searchStatus.state];
+
+  useEffect(() => {
+    if (!isMapFullscreen) return undefined;
+
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setIsMapFullscreen(false);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    const resizeMap = window.setTimeout(
+      () => mapRef.current?.invalidateSize(),
+      0,
+    );
+
+    return () => {
+      window.removeEventListener("keydown", closeOnEscape);
+      window.clearTimeout(resizeMap);
+    };
+  }, [isMapFullscreen, mapRef]);
 
   useEffect(() => {
     const mobileBreakpoint = window.matchMedia("(max-width: 767px)");
@@ -899,11 +919,27 @@ export default function MapView({
   return (
     <main
       ref={mapViewRef}
-      className="app-main mobile-map-view flex-1 h-full relative z-0 bg-[#eaf4f8]"
+      className={`app-main mobile-map-view flex-1 h-full relative z-0 bg-[#eaf4f8] ${isMapFullscreen ? "map-fullscreen" : ""}`}
     >
       {searchInSidebar
         ? createPortal(searchControls, searchSlot)
         : searchControls}
+      <button
+        type="button"
+        className="map-fullscreen-toggle"
+        onClick={() => setIsMapFullscreen((fullscreen) => !fullscreen)}
+        aria-pressed={isMapFullscreen}
+        aria-label={
+          isMapFullscreen ? "Sair da tela cheia do mapa" : "Expandir mapa"
+        }
+        title={isMapFullscreen ? "Sair da tela cheia" : "Ver mapa em tela cheia"}
+      >
+        <i
+          className={`fa-solid ${isMapFullscreen ? "fa-compress" : "fa-expand"}`}
+          aria-hidden="true"
+        />
+        <span>{isMapFullscreen ? "Sair" : "Tela cheia"}</span>
+      </button>
       <div
         className="alert-area-legend"
         aria-label="Legenda das áreas sob alerta"

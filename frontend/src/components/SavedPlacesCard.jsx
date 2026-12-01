@@ -93,57 +93,53 @@ export default function SavedPlacesCard({
                 className="saved-place-select saved-place-details flex flex-col flex-1 min-w-0 text-left"
               >
                 <span
-                  className="saved-place-name text-xs font-bold text-slate-700 truncate"
+                  className="saved-place-name block w-full min-w-0 text-xs font-bold text-slate-700 truncate"
                   title={place.name}
                 >
                   {place.name}
                 </span>
                 <span
-                  className={`saved-place-risk situacao-${classeSituacao(situacao)} text-[10px] font-medium truncate`}
+                  className={`saved-place-risk block w-full min-w-0 situacao-${classeSituacao(situacao)} text-[10px] font-medium truncate`}
                 >
                   {descreverSituacao(situacao)}
                 </span>
               </button>
-              {onShowNearby && (
+              <div className="saved-place-actions">
+                {onShowNearby && (
+                  <button
+                    type="button"
+                    onClick={() => onShowNearby(place)}
+                    className="saved-place-nearby text-slate-500 hover:text-sky-800 hover:bg-sky-100 transition"
+                    aria-label={`Estações próximas de ${place.name}`}
+                    title="Estações próximas"
+                  >
+                    <i
+                      className="fa-solid fa-tower-broadcast"
+                      aria-hidden="true"
+                    ></i>
+                  </button>
+                )}
+                {onEdit && (
+                  <button
+                    type="button"
+                    onClick={() => onEdit(place)}
+                    className="saved-place-edit text-slate-500 hover:text-sky-800 hover:bg-sky-100 transition"
+                    aria-label={`Editar ${place.name}`}
+                    title="Editar nome e raio"
+                  >
+                    <i className="fa-solid fa-pen" aria-hidden="true"></i>
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => onShowNearby(place)}
-                  className="saved-place-nearby text-slate-400 hover:text-sky-700 p-1.5 rounded-lg hover:bg-sky-50 transition"
-                  aria-label={`Estações próximas de ${place.name}`}
-                  title="Estações próximas"
+                  onClick={() => onRemove(index)}
+                  className="saved-place-remove text-slate-500 hover:text-red-700 hover:bg-red-100 transition focus:opacity-100"
+                  aria-label={`Remover ${place.name} dos locais salvos`}
+                  title="Remover local"
                 >
-                  <i
-                    className="fa-solid fa-tower-broadcast text-[11px]"
-                    aria-hidden="true"
-                  ></i>
+                  <i className="fa-solid fa-trash" aria-hidden="true"></i>
                 </button>
-              )}
-              {onEdit && (
-                <button
-                  type="button"
-                  onClick={() => onEdit(place)}
-                  className="saved-place-edit text-slate-400 hover:text-sky-700 p-1.5 rounded-lg hover:bg-sky-50 transition"
-                  aria-label={`Editar ${place.name}`}
-                  title="Editar nome e raio"
-                >
-                  <i
-                    className="fa-solid fa-pen text-[11px]"
-                    aria-hidden="true"
-                  ></i>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => onRemove(index)}
-                className="saved-place-remove text-slate-300 hover:text-red-500 p-1.5 opacity-0 group-hover:opacity-100 transition focus:opacity-100 ml-2 rounded-lg hover:bg-red-50"
-                aria-label={`Remover ${place.name} dos locais salvos`}
-                title="Remover local"
-              >
-                <i
-                  className="fa-solid fa-trash text-[11px]"
-                  aria-hidden="true"
-                ></i>
-              </button>
+              </div>
             </div>
           );
         })}
