@@ -138,6 +138,27 @@ describe("useLocaisSalvos", () => {
     expect(result.current.places).toEqual(defaultSavedPlaces);
   });
 
+  it("não mostra locais da conta anterior enquanto carrega outra conta", async () => {
+    let rejeitarBusca;
+    listarLocaisConta.mockResolvedValueOnce([CASA_API]).mockImplementationOnce(
+      () =>
+        new Promise((_resolver, rejeitar) => {
+          rejeitarBusca = rejeitar;
+        }),
+    );
+    const { result, rerender } = renderLogado();
+    await waitFor(() => expect(result.current.estado).toBe("pronto"));
+    expect(result.current.places).toEqual([localDaConta(CASA_API)]);
+
+    rerender({ token: "token-bia", conta: { id: "u2", nome: "Bia" } });
+    expect(result.current.estado).toBe("carregando");
+    expect(result.current.places).toEqual([]);
+
+    await act(async () => rejeitarBusca(erro(503, "indisponível")));
+    await waitFor(() => expect(result.current.estado).toBe("erro"));
+    expect(result.current.places).toEqual([]);
+  });
+
   it("oferece importar só o que a conta não tem, uma vez", async () => {
     localStorage.setItem(
       "aquaWatchSavedPlaces",

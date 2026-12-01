@@ -4,6 +4,7 @@ Todas as rotas exigem `Authorization: Bearer <token>`. Um local de outra conta r
 404, como um id que não existe.
 """
 
+import logging
 from typing import Annotated
 from uuid import UUID
 
@@ -20,9 +21,11 @@ from app.api.schemas import (
 from app.aplicacao.filtros import FiltroEstacoes
 from app.aplicacao.locais_salvos import MANTER
 from app.dominio.enums import CanalNotificacao
+from app.dominio.erros import FonteIndisponivel
 from app.dominio.local_salvo import LocalSalvo
 
 router = APIRouter(prefix="/me", tags=["minha conta"])
+logger = logging.getLogger(__name__)
 
 LocalId = Annotated[UUID, Path(description="`id` do local salvo.")]
 
@@ -31,7 +34,12 @@ def _com_situacao(
     locais: list[LocalSalvo], servico: LocaisSalvos, sincronizar: Sincronizar
 ) -> list[LocalSalvoOut]:
     # Como em /estacoes/proximas: a carga inicial pode ter sido adiada (fonte ANA).
-    sincronizar.executar(FiltroEstacoes())
+    try:
+        sincronizar.executar(FiltroEstacoes())
+    except FonteIndisponivel as erro:
+        # A falha ao atualizar o inventário não deve desfazer nem esconder um local
+        # salvo. A situação abaixo usa as estações locais disponíveis (ou nenhuma).
+        logger.warning("inventário indisponível ao consultar locais salvos: %s", erro)
     return [LocalSalvoOut.de(s) for s in servico.situacoes(locais)]
 
 
