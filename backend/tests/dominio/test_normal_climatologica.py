@@ -2,7 +2,12 @@ import pytest
 
 from app.dominio.erros import DadoInvalido
 from app.dominio.geografia import Coordenada
-from app.dominio.normal_climatologica import ChuvaMensal, ClassificacaoChuva, NormalClimatologica
+from app.dominio.normal_climatologica import (
+    ChuvaMensal,
+    ClassificacaoChuva,
+    NormalClimatologica,
+    mais_proxima,
+)
 
 MESES = (200.0, None, 0.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0)
 
@@ -79,3 +84,20 @@ def test_chuva_mensal_invalida() -> None:
         chuva(-1.0)
     with pytest.raises(DadoInvalido, match="não tem normal"):
         chuva(10.0, mes=2)
+
+
+def test_chuva_anual_soma_os_meses_so_quando_todos_tem_normal() -> None:
+    assert normal().chuva_anual_mm is None  # fevereiro sem normal
+    assert normal((100.0,) * 12).chuva_anual_mm == 1200.0
+
+
+def test_mais_proxima_ignora_quem_nao_tem_normal_do_mes() -> None:
+    perto_sem_fevereiro = normal()
+    longe = NormalClimatologica(1, "LONGE", "RJ", Coordenada(-22.9, -43.2), (50.0,) * 12)
+    ponto = Coordenada(-23.5, -46.6)
+
+    assert mais_proxima([perto_sem_fevereiro, longe], ponto, 1)[0] is perto_sem_fevereiro
+    escolhida, distancia = mais_proxima([perto_sem_fevereiro, longe], ponto, 2)
+    assert escolhida is longe
+    assert distancia > 300
+    assert mais_proxima([perto_sem_fevereiro], ponto, 2) is None

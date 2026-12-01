@@ -8,6 +8,14 @@
 - **Previsão de chuva:** API de previsão do Open-Meteo, consultando precipitação
   horária por coordenada. A integração está em
   `backend/app/infra/fontes/openmeteo.py`.
+- **Normais climatológicas:** Normais 1991–2020 de precipitação do INMET, lidas de
+  `backend/app/infra/normais/dados/inmet-1991-2020-precipitacao.json` (gerado por
+  `scripts/importar_normais_inmet.py`). Sem chamada de rede em tempo de execução. São
+  usadas em dois lugares, sempre com a estação do INMET mais próxima que tem normal
+  para o mês:
+  - **chuva do mês:** compara o acumulado do mês com a normal (#166);
+  - **regra genérica de chuva:** dá limites de 24 h às estações sem regra de chuva
+    própria, ajustados ao clima do lugar (decisão 13).
 - **Demonstração e execução offline:** `FonteSimulada` carrega estações, perfis
   horários e limiares fictícios de `backend/app/infra/fontes/dados/cenario-demo.json`.
   Esse arquivo não é uma captura da ANA e não valida o contrato real do serviço.

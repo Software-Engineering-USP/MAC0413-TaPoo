@@ -43,6 +43,7 @@ from app.aplicacao.portas import (
     UsuarioRepositorio,
 )
 from app.aplicacao.preferencias import Descadastrar, GerenciarPreferencias
+from app.aplicacao.regras_padrao import RegrasComPadraoDeChuva
 from app.aplicacao.sincronizacao import SincronizarEstacoes
 from app.configuracao import (
     ConfigEmail,
@@ -300,6 +301,14 @@ def montar_container(
         repositorios.estacoes.remover_varias(CODIGOS_ESTACOES_SIMULADAS)
     # O inventário segue direto da fonte; as leituras passam pelo provedor da estação.
     leituras = FonteRoteada(fonte, fontes_de_leituras(fonte), repositorios.estacoes)
+    normais = normais or NormaisInmet()
+    # Com dados reais, estação sem regra de chuva ganha a genérica pelo clima local. O
+    # cenário de demonstração já traz as regras dele.
+    regras_avaliadas: RegraRepositorio = (
+        RegrasComPadraoDeChuva(repositorios.regras, repositorios.estacoes, normais, relogio=relogio)
+        if fonte.origem_dados is OrigemDados.REAL
+        else repositorios.regras
+    )
     avisar = AvisarLocaisAfetados(
         repositorios.estacoes,
         repositorios.locais,
@@ -312,7 +321,7 @@ def montar_container(
     )
     monitorar = MonitorarEstacoes(
         repositorios.medicoes,
-        repositorios.regras,
+        regras_avaliadas,
         repositorios.alertas,
         fonte_previsao=fonte_previsao,
         relogio=relogio,
@@ -329,7 +338,7 @@ def montar_container(
         repositorios.estacoes,
         repositorios.medicoes,
         repositorios.alertas,
-        repositorios.regras,
+        regras_avaliadas,
         provedores_integrados=leituras.provedores_de_leituras,
     )
     return Container(
@@ -339,7 +348,7 @@ def montar_container(
         chuva_mensal=CompararChuvaComNormal(
             repositorios.estacoes,
             repositorios.medicoes,
-            normais or NormaisInmet(),
+            normais,
             coletar,
             relogio=relogio,
         ),

@@ -4,6 +4,7 @@ A ANA informa só a chuva medida. Para saber se ela está acima do esperado, o T
 compara o acumulado do mês com a normal de 1991–2020 da estação do INMET mais próxima.
 """
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -66,6 +67,25 @@ class NormalClimatologica:
         if not 1 <= mes <= 12:
             raise DadoInvalido(f"mês fora do intervalo [1, 12]: {mes}")
         return self.chuva_mensal_mm[mes - 1]
+
+    @property
+    def chuva_anual_mm(self) -> float | None:
+        """Soma dos 12 meses; `None` se algum mês não tem normal calculada."""
+        if any(valor is None for valor in self.chuva_mensal_mm):
+            return None
+        return sum(valor for valor in self.chuva_mensal_mm if valor is not None)
+
+
+def mais_proxima(
+    normais: Iterable[NormalClimatologica], coordenada: Coordenada, mes: int
+) -> tuple[NormalClimatologica, float] | None:
+    """Estação do INMET mais próxima que tem normal para o mês, com a distância em km."""
+    candidatas = [
+        (normal, coordenada.distancia_km(normal.coordenada))
+        for normal in normais
+        if normal.chuva_do_mes(mes) is not None
+    ]
+    return min(candidatas, key=lambda par: par[1]) if candidatas else None
 
 
 @dataclass(frozen=True, slots=True)
