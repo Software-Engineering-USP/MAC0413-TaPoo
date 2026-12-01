@@ -229,6 +229,8 @@ class EstacaoRepositorioSql(EstacaoRepositorio):
             "rio": estacao.rio,
             "operando": estacao.operando,
             "telemetrica": estacao.telemetrica,
+            "provedor_leituras": estacao.provedor_leituras,
+            "codigo_adicional": estacao.codigo_adicional,
             "atualizado_em": estacao.atualizado_em,
         }
 
@@ -243,6 +245,8 @@ class EstacaoRepositorioSql(EstacaoRepositorio):
             rio=modelo.rio,
             operando=modelo.operando,
             telemetrica=modelo.telemetrica,
+            provedor_leituras=modelo.provedor_leituras,
+            codigo_adicional=modelo.codigo_adicional,
             atualizado_em=modelo.atualizado_em,
         )
 

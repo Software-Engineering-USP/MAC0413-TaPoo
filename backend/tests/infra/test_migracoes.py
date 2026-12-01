@@ -18,7 +18,7 @@ from app.infra.persistencia.repositorios_sql import (
 )
 
 URL_POSTGRES = os.getenv("TEST_DATABASE_URL")
-REVISAO_ATUAL = "0005"
+REVISAO_ATUAL = "0006"
 TABELAS_NOVAS = {
     "usuarios",
     "localizacoes",
@@ -75,15 +75,36 @@ def test_migrar_de_novo_nao_muda_nada(banco: BancoDeDados) -> None:
     assert diferencas(banco) == []
 
 
+def config_alembic() -> Config:
+    config = Config()
+    config.set_main_option("script_location", str(DIRETORIO_MIGRACOES))
+    return config
+
+
+def criar_banco_legado(banco: BancoDeDados, *, sem: tuple[str, ...] = ()) -> None:
+    """Banco anterior às migrações: o esquema da revisão base, sem `alembic_version`.
+
+    Montado pela própria revisão base, e não pelos modelos atuais, porque as colunas
+    que migrações posteriores acrescentam às tabelas base não existiam nesses bancos.
+    """
+    config = config_alembic()
+    with banco.engine.begin() as conexao:
+        config.attributes["connection"] = conexao
+        command.upgrade(config, REVISAO_BASE)
+        for tabela in (*sem, "alembic_version"):
+            conexao.exec_driver_sql(f"DROP TABLE {tabela}")
+
+
 def test_banco_criado_por_create_all_e_adotado_sem_perder_dados(banco: BancoDeDados) -> None:
     """Bancos de produção anteriores às migrações: tabelas base sem `alembic_version`."""
-    base = [Base.metadata.tables[t] for t in ("estacoes", "medicoes", "alertas", "fatores_alerta")]
-    Base.metadata.create_all(banco.engine, tables=base)
+    criar_banco_legado(banco)
     with banco.engine.begin() as conexao:
         conexao.execute(
             text(
                 "INSERT INTO estacoes VALUES (1, 'Estação', 'FLUVIOMETRICA', -23.5, -46.6,"
-                " 'SP', 'São Paulo', NULL, true, true, '2026-01-01 12:00:00+00:00')"
+                " 'SP', 'São Paulo', NULL, true, true, '2026-01-01 12:00:00+00:00'),"
+                " (2, 'Convencional', 'PLUVIOMETRICA', -23.5, -46.6,"
+                " 'SP', 'São Paulo', NULL, true, false, '2026-01-01 12:00:00+00:00')"
             )
         )
 
@@ -92,14 +113,17 @@ def test_banco_criado_por_create_all_e_adotado_sem_perder_dados(banco: BancoDeDa
     assert revisao_atual(banco) == REVISAO_ATUAL
     assert TABELAS_NOVAS <= tabelas(banco)
     with banco.engine.connect() as conexao:
-        assert conexao.scalar(text("SELECT count(*) FROM estacoes")) == 1
+        provedores = conexao.execute(
+            text("SELECT codigo, provedor_leituras FROM estacoes ORDER BY codigo")
+        ).all()
+    # As estações já gravadas eram da ANA; só as telemétricas têm leituras a buscar.
+    assert [tuple(linha) for linha in provedores] == [(1, "ANA"), (2, None)]
     assert diferencas(banco) == []
 
 
 def test_banco_antigo_sem_fatores_ganha_a_tabela_que_faltava(banco: BancoDeDados) -> None:
     """Antes de `fatores_alerta` existir, o `create_all` só criava as outras três."""
-    base = [Base.metadata.tables[t] for t in ("estacoes", "medicoes", "alertas")]
-    Base.metadata.create_all(banco.engine, tables=base)
+    criar_banco_legado(banco, sem=("fatores_alerta",))
 
     banco.migrar()
 
@@ -109,8 +133,7 @@ def test_banco_antigo_sem_fatores_ganha_a_tabela_que_faltava(banco: BancoDeDados
 
 def test_downgrade_volta_ao_esquema_base(banco: BancoDeDados) -> None:
     banco.migrar()
-    config = Config()
-    config.set_main_option("script_location", str(DIRETORIO_MIGRACOES))
+    config = config_alembic()
     with banco.engine.begin() as conexao:
         config.attributes["connection"] = conexao
         command.downgrade(config, REVISAO_BASE)

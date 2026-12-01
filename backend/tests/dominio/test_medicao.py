@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from app.dominio.enums import Grandeza, Severidade, TipoEstacao
+from app.dominio.enums import Grandeza, ProvedorLeituras, Severidade, TipoEstacao
 from app.dominio.erros import DadoInvalido
 from app.dominio.estacao import Estacao
 from app.dominio.geografia import Coordenada
@@ -95,6 +95,24 @@ def test_estacao_mede() -> None:
     assert fluvio.mede(Grandeza.CHUVA)  # telemétrica
     fluvio.telemetrica = False
     assert not fluvio.mede(Grandeza.CHUVA)
+
+
+def test_estacao_telemetrica_tem_provedor_de_leituras() -> None:
+    def criar(**kw) -> Estacao:
+        return Estacao(
+            1, "X", TipoEstacao.PLUVIOMETRICA, Coordenada(0, 0), Municipio("Y", "SP"), **kw
+        )
+
+    assert criar().provedor_leituras is ProvedorLeituras.ANA
+    cemaden = criar(provedor_leituras=ProvedorLeituras.CEMADEN, codigo_adicional="355030853")
+    assert cemaden.provedor_leituras is ProvedorLeituras.CEMADEN
+    assert cemaden.codigo_adicional == "355030853"
+    # Sem telemetria não há leituras a buscar, mesmo que um provedor seja informado.
+    assert criar(telemetrica=False).provedor_leituras is None
+    assert (
+        criar(telemetrica=False, provedor_leituras=ProvedorLeituras.CEMADEN).provedor_leituras
+        is None
+    )
 
 
 def test_severidade_ordenada_por_gravidade() -> None:

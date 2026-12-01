@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 
 from app.aplicacao.filtros import FiltroEstacoes
 from app.aplicacao.portas import FonteDadosHidrologicos
-from app.dominio.enums import NivelConsistencia, TipoEstacao
+from app.dominio.enums import NivelConsistencia, ProvedorLeituras, TipoEstacao
 from app.dominio.erros import DadoInvalido, FonteIndisponivel
 from app.dominio.estacao import Estacao
 from app.dominio.geografia import Coordenada
@@ -67,6 +67,12 @@ _FUSO_ANA = ZoneInfo("America/Sao_Paulo")
 # Janela máxima de uma consulta de série e quantas janelas consultar ao mesmo tempo.
 _RANGES_DIAS = (1, 2, 7)
 _MAX_CONSULTAS_SIMULTANEAS = 5
+
+
+def _provedor_leituras(item: dict[str, Any]) -> ProvedorLeituras:
+    """Estações operadas pelo Cemaden não têm série na API telemétrica da ANA (#241)."""
+    operadora = str(item.get("Operadora_Sigla") or "").strip().casefold()
+    return ProvedorLeituras.CEMADEN if operadora == "cemaden" else ProvedorLeituras.ANA
 
 
 class ErroFonteAna(FonteIndisponivel):
@@ -384,6 +390,7 @@ class FonteAna(FonteDadosHidrologicos):
         latitude, longitude = float(item["Latitude"]), float(item["Longitude"])
         inicio_telemetria = item.get("Data_Periodo_Telemetrica_Inicio")
         telemetrica = inicio_telemetria not in (None, "", "0")
+        codigo_adicional = str(item.get("Codigo_Adicional") or "").strip() or None
         return Estacao(
             codigo=codigo,
             nome=str(item.get("Estacao_Nome") or f"Estação {codigo}").strip(),
@@ -396,6 +403,8 @@ class FonteAna(FonteDadosHidrologicos):
             rio=item.get("Rio_Nome") or item.get("Rio"),
             operando=str(item.get("Operando", "1")) == "1",
             telemetrica=telemetrica,
+            provedor_leituras=_provedor_leituras(item),
+            codigo_adicional=codigo_adicional,
         )
 
     @classmethod

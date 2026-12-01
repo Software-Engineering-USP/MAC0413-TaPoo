@@ -15,6 +15,7 @@
       "rio": null,
       "operando": true,
       "telemetrica": true,
+      "provedor_leituras": "ANA",
       "grandezas": [
         "CHUVA"
       ],

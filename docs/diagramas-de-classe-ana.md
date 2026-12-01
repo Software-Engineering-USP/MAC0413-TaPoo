@@ -91,6 +91,8 @@ classDiagram
       +float area_drenagem_km2
       +bool operando
       +bool telemetrica
+      +ProvedorLeituras provedor_leituras
+      +str codigo_adicional
       +datetime atualizado_em
       +mede(grandeza: Grandeza) bool
     }
@@ -132,9 +134,15 @@ classDiagram
       FLUVIOMETRICA
       PLUVIOMETRICA
     }
+    class ProvedorLeituras {
+      <<enumeração>>
+      ANA
+      CEMADEN
+    }
 
     Estacao *-- Coordenada
     Estacao --> TipoEstacao
+    Estacao --> "0..1" ProvedorLeituras : leituras publicadas por
     Estacao "*" --> "1" Municipio : localizada em
     Municipio "*" --> "1" UnidadeFederativa
     Estacao "*" --> "1" SubBacia

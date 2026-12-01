@@ -13,6 +13,7 @@ from app.dominio.enums import (
     Grandeza,
     NivelConsistencia,
     OrigemDado,
+    ProvedorLeituras,
     Severidade,
     StatusAlerta,
     TipoEstacao,
@@ -44,6 +45,25 @@ def test_estacao_ida_e_volta(repos: Repositorios) -> None:
     assert repos.estacoes.salvar_varias([original]) == 1
     assert repos.estacoes.por_codigo(1) == original
     assert repos.estacoes.por_codigo(2) is None
+
+
+def test_estacao_guarda_provedor_de_leituras_e_codigo_adicional(repos: Repositorios) -> None:
+    cemaden = estacao(
+        1,
+        tipo=TipoEstacao.PLUVIOMETRICA,
+        provedor_leituras=ProvedorLeituras.CEMADEN,
+        codigo_adicional="355030853",
+        atualizado_em=T0,
+    )
+    convencional = estacao(2, telemetrica=False, atualizado_em=T0)
+    repos.estacoes.salvar_varias([cemaden, convencional])
+
+    assert repos.estacoes.por_codigo(1) == cemaden
+    assert repos.estacoes.por_codigo(2).provedor_leituras is None
+    # Uma nova sincronização corrige o provedor de uma estação já gravada.
+    repos.estacoes.salvar_varias([estacao(1, atualizado_em=T0)])
+    assert repos.estacoes.por_codigo(1).provedor_leituras is ProvedorLeituras.ANA
+    assert repos.estacoes.por_codigo(1).codigo_adicional is None
 
 
 def test_estacao_upsert_pelo_codigo(repos: Repositorios) -> None:
