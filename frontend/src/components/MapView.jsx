@@ -253,6 +253,7 @@ export default function MapView({
   const alertAreaLayerRef = useRef(null);
   const isDesktop = useIsDesktop();
   const [isMapFullscreen, setIsMapFullscreen] = useState(false);
+  const fullscreenInitializedRef = useRef(false);
   const searchInSidebar = isDesktop && Boolean(searchSlot) && !isMapFullscreen;
   const stationRequestRef = useRef(null);
   const [searchStatus, setSearchStatus] = useState({
@@ -276,16 +277,21 @@ export default function MapView({
     }[searchStatus.state];
 
   useEffect(() => {
-    if (!isMapFullscreen) return undefined;
+    if (!fullscreenInitializedRef.current) {
+      fullscreenInitializedRef.current = true;
+      return undefined;
+    }
 
     const closeOnEscape = (event) => {
       if (event.key === "Escape") setIsMapFullscreen(false);
     };
-    window.addEventListener("keydown", closeOnEscape);
     const resizeMap = window.setTimeout(
       () => mapRef.current?.invalidateSize(),
       0,
     );
+    if (isMapFullscreen) {
+      window.addEventListener("keydown", closeOnEscape);
+    }
 
     return () => {
       window.removeEventListener("keydown", closeOnEscape);
