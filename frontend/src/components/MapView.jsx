@@ -486,13 +486,13 @@ function MapOverlays({
 
 function PickPlaceBanner({ onCancel }) {
   return (
-    <div className="map-pick-place-banner" role="status">
+    <output className="map-pick-place-banner">
       <i className="fa-solid fa-location-dot" aria-hidden="true" />
       <span>Clique no mapa onde fica o local que você quer salvar.</span>
       <button type="button" onClick={onCancel}>
         Cancelar
       </button>
-    </div>
+    </output>
   );
 }
 
