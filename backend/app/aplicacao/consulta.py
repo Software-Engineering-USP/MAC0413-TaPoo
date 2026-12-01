@@ -9,7 +9,7 @@ from app.aplicacao.portas import (
     RegraRepositorio,
 )
 from app.dominio.alerta import Alerta, RegraAlerta
-from app.dominio.enums import Grandeza
+from app.dominio.enums import Grandeza, ProvedorLeituras
 from app.dominio.erros import DadoInvalido
 from app.dominio.estacao import Estacao
 from app.dominio.geografia import Coordenada
@@ -27,11 +27,14 @@ class ConsultarDados:
         medicoes: MedicaoRepositorio,
         alertas: AlertaRepositorio,
         regras: RegraRepositorio | None = None,
+        *,
+        provedores_integrados: frozenset[ProvedorLeituras] = frozenset(ProvedorLeituras),
     ) -> None:
         self._estacoes = estacoes
         self._medicoes = medicoes
         self._alertas = alertas
         self._regras = regras
+        self._provedores_integrados = provedores_integrados
 
     def listar_estacoes(self, filtro: FiltroEstacoes) -> list[SituacaoEstacao]:
         """Estações que atendem ao filtro, cada uma com a sua situação atual."""
@@ -45,7 +48,7 @@ class ConsultarDados:
 
     def situacao_estacao(self, codigo: int) -> SituacaoEstacao:
         estacao = self.estacao(codigo)
-        return SituacaoEstacao(estacao, self._alertas.ativo_da_estacao(codigo))
+        return self._situacao(estacao, self._alertas.ativo_da_estacao(codigo))
 
     def situacao_municipio(self, uf: str, municipio: str) -> SituacaoMunicipio:
         """Pior situação entre as estações do município (nome comparado sem acentos)."""
@@ -99,4 +102,9 @@ class ConsultarDados:
     def _com_situacao(self, estacoes: Iterable[Estacao]) -> list[SituacaoEstacao]:
         """Associa a cada estação o seu alerta ativo, consultando os alertas uma só vez."""
         ativos = {a.codigo_estacao: a for a in self._alertas.ativos()}
-        return [SituacaoEstacao(e, ativos.get(e.codigo)) for e in estacoes]
+        return [self._situacao(e, ativos.get(e.codigo)) for e in estacoes]
+
+    def _situacao(self, estacao: Estacao, alerta: Alerta | None) -> SituacaoEstacao:
+        provedor = estacao.provedor_leituras
+        integradas = provedor is None or provedor in self._provedores_integrados
+        return SituacaoEstacao(estacao, alerta, leituras_integradas=integradas)

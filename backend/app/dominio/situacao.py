@@ -19,6 +19,9 @@ from app.dominio.municipio import Municipio
 class SituacaoEstacao:
     estacao: Estacao
     alerta: Alerta | None = None
+    # Falso quando nenhuma fonte configurada busca as leituras do provedor da estação
+    # (#242): o app não tem como saber se ela transmitiu.
+    leituras_integradas: bool = True
 
     def __post_init__(self) -> None:
         if self.alerta is None:

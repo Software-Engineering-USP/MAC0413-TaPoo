@@ -4,10 +4,12 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from app.aplicacao.coleta import ColetarMedicoes
+from app.aplicacao.erros import LeiturasNaoIntegradas
 from app.aplicacao.filtros import FiltroEstacoes
+from app.aplicacao.fonte_roteada import FonteRoteada
 from app.aplicacao.monitoramento import MonitorarEstacoes
 from app.aplicacao.portas import FonteDadosHidrologicos
-from app.dominio.enums import Grandeza, TipoEstacao
+from app.dominio.enums import Grandeza, ProvedorLeituras, TipoEstacao
 from app.dominio.erros import FonteIndisponivel
 from app.dominio.estacao import Estacao
 from app.dominio.geografia import Coordenada
@@ -80,3 +82,29 @@ def test_executar_periodo_propaga_falha_da_fonte() -> None:
 
     with pytest.raises(FonteIndisponivel, match="fonte indisponível"):
         coletar.executar_periodo(1, periodo)
+
+
+def test_executar_todas_pula_estacao_com_leituras_nao_integradas(caplog) -> None:
+    """O ciclo não quebra nem avisa a cada rodada por uma estação que não sabe consultar."""
+    cemaden = Estacao(
+        2,
+        "Cemaden",
+        TipoEstacao.PLUVIOMETRICA,
+        Coordenada(1, 1),
+        Municipio("Y", "SP"),
+        provedor_leituras=ProvedorLeituras.CEMADEN,
+    )
+    estacoes = EstacaoRepositorioMemoria()
+    estacoes.salvar_varias([estacao(), cemaden])
+    medicoes = MedicaoRepositorioMemoria()
+    fonte = FonteRoteada(FonteStub(), {ProvedorLeituras.ANA: FonteStub()}, estacoes)
+    monitorar = MonitorarEstacoes(medicoes, RegraRepositorioMemoria(), AlertaRepositorioMemoria())
+    coletar = ColetarMedicoes(fonte, estacoes, medicoes, monitorar, relogio=lambda: T0)
+
+    with caplog.at_level(logging.WARNING):
+        assert coletar.executar_todas() == 1
+
+    assert caplog.text == ""
+    periodo = Periodo(T0 - timedelta(minutes=1), T0)
+    with pytest.raises(LeiturasNaoIntegradas):
+        coletar.executar_periodo(2, periodo)

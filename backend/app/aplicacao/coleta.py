@@ -2,7 +2,7 @@ import logging
 from collections.abc import Callable
 from datetime import datetime, timedelta
 
-from app.aplicacao.erros import EstacaoNaoEncontrada
+from app.aplicacao.erros import EstacaoNaoEncontrada, LeiturasNaoIntegradas
 from app.aplicacao.monitoramento import MonitorarEstacoes
 from app.aplicacao.portas import EstacaoRepositorio, FonteDadosHidrologicos, MedicaoRepositorio
 from app.dominio.erros import FonteIndisponivel
@@ -49,6 +49,9 @@ class ColetarMedicoes:
             except FonteIndisponivel as erro:
                 # Falha da fonte: a coleta continua para as outras estações, sem parar.
                 logger.warning("coleta da estação %s falhou: %s", codigo, erro)
+                return 0
+            except LeiturasNaoIntegradas:
+                # Não há a quem perguntar: nem coleta nem avaliação de regras (#242).
                 return 0
             salvas = self._medicoes.salvar_varias(novas)
         self._monitorar.executar(codigo)
