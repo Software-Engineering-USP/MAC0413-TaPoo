@@ -108,3 +108,41 @@ def test_executar_todas_pula_estacao_com_leituras_nao_integradas(caplog) -> None
     periodo = Periodo(T0 - timedelta(minutes=1), T0)
     with pytest.raises(LeiturasNaoIntegradas):
         coletar.executar_periodo(2, periodo)
+
+
+class FonteSoComAna(FonteStub):
+    provedores_de_leituras = frozenset({ProvedorLeituras.ANA})
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.consultadas: list[int] = []
+
+    def buscar_medicoes(self, codigo, periodo, alteradas_desde=None):
+        self.consultadas.append(codigo)
+        return super().buscar_medicoes(codigo, periodo, alteradas_desde)
+
+
+def test_executar_todas_nem_tenta_estacao_sem_fonte_de_leituras() -> None:
+    """O filtro vem antes da fonte: a estação do Cemaden não gera consulta nenhuma (#243)."""
+    cemaden = Estacao(
+        2,
+        "Cemaden",
+        TipoEstacao.PLUVIOMETRICA,
+        Coordenada(1, 1),
+        Municipio("Y", "SP"),
+        provedor_leituras=ProvedorLeituras.CEMADEN,
+    )
+    outra_ana = Estacao(
+        3, "Outra ANA", TipoEstacao.PLUVIOMETRICA, Coordenada(2, 2), Municipio("Z", "SP")
+    )
+    fonte = FonteSoComAna()
+    coletar = _coletar(fonte, [estacao(), cemaden, outra_ana])
+
+    assert coletar.executar_todas() == 2
+    assert fonte.consultadas == [1, 3]
+    assert coletar.leituras_integradas(estacao())
+    assert not coletar.leituras_integradas(cemaden)
+    sem_provedor = Estacao(
+        4, "S", TipoEstacao.PLUVIOMETRICA, Coordenada(0, 0), Municipio("X", "SP"), telemetrica=False
+    )
+    assert coletar.leituras_integradas(sem_provedor)

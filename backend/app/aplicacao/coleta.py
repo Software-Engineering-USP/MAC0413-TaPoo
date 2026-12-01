@@ -6,6 +6,7 @@ from app.aplicacao.erros import EstacaoNaoEncontrada, LeiturasNaoIntegradas
 from app.aplicacao.monitoramento import MonitorarEstacoes
 from app.aplicacao.portas import EstacaoRepositorio, FonteDadosHidrologicos, MedicaoRepositorio
 from app.dominio.erros import FonteIndisponivel
+from app.dominio.estacao import Estacao
 from app.dominio.periodo import Periodo
 from app.dominio.tempo import agora_utc
 
@@ -52,6 +53,7 @@ class ColetarMedicoes:
                 return 0
             except LeiturasNaoIntegradas:
                 # Não há a quem perguntar: nem coleta nem avaliação de regras (#242).
+                # `executar_todas` já filtra essas estações; isto cobre a chamada direta.
                 return 0
             salvas = self._medicoes.salvar_varias(novas)
         self._monitorar.executar(codigo)
@@ -67,4 +69,18 @@ class ColetarMedicoes:
         return salvas
 
     def executar_todas(self) -> int:
-        return sum(self.executar(e.codigo) for e in self._estacoes.monitoradas())
+        """Coleta as estações monitoradas cujas leituras alguma fonte sabe buscar (#243)."""
+        return sum(
+            self.executar(e.codigo)
+            for e in self._estacoes.monitoradas()
+            if self.leituras_integradas(e)
+        )
+
+    def leituras_integradas(self, estacao: Estacao) -> bool:
+        """Se a fonte sabe buscar as leituras do provedor da estação.
+
+        Estação sem provedor (não telemétrica) segue para a fonte do inventário, então
+        conta como integrada.
+        """
+        provedor = estacao.provedor_leituras
+        return provedor is None or provedor in self._fonte.provedores_de_leituras

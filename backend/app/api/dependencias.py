@@ -126,6 +126,8 @@ class Container:
     codigos_com_regra: frozenset[int] = frozenset()
     # Códigos de regra que a fonte não conhece: avisados uma vez, sem nova consulta.
     regras_sem_estacao: set[int] = field(default_factory=set)
+    # Estações com regra cujas leituras nenhuma fonte busca: avisadas uma vez (#243).
+    regras_sem_leituras: set[int] = field(default_factory=set)
     # O agendador e `POST /interno/ciclo` podem pedir um ciclo ao mesmo tempo.
     trava_do_ciclo: threading.Lock = field(default_factory=threading.Lock)
 
@@ -381,7 +383,7 @@ def carga_inicial(container: Container) -> None:
 
 
 def conferir_estacoes_das_regras(container: Container) -> None:
-    """Traz da fonte as estações que têm regra e avisa no log as que ela não conhece.
+    """Traz da fonte as estações que têm regra; avisa as desconhecidas e as sem leituras.
 
     Com a ANA, as estações das regras (por exemplo, as estações-piloto de
     `REGRAS_ARQUIVO`) passam a ser coletadas mesmo sem ninguém abrir o estado delas no
@@ -399,6 +401,18 @@ def conferir_estacoes_das_regras(container: Container) -> None:
             container.regras_sem_estacao.add(codigo)
             logger.warning(
                 "há regra de alerta para a estação %s, mas a fonte não a conhece", codigo
+            )
+        elif (
+            codigo not in container.regras_sem_leituras
+            and not container.coletar.leituras_integradas(estacao)
+        ):
+            # A regra nunca seria avaliada: avisar, em vez de deixá-la calada.
+            container.regras_sem_leituras.add(codigo)
+            logger.warning(
+                "há regra de alerta para a estação %s, mas as leituras dela vêm do %s, "
+                "que ainda não está integrado",
+                codigo,
+                estacao.provedor_leituras,
             )
 
 
