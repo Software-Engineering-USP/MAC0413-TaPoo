@@ -381,6 +381,42 @@ describe("MapView", () => {
       expect(onCancelPickPlace).toHaveBeenCalledTimes(2);
     });
 
+    it("Esc em tela cheia sai só da escolha, sem fechar a tela cheia", () => {
+      const onCancelPickPlace = vi.fn();
+      setupDesktop({ isPickingPlace: true, onCancelPickPlace });
+      const main = screen.getByRole("main");
+      fireEvent.click(screen.getByRole("button", { name: "Expandir mapa" }));
+
+      fireEvent.keyDown(document, { key: "Escape" });
+
+      expect(onCancelPickPlace).toHaveBeenCalledTimes(1);
+      expect(main).toHaveClass("map-fullscreen");
+    });
+
+    it("põe o aviso embaixo da busca quando ela está sobre o mapa", () => {
+      // Celular: a busca fica sobre o mapa, e o aviso entra no mesmo bloco.
+      const { unmount } = setup({ isPickingPlace: true });
+      const noCelular = screen
+        .getByText(/Clique no mapa onde fica/)
+        .closest("output");
+      expect(noCelular).toHaveClass("map-pick-place-banner-inline");
+      expect(noCelular.closest(".map-search-controls")).not.toBeNull();
+      unmount();
+
+      // Desktop: a busca vai para a barra lateral, e o aviso fica sobre o mapa.
+      const { searchSlot } = setupDesktop({ isPickingPlace: true });
+      const aviso = () =>
+        screen.getByText(/Clique no mapa onde fica/).closest("output");
+      expect(aviso()).not.toHaveClass("map-pick-place-banner-inline");
+      expect(aviso().parentElement).toBe(screen.getByRole("main"));
+      expect(searchSlot.querySelector(".map-pick-place-banner")).toBeNull();
+
+      // Em tela cheia a busca volta para o mapa, e o aviso vai junto com ela.
+      fireEvent.click(screen.getByRole("button", { name: "Expandir mapa" }));
+      expect(aviso()).toHaveClass("map-pick-place-banner-inline");
+      expect(aviso().closest(".map-search-controls")).not.toBeNull();
+    });
+
     it("marca o ponto escolhido até o diálogo fechar", () => {
       const { rerender, props } = setup({ pickedPlace: [-23.1, -46.2] });
       expect(marker).toHaveBeenCalledWith(

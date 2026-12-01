@@ -196,7 +196,7 @@ export default function App() {
     navigate("/", { replace: true });
   };
 
-  const saveCurrentPlace = () => {
+  const startPickingPlace = () => {
     setPlaceBeingEdited(null);
     setPickedPlace(null);
     setPickingPlace(true);
@@ -221,6 +221,9 @@ export default function App() {
   };
 
   const editPlace = (place) => {
+    // Editar no meio da escolha de um local novo encerra a escolha.
+    setPickingPlace(false);
+    setPickedPlace(null);
     setPlaceBeingEdited(place);
     setPlaceName(place.name);
     setPlaceRadius(raioDoLocal(place));
@@ -336,7 +339,7 @@ export default function App() {
         accountActionTitle={accountActionTitle}
         savedPlaces={savedPlaces}
         situacoes={situacoes}
-        onSavePlace={saveCurrentPlace}
+        onSavePlace={startPickingPlace}
         onSelectPlace={(place) =>
           mapRef.current?.flyTo(place.center, place.zoom)
         }
@@ -353,7 +356,7 @@ export default function App() {
             onOpenStation: (codigo) => navigate(`/estacoes/${codigo}`),
             savedPlaces,
             situacoes,
-            onSavePlace: saveCurrentPlace,
+            onSavePlace: startPickingPlace,
             onSelectSavedPlace: selectSavedPlace,
             onRequestRemovePlace: setPlaceToRemove,
             onEditSavedPlace: editPlace,

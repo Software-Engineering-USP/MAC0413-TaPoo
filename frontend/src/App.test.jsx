@@ -511,6 +511,19 @@ describe("App shell", () => {
       expect(salvo).toMatchObject({ name: "Casa", raioKm: 20, zoom: 12 });
     });
 
+    it("editar um local no meio da escolha encerra a escolha", () => {
+      localStorage.setItem("aquaWatchSavedPlaces", JSON.stringify([praia]));
+      renderApp();
+      fireEvent.click(screen.getByText("Pedir para salvar"));
+      expect(screen.getByText("Apontar no mapa")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByText("Pedir edição"));
+
+      expect(screen.queryByText("Apontar no mapa")).toBeNull();
+      expect(screen.queryByText(/Ponto escolhido/)).toBeNull();
+      expect(screen.getByText("Modo: editar")).toBeInTheDocument();
+    });
+
     it("remove o local confirmado", async () => {
       localStorage.setItem("aquaWatchSavedPlaces", JSON.stringify([praia]));
       renderApp();

@@ -12,6 +12,7 @@ import {
 import { rivers } from "../mapData";
 import useMinhaLocalizacao from "../hooks/useMinhaLocalizacao";
 import useMapFullscreen from "../hooks/useMapFullscreen";
+import usePickPlace from "../hooks/usePickPlace";
 import { descreverUf, stateOptions } from "../ufs";
 import {
   INTERVALO_ATUALIZACAO_MS,
@@ -271,6 +272,7 @@ function MapSearchControls({
   isLocating,
   ufSuggestion,
   onChangeUf,
+  children,
 }) {
   return (
     <div
@@ -397,6 +399,7 @@ function MapSearchControls({
           </button>
         </div>
       )}
+      {children}
     </div>
   );
 }
@@ -484,9 +487,13 @@ function MapOverlays({
   );
 }
 
-function PickPlaceBanner({ onCancel }) {
+function PickPlaceBanner({ onCancel, inline = false }) {
+  // Com a busca sobre o mapa (celular, tela cheia), o aviso entra logo abaixo dela,
+  // no mesmo bloco, e não a cobre. Com a busca na barra lateral, fica sobre o mapa.
   return (
-    <output className="map-pick-place-banner">
+    <output
+      className={`map-pick-place-banner ${inline ? "map-pick-place-banner-inline" : ""}`}
+    >
       <i className="fa-solid fa-location-dot" aria-hidden="true" />
       <span>Clique no mapa onde fica o local que você quer salvar.</span>
       <button type="button" onClick={onCancel}>
@@ -494,14 +501,6 @@ function PickPlaceBanner({ onCancel }) {
       </button>
     </output>
   );
-}
-
-function pickedPlaceIcon() {
-  return L.divIcon({
-    className: "city-marker saved-place-marker picked-place-marker",
-    iconSize: [20, 20],
-    iconAnchor: [10, 10],
-  });
 }
 
 function SearchControlsPlacement({ isSidebar, searchSlot, children }) {
@@ -1066,43 +1065,12 @@ export default function MapView({
     };
   }, [mapRef, savedPlaces, situacoes]);
 
-  // Modo "apontar no mapa" de um local novo: o próximo clique define o ponto.
-  const pickHandlersRef = useRef({ onPickPlace, onCancelPickPlace });
-  pickHandlersRef.current = { onPickPlace, onCancelPickPlace };
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!isPickingPlace || !map) return undefined;
-
-    // Um popup aberto cobriria o ponto que a pessoa quer apontar.
-    map.closePopup();
-
-    const handleClick = (event) => {
-      map.closePopup();
-      pickHandlersRef.current.onPickPlace?.(event.latlng, map.getZoom());
-    };
-    const handleKeyDown = (event) => {
-      if (event.key === "Escape") pickHandlersRef.current.onCancelPickPlace?.();
-    };
-    map.on("click", handleClick);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      map.off("click", handleClick);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [isPickingPlace, mapRef]);
-
-  // Marca o ponto escolhido enquanto a pessoa dá nome ao local.
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!pickedPlace || !map) return undefined;
-    const marker = L.marker(pickedPlace, {
-      icon: pickedPlaceIcon(),
-      interactive: false,
-    }).addTo(map);
-    return () => {
-      if (map.hasLayer(marker)) map.removeLayer(marker);
-    };
-  }, [pickedPlace, mapRef]);
+  usePickPlace(mapRef, {
+    isPickingPlace,
+    pickedPlace,
+    onPickPlace,
+    onCancelPickPlace,
+  });
 
   return (
     <main
@@ -1130,7 +1098,11 @@ export default function MapView({
           isLocating={isLocating}
           ufSuggestion={ufSuggestion}
           onChangeUf={changeUf}
-        />
+        >
+          {isPickingPlace && !searchInSidebar && (
+            <PickPlaceBanner onCancel={onCancelPickPlace} inline />
+          )}
+        </MapSearchControls>
       </SearchControlsPlacement>
       <MapOverlays
         isFullscreen={isMapFullscreen}
@@ -1143,7 +1115,9 @@ export default function MapView({
         locationControlLabel={locationControlLabel}
         onLocationControl={handleLocationControl}
       />
-      {isPickingPlace && <PickPlaceBanner onCancel={onCancelPickPlace} />}
+      {isPickingPlace && searchInSidebar && (
+        <PickPlaceBanner onCancel={onCancelPickPlace} />
+      )}
       <div
         ref={mapContainerRef}
         className="interactive-map"

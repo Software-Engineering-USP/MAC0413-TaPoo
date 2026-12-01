@@ -1694,17 +1694,18 @@ body {
 }
 
 /* Modo "apontar no mapa" ao salvar um local novo. */
+/* Sobre o mapa só quando a busca está na barra lateral: o canto superior esquerdo
+   fica livre, e a largura máxima deixa espaço para o botão de tela cheia. */
 .map-pick-place-banner {
   position: absolute;
   top: 1rem;
-  left: 50%;
+  left: 1rem;
   z-index: 450;
   display: flex;
   align-items: center;
   gap: 0.5rem 0.75rem;
   width: max-content;
-  max-width: calc(100% - 2rem);
-  transform: translateX(-50%);
+  max-width: calc(100% - 14rem);
   border: 1px solid #bae6fd;
   border-radius: 0.75rem;
   padding: 0.55rem 0.75rem;
@@ -1727,6 +1728,20 @@ body {
   background: #075985;
 }
 
+.map-pick-place-banner button:focus-visible {
+  outline: 3px solid #22b8d4;
+  outline-offset: 2px;
+}
+
+/* Com a busca sobre o mapa (celular, tela cheia), o aviso entra embaixo dela, no
+   mesmo bloco: empilhado, não há como os dois se cobrirem. */
+.map-pick-place-banner.map-pick-place-banner-inline {
+  position: static;
+  width: auto;
+  max-width: none;
+  margin-top: 0.5rem;
+}
+
 .picking-place .interactive-map.leaflet-container {
   cursor: crosshair;
 }
@@ -1743,15 +1758,4 @@ body {
   box-shadow:
     0 0 0 7px rgba(2, 132, 199, 0.3),
     0 1px 5px rgba(15, 23, 42, 0.45);
-}
-
-@media (max-width: 767px) {
-  .map-pick-place-banner {
-    top: 1rem;
-    right: 0.75rem;
-    left: 0.75rem;
-    width: auto;
-    max-width: none;
-    transform: none;
-  }
 }
