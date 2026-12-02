@@ -1,6 +1,6 @@
 # Fontes de dados externas
 
-Este documento registra **quais fontes externas o TaPoo usa, para quê e por quê**
+Este documento registra **quais fontes externas o HyBRo usa, para quê e por quê**
 (issues #1, #34 e #35). Ele descreve o que está implementado em `backend/app/infra/`;
 as alternativas avaliadas e não adotadas estão no fim.
 
@@ -54,7 +54,7 @@ responde "leituras ainda não integradas" (HTTP 409), em vez de uma série vazia
   fluviométricas quanto pluviométricas, o que permite medir rio e chuva com um único
   adaptador.
 - **Limitações conhecidas:** a ANA **não fornece cotas de alerta** nem severidade; os
-  cotas fluviais são configuradas no TaPoo via `REGRAS_ARQUIVO` (sem esse arquivo, a ANA
+  cotas fluviais são configuradas no HyBRo via `REGRAS_ARQUIVO` (sem esse arquivo, a ANA
   sobe sem regras de cota, para nunca associar limites fictícios a estações reais). A
   chuva tem a regra genérica pelo clima local, descrita na seção do INMET. A resposta pode
   ser lenta e há períodos de indisponibilidade, convertidos em `FonteIndisponivel` ou
@@ -149,7 +149,7 @@ precisa ser confirmado com o Cemaden.
 
 - **Endereço:** `https://api.open-meteo.com/v1/forecast?latitude=…&longitude=…&hourly=precipitation&timezone=GMT&forecast_days=7`.
 - **Acesso:** sem cadastro nem chave para uso não comercial.
-- **Uso no TaPoo:** `MonitorarEstacoes` pede a previsão para a coordenada da estação
+- **Uso no HyBRo:** `MonitorarEstacoes` pede a previsão para a coordenada da estação
   quando ela tem uma `RegraChuvaPrevisao`; a regra soma a chuva prevista nas próximas
   horas da janela configurada.
 - **Por que foi escolhida:** é gratuita, sem cadastro, aceita qualquer coordenada e
@@ -162,14 +162,14 @@ precisa ser confirmado com o Cemaden.
 
 - **Origem:** planilhas oficiais em <https://portal.inmet.gov.br/normais>
   (`Normal-Climatologica-PREC.xlsx` e `Normal-Climatologica-ESTAÇÕES.xlsx`).
-- **Uso no TaPoo:** `CompararChuvaComNormal` compara a chuva acumulada no mês corrente
+- **Uso no HyBRo:** `CompararChuvaComNormal` compara a chuva acumulada no mês corrente
   em uma estação ANA com a normal mensal da estação INMET mais próxima e classifica o
   resultado (`SEM_DADOS`, `ABAIXO` < 80 %, `NORMAL` 80–120 %, `ACIMA` > 120 %).
 - **Regra genérica de chuva (decisão 13):** com fonte real, `RegrasComPadraoDeChuva`
   dá a toda estação telemétrica que mede chuva, sem regra de chuva acumulada própria,
   uma `RegraChuvaPeloClima` de 24 h. Os limites são 20 %, 35 % e 50 % do maior valor
   entre a normal do mês e a média mensal do ano, da estação INMET mais próxima, com
-  pisos de 30, 50 e 80 mm. É uma **heurística do TaPoo, não um critério oficial**; a
+  pisos de 30, 50 e 80 mm. É uma **heurística do HyBRo, não um critério oficial**; a
   página da estação diz que os limites são genéricos e de qual normal vieram.
 - **Por que um arquivo e não uma API:** as normais mudam a cada 30 anos. Os dados de
   221 estações foram convertidos uma vez para
@@ -198,7 +198,7 @@ real do serviço.
 
 | Fonte | Por que não foi integrada |
 |---|---|
-| CEMADEN (alertas de risco) | As **leituras** dos pluviômetros do Cemaden são integradas (seção acima), mas os **alertas** que o Cemaden emite às defesas civis não são: não há API pública para eles, e o TaPoo não os redistribui. Os alertas do TaPoo vêm das regras próprias. |
+| CEMADEN (alertas de risco) | As **leituras** dos pluviômetros do Cemaden são integradas (seção acima), mas os **alertas** que o Cemaden emite às defesas civis não são: não há API pública para eles, e o HyBRo não os redistribui. Os alertas do HyBRo vêm das regras próprias. |
 | INMET (estações automáticas em tempo real) | Só as normais climatológicas são usadas. A chuva observada vem das estações da ANA, para que nível e chuva da mesma estação venham de uma única fonte. |
 | IBGE (API de localidades) | O município de cada estação vem do inventário da ANA. O código de município da base Hidro não é o do IBGE, e a busca por município é feita pelo nome normalizado (`Municipio.corresponde`), sem precisar do código IBGE. |
 

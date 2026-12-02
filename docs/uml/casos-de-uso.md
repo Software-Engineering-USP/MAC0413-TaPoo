@@ -40,7 +40,7 @@ flowchart LR
     OM[["Open-Meteo"]]
     SMTP[["Servidor SMTP"]]
 
-    subgraph TaPoo["Sistema TaPoo"]
+    subgraph HyBRo["Sistema HyBRo"]
         direction TB
         UC01(["UC01 Ver mapa de estações com severidade"])
         UC02(["UC02 Buscar estação por cidade, nome ou rio"])
@@ -97,10 +97,10 @@ fica dentro do sistema. O `.puml` usa a notação UML padrão.
 
 | Caso | Ator | Onde está | Fluxo principal |
 |---|---|---|---|
-| UC01 Ver mapa de estações com severidade | Cidadão | `MapView.jsx`, `GET /estacoes` | O mapa (Leaflet + OpenStreetMap) mostra as estações com marcador colorido pela severidade (`NORMAL`, `ATENCAO`, `ALERTA`, `EMERGENCIA`) e legenda. |
+| UC01 Ver mapa de estações com severidade | Cidadão | `MapView.jsx`, `GET /estacoes` | O mapa (Leaflet + OpenStreetMap) mostra as estações com marcador colorido pela severidade (`NORMAL`, `ATENCAO`, `ALERTA`, `EMERGENCIA`) e legenda. Estações próximas são agrupadas, e o grupo leva a cor da estação mais grave; estações sem leituras integradas têm marcador neutro e não contam na cor do grupo. |
 | UC02 Buscar estação | Cidadão | campo de busca do `MapView.jsx`, `GET /estacoes?q=` | Digita cidade, nome da estação ou rio; a busca ignora acentos e maiúsculas. Locais salvos também aparecem. |
 | UC03 Filtrar por UF | Cidadão | seletor de UF do `MapView.jsx`, `GET /estacoes?uf=` | Escolhe a UF; com a ANA, o inventário daquela UF é baixado na primeira vez e fica em cache. |
-| UC04 Ver detalhe da estação | Cidadão | `StationDetailRoute.jsx`, `GET /estacoes/{codigo}` | Abre `/estacoes/:codigo`: nome, rio, município, situação, última atualização e origem dos dados. A API informa em `leituras_integradas` se as leituras do provedor da estação estão integradas, e a rota de medições responde 409 quando não estão; a tela ainda não distingue esse caso de "sem leitura recente" (#244). |
+| UC04 Ver detalhe da estação | Cidadão | `StationDetailRoute.jsx`, `GET /estacoes/{codigo}` | Abre `/estacoes/:codigo`: nome, rio, município, situação, última atualização e origem dos dados. A API informa em `leituras_integradas` se as leituras do provedor da estação estão integradas, e a rota de medições responde 409 quando não estão. Nesse caso a tela mostra o selo "Sem leituras", diz qual provedor publica as leituras e não pede medições nem chuva do mês; no mapa, a estação ganha um marcador neutro tracejado (#244). Isso é diferente de "sem leitura recente", quando a estação deveria ter transmitido e não o fez. |
 | UC05 Ver gráficos | Cidadão | `StationDetailRoute.jsx`, `GET /estacoes/{codigo}/medicoes` | Escolhe o período; a API coleta na fonte o que faltar (até 31 dias) e devolve a série. |
 | UC06 Ver limites | Cidadão | `StationDetailRoute.jsx`, `GET /estacoes/{codigo}/limites` | Os limiares das regras da estação aparecem como linhas no gráfico e num card, com o aviso de que as cotas não vêm da ANA e podem ser ilustrativas. Com fonte real, estação telemétrica com pluviômetro e sem regra de chuva própria mostra os limites genéricos de chuva em 24 h, identificados como tais e com a normal de origem. Lista vazia = estação sem regra. |
 | UC07 Chuva do mês × normal | Cidadão | `MonthlyRainCard.jsx`, `GET /estacoes/{codigo}/chuva-mensal` | Mostra o acumulado do mês, a normal da estação INMET mais próxima e a classificação `SEM_DADOS`/`ABAIXO`/`NORMAL`/`ACIMA`. |

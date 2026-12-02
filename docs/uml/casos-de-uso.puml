@@ -1,5 +1,5 @@
 @startuml casos-de-uso
-' Diagrama de casos de uso do TaPoo (docs/uml/casos-de-uso.md descreve cada caso).
+' Diagrama de casos de uso do HyBRo (docs/uml/casos-de-uso.md descreve cada caso).
 left to right direction
 skinparam packageStyle rectangle
 skinparam actorStyle awesome
@@ -13,7 +13,7 @@ actor "Open-Meteo" as OpenMeteo <<sistema>>
 actor "Cemaden\nPED" as Cemaden <<sistema>>
 actor "Servidor SMTP" as SMTP <<sistema>>
 
-rectangle "TaPoo" {
+rectangle "HyBRo" {
   usecase "UC01 Ver mapa de estações\ncom severidade" as UC01
   usecase "UC02 Buscar estação por\ncidade, nome ou rio" as UC02
   usecase "UC03 Filtrar estações por UF" as UC03

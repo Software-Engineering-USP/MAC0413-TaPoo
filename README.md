@@ -1,14 +1,16 @@
-# TaPoo — monitoramento de risco de inundação com dados hidrológicos públicos
+# HyBRo — monitoramento de risco de inundação com dados hidrológicos públicos
 
-O TaPoo é uma aplicação web que mostra, num mapa, se os rios e a chuva perto de um lugar
+O HyBRo é uma aplicação web que mostra, num mapa, se os rios e a chuva perto de um lugar
 estão num nível que pede atenção. Ele lê nível do rio, vazão e chuva das estações da
 Agência Nacional de Águas e Saneamento Básico (ANA) e a chuva das estações do Cemaden
 listadas no inventário da ANA, compara essas leituras com limites
 de alerta, explica *por que* uma estação está em determinada situação e indica os
 serviços oficiais de emergência. Foi desenvolvido para a disciplina MAC0413 (Tópicos
-Avançados de Programação Orientada a Objetos) do IME-USP.
+Avançados de Programação Orientada a Objetos) do IME-USP. O projeto se chamava TaPoo, nome ligado
+à disciplina; o repositório, as URLs de produção e os bancos continuam com esse nome
+para não quebrar o ambiente.
 
-> O TaPoo **não** substitui os alertas da Defesa Civil (telefone 199) nem os do
+> O HyBRo **não** substitui os alertas da Defesa Civil (telefone 199) nem os do
 > Cemaden. É um projeto educacional que torna os dados públicos mais fáceis de ler.
 
 ## O problema
@@ -41,7 +43,7 @@ renda:
   [metadados ANA / SNIRH](https://metadados.snirh.gov.br/geonetwork/srv/api/records/f85dbf06-a869-414c-afc5-bb01869e9156).
   Mas eles ficam espalhados em portais técnicos, em unidades brutas e sem contexto.
 
-O objetivo do TaPoo é transformar essas leituras públicas em algo que um morador entenda
+O objetivo do HyBRo é transformar essas leituras públicas em algo que um morador entenda
 em poucos segundos: uma cor no mapa, uma explicação em linguagem simples e os telefones
 para quem ligar.
 
@@ -49,7 +51,10 @@ para quem ligar.
 
 - Mapa das estações do inventário da ANA (Leaflet + OpenStreetMap) colorido por severidade (`NORMAL`,
   `ATENCAO`, `ALERTA`, `EMERGENCIA`), com legenda, filtro por UF e busca por cidade,
-  estação ou rio (sem diferenciar acentos nem maiúsculas).
+  estação ou rio (sem diferenciar acentos nem maiúsculas). Estações próximas são
+  agrupadas com a cor da mais grave; estações cujas leituras ainda não estão integradas
+  (por exemplo, do Cemaden sem credenciais) aparecem com um marcador neutro e o selo
+  "Sem leituras", em vez de "Normal" ou "sem leitura recente".
 - Página da estação com gráficos de nível do rio e de chuva no período escolhido (até 31
   dias), os limites de alerta desenhados no gráfico e o alerta atual com os fatores que o
   geraram.
@@ -64,7 +69,7 @@ para quem ligar.
 - Localização do navegador ("Minha localização") com as estações num raio de 5 a 50 km,
   e avisos pelo navegador ou por email.
 - Alertas de chuva forte para toda estação telemétrica com pluviômetro, com limites
-  genéricos de 24 h calculados pela normal climatológica do lugar (heurística do TaPoo,
+  genéricos de 24 h calculados pela normal climatológica do lugar (heurística do HyBRo,
   não critério oficial; ver [Limitações](#limitações)).
 - Página de emergência: 190, 192, 193 e 199 como links `tel:` (além do 112, que no Brasil
   é só uma alternativa para celular, encaminhada ao atendimento de emergência local,
@@ -95,7 +100,7 @@ Os nove itens exigidos pelo enunciado da disciplina, cada um com onde encontrá-
 |---|---|---|
 | 1 | Código-fonte completo, organizado e versionado | Este repositório: [`backend/`](backend) (FastAPI, em camadas), [`frontend/`](frontend) (React + Vite), histórico e revisões nos [pull requests](https://github.com/Software-Engineering-USP/MAC0413-TaPoo/pulls?q=is%3Apr), CI em [`.github/workflows/`](.github/workflows) |
 | 2 | Aplicação em execução no servidor, com URL acessível | Frontend: <https://mac0413-tapoo.vercel.app/>; API: <https://tapoo-api.onrender.com> ([documentação](https://tapoo-api.onrender.com/docs), [saúde](https://tapoo-api.onrender.com/health)); ver [Endereços de produção](#endereços-de-produção-e-healthcheck) |
-| 3 | Documentação completa: visão geral, execução e escopo do problema socioeconômico | Este README: [visão geral](#tapoo--monitoramento-de-risco-de-inundação-com-dados-hidrológicos-públicos), [o problema](#o-problema) com fontes citadas, execução com [Docker](#executar-com-docker-compose) e [local](#executar-localmente), [variáveis de ambiente](#variáveis-de-ambiente) e [limitações](#limitações) |
+| 3 | Documentação completa: visão geral, execução e escopo do problema socioeconômico | Este README: [visão geral](#hybro--monitoramento-de-risco-de-inundação-com-dados-hidrológicos-públicos), [o problema](#o-problema) com fontes citadas, execução com [Docker](#executar-com-docker-compose) e [local](#executar-localmente), [variáveis de ambiente](#variáveis-de-ambiente) e [limitações](#limitações) |
 | 4 | Diagrama de classes (UML) com as classes efetivamente implementadas | [`docs/uml/`](docs/uml/README.md): [domínio](docs/uml/classes-dominio.md), [aplicação](docs/uml/classes-aplicacao.md), [infraestrutura](docs/uml/classes-infra.md), [API](docs/uml/classes-api.md) |
 | 5 | Diagrama de casos de uso (UML) com os atores e os principais casos de uso | [`docs/uml/casos-de-uso.md`](docs/uml/casos-de-uso.md) (fonte PlantUML: [`casos-de-uso.puml`](docs/uml/casos-de-uso.puml)) |
 | 6 | Relatório de boas práticas de programação e de POO | [`docs/relatorio-poo.md`, "Princípios de projeto e boas práticas"](docs/relatorio-poo.md#princípios-de-projeto-e-boas-práticas), com uma tabela que liga cada prática ao código |
@@ -357,7 +362,7 @@ Sem essas credenciais, elas aparecem como "leituras ainda não integradas". Deta
 tem regra de chuva acumulada própria ganha uma `RegraChuvaPeloClima`: chuva em 24 h com
 limites de atenção, alerta e emergência em 20 %, 35 % e 50 % do maior valor entre a
 normal do mês e a média mensal do ano, da estação do INMET mais próxima, com pisos de 30,
-50 e 80 mm (decisão 13). Esses limites são uma **heurística do TaPoo, não oficiais**, e a
+50 e 80 mm (decisão 13). Esses limites são uma **heurística do HyBRo, não oficiais**, e a
 página da estação os identifica como genéricos. As cotas fluviais continuam valendo só
 para as estações de `REGRAS_ARQUIVO`.
 
@@ -493,7 +498,7 @@ os avisos no log.
 
 Cada email lista os locais afetados com a distância até a estação, a severidade, a
 estação, o horário da avaliação, a fonte dos dados, um link para a estação no app e o
-aviso de que o TaPoo não substitui a Defesa Civil. Ele também traz um link de
+aviso de que o HyBRo não substitui a Defesa Civil. Ele também traz um link de
 descadastro assinado (`/notificacoes/descadastro?token=...`) e os cabeçalhos
 `List-Unsubscribe`, para que os clientes de email mostrem um botão de descadastro com um
 clique. Abrir o link mostra um botão de confirmação em vez de descadastrar na hora,
@@ -536,6 +541,8 @@ servido pelo nginx no Docker (`frontend/nginx.conf`) e pela Vercel em produção
 | `src/components/` | Mapa (`MapView`), card de alertas, card de chuva do mês, locais salvos, diálogo da conta (`AccountDialog`) com as notificações (`NotificationSettings`), outros diálogos e o aviso da Defesa Civil |
 | `src/api/cliente.js` | Único módulo que chama a API; uma função por rota, com suporte a `AbortSignal`, e o modo simulado (`VITE_USAR_MOCKS`) |
 | `src/api/mocks.js`, `src/mocks/*.json` | Respostas simuladas geradas a partir da API real (`backend/scripts/gerar_contrato.py`) |
+| `src/mapMarkers.js`, `src/mapSearch.js`, `src/mapData.js` | Marcadores e grupos do mapa (cor pela estação mais grave), busca de locais salvos sem acentos, e locais salvos padrão |
+| `src/leituras.js`, `src/situacaoLocal.js`, `src/ufs.js` | Regras de apresentação: estação com ou sem leituras integradas (#244), situação de um local salvo e o raio das áreas sob alerta, lista de UFs |
 | `src/hooks/` | `useSessao.js` (sessão da conta), `useLocaisSalvos.js` (locais salvos no navegador ou na conta, com a importação ao entrar), `useSituacaoLocais.js` (situação de cada local salvo no raio dele), `useNotificacoes.js` (notificações do navegador), `useMinhaLocalizacao.js` (localização do navegador) |
 | `src/**/*.test.{js,jsx}` | Suíte automatizada de testes unitários e de componentes (Vitest + Testing Library, `npm run test:coverage`) |
 

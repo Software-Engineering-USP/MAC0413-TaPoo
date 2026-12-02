@@ -76,24 +76,25 @@ Vitest com limite de 80 % em linhas, funções, ramos e instruções
 (`frontend/vite.config.js`). São limites mínimos do CI, não a porcentagem de cada
 execução: a real é a que aparece no resumo de cada execução.
 
-Execução de referência no CI (`.github/workflows/ci-cd.yml`, `main` em `1e5c88a`,
-02/12/2026, já com a fonte do Cemaden, #251, e a regra genérica de chuva, #252):
+Execução de referência no CI (`.github/workflows/ci-cd.yml`, `main` em `ccee920`,
+02/12/2026, já com a fonte do Cemaden, #251, a regra genérica de chuva, #252, e a
+distinção de estações sem leituras integradas no frontend, #249):
 
 | Parte | Testes | Cobertura |
 |---|---|---|
 | Backend | **887 passaram, 1 pulado** | **97,86 %** do pacote `app` (4.506 instruções, 63 não executadas; 810 ramos, 49 parciais) |
-| Frontend | **199 testes** em 25 arquivos | **97,8 %** das linhas, 96 % das instruções, 96 % das funções e 89,5 % dos ramos |
+| Frontend | **211 testes** em 26 arquivos | **97,7 %** das linhas, 95,9 % das instruções, 96 % das funções e 89,9 % dos ramos |
 
-Evidência: execução [46780539311](https://github.com/Software-Engineering-USP/MAC0413-TaPoo/actions/runs/46780539311)
+Evidência: execução [46890946829](https://github.com/Software-Engineering-USP/MAC0413-TaPoo/actions/runs/46890946829)
 do workflow CI/CD (sucesso, 02/12/2026). Trechos do log:
 
 ```text
 backend   | TOTAL                       4506     63    810     49    98%
 backend   | Required test coverage of 80.0% reached. Total coverage: 97.86%
-backend   | ======================= 887 passed, 1 skipped in 26.72s ========================
-frontend  |  Test Files  25 passed (25)
-frontend  |       Tests  199 passed (199)
-frontend  | All files          |   95.99 |    89.47 |   95.99 |    97.8 |
+backend   | ======================= 887 passed, 1 skipped in 26.21s ========================
+frontend  |  Test Files  26 passed (26)
+frontend  |       Tests  211 passed (211)
+frontend  | All files          |    95.9 |    89.92 |   96.04 |   97.72 |
 ```
 
 Para reproduzir localmente: `uv run pytest --cov=app` em `backend/` e
@@ -204,6 +205,7 @@ sempre que o comportamento podia ser automatizado.
 | #188 | As regras de alerta usavam a última leitura mesmo quando ela tinha dias, tratando uma estação que parou de transmitir como se estivesse no estado atual | A regra avalia só a janela que termina no instante da avaliação; sem leitura nas últimas 6 h, fica sem dados | `tests/dominio/test_alerta.py` (`test_cota_com_leitura_antiga_fica_sem_dados`, `test_chuva_que_parou_de_ser_transmitida_ha_dias_nao_gera_alerta`) |
 | #189 | Falta de dados encerrava o alerta ativo como se a situação tivesse normalizado | O alerta só é encerrado quando todas as regras de série observada têm dados recentes e estão normais | `tests/dominio/test_alerta.py` (`test_estacao_que_para_de_transmitir_mantem_o_alerta_ativo`, `test_alerta_so_encerra_quando_todas_as_regras_observadas_tem_dados`) |
 | PR #227 | Com "Perto de mim" esperando a posição, pedir as estações próximas de um local salvo era desfeito pela posição que chegava depois | Toda busca por proximidade cancela a localização pendente | `frontend/src/components/MapView.test.jsx` (`não deixa a posição pendente substituir a busca de um local salvo`) |
+| #244 | Estações do Cemaden sem leituras integradas apareciam como "Normal" e "sem leitura recente", e um grupo só delas no mapa parecia normal | O frontend lê `leituras_integradas` (`src/leituras.js`): selo "Sem leituras" com o provedor, sem pedir medições nem chuva do mês, marcador neutro no mapa e fora da cor dos grupos (#249) | `frontend/src/routes/StationDetailRoute.test.jsx` (`explica a estação sem leituras integradas e não pede medições`), `SelectedStationStatus.test.jsx`, `MapView.test.jsx` (`marca estações sem leituras integradas com um marcador neutro`, `agrupa os marcadores com a cor da estação mais grave do grupo`), `leituras.test.js` |
 
 O teste ponta a ponta na URL pública (#17, #115–#117) ainda não foi registrado; quando
 for feito, os bugs encontrados devem entrar nesta tabela.

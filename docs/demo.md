@@ -1,6 +1,6 @@
 # Roteiro de demonstração
 
-Este roteiro mostra o fluxo principal do TaPoo — **cidade com chuva intensa → situação
+Este roteiro mostra o fluxo principal do HyBRo — **cidade com chuva intensa → situação
 crítica → explicação → dados do rio** — com resultado garantido, usando a fonte
 simulada (issue #136). Ele não depende das credenciais nem da disponibilidade da ANA.
 
