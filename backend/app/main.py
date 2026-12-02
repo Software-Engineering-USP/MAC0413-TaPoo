@@ -55,7 +55,7 @@ def create_app(
             if app.state.agendador is not None:
                 await app.state.agendador.parar()
 
-    app = FastAPI(title="TaPoo API", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="HyBRo API", version="0.1.0", lifespan=lifespan)
     # Sem cookies: a sessão vai no cabeçalho `Authorization` (docs/decisoes.md, decisão 6),
     # então não há `allow_credentials`. O front e a API ficam em sites diferentes.
     app.add_middleware(

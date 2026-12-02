@@ -1,6 +1,6 @@
 """Regras de alerta e alertas (docs/diagramas-de-classe-ana.md, seção 4).
 
-A ANA não fornece cotas de alerta nem severidade: isso é regra do TaPoo, configurada
+A ANA não fornece cotas de alerta nem severidade: isso é regra do HyBRo, configurada
 por estação. Cada regra é uma estratégia (padrão Strategy) que avalia evidências
 coletadas e devolve uma `Severidade`; o `AvaliadorAlertas` combina as regras.
 """

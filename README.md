@@ -1,6 +1,6 @@
-# MAC0413---TaPoo
+# HyBRo
 
-Initial FastAPI + React scaffold for Tapoo project
+Initial FastAPI + React scaffold for HyBRo project
 
 ## Requirements
 

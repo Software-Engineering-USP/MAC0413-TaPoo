@@ -275,6 +275,6 @@ Exemplos com normais reais, em mm de chuva em 24 h (atenção / alerta / emergê
 **Consequências.**
 - (+) Toda estação telemétrica com pluviômetro passa a gerar alerta de chuva forte, inclusive as do Cemaden, cujas leituras chegam pela `FonteCemaden` (decisão 12).
 - (+) Os limites aparecem na página da estação com a origem ("Limites genéricos de chuva em 24 h, pelo clima local…").
-- (−) Os percentuais e os pisos são uma heurística do TaPoo, não um critério oficial. Estão em constantes (`PERCENTUAIS_CHUVA_PELO_CLIMA`, `PISOS_CHUVA_PELO_CLIMA_MM`) para serem ajustados.
+- (−) Os percentuais e os pisos são uma heurística do HyBRo, não um critério oficial. Estão em constantes (`PERCENTUAIS_CHUVA_PELO_CLIMA`, `PISOS_CHUVA_PELO_CLIMA_MM`) para serem ajustados.
 - (−) Alertas novos disparam avisos por email a quem tem local salvo perto da estação. Com a regra genérica, isso passa a acontecer em chuvas fortes de qualquer lugar com pluviômetro telemétrico.
 - (−) A normal vem da estação do INMET mais próxima, que na Amazônia pode estar a centenas de quilômetros.

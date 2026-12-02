@@ -570,7 +570,7 @@ def gerar_doc(openapi: dict[str, Any], respostas: dict[str, Any]) -> str:
         "<!-- Gerado por backend/scripts/gerar_contrato.py; não edite à mão. -->",
         "",
         (
-            "Formato das respostas da API do TaPoo, gerado a partir do `/openapi.json` e de "
+            "Formato das respostas da API do HyBRo, gerado a partir do `/openapi.json` e de "
             "chamadas reais à API com a `FonteFake` e o relógio fixo em "
             f"`{AGORA.isoformat()}`. Os mesmos exemplos, completos, estão em "
             "`frontend/src/mocks/`, para o front funcionar sem o backend."

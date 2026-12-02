@@ -472,7 +472,7 @@ export default function StationDetailRoute() {
           </h3>
           <p>{station.alerta.mensagem}</p>
           <p className="station-detail-muted">
-            Classificação calculada pelas regras configuradas no TaPoo; não é um
+            Classificação calculada pelas regras configuradas no HyBRo; não é um
             alerta oficial da Defesa Civil.
           </p>
           <p className="station-detail-muted">
@@ -572,7 +572,7 @@ export default function StationDetailRoute() {
         <h3>Limites cadastrados</h3>
         <p className="station-detail-muted">
           A ANA fornece medições, não estas cotas. Os limites são regras
-          configuradas no TaPoo e podem ser ilustrativos; confira sua fonte
+          configuradas no HyBRo e podem ser ilustrativos; confira sua fonte
           antes de usá-los para decisões de segurança.
         </p>
         {grandeza ? (

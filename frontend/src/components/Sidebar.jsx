@@ -56,6 +56,7 @@ export default function Sidebar({
               type="button"
               onClick={notificacoes.alternar}
               aria-pressed={notificacoes.ligadas}
+              data-notification-state={bell.state}
               className={`notification-toggle w-10 h-10 rounded-full flex items-center justify-center transition ${bell.className}`}
               title={bell.title}
               aria-label={bell.title}
@@ -90,12 +91,13 @@ export default function Sidebar({
         onEdit={onEditPlace}
         savedPlacesState={savedPlacesState}
       />
-      <div
+      <section
         id="dashboardSheet"
         className="dashboard-sheet min-h-0 flex-1 overflow-y-auto p-5"
+        aria-label="Informações e alertas"
       >
         {children}
-      </div>
+      </section>
     </aside>
   );
 }
@@ -105,6 +107,7 @@ function notificationButton(notificacoes) {
   if (notificacoes.permissao === "denied") {
     return {
       icon: "fa-solid fa-bell-slash",
+      state: "denied",
       className: "text-slate-300 hover:bg-slate-100",
       title:
         "Notificações bloqueadas no navegador. Libere nas configurações do site para receber alertas dos locais salvos.",
@@ -113,6 +116,7 @@ function notificationButton(notificacoes) {
   if (notificacoes.ligadas) {
     return {
       icon: "fa-solid fa-bell",
+      state: "active",
       className: "bg-sky-50 text-sky-600 hover:bg-sky-100",
       title:
         "Notificações ativas: avisamos quando um local salvo entrar em Alerta ou Emergência. Clique para desativar.",
@@ -120,6 +124,7 @@ function notificationButton(notificacoes) {
   }
   return {
     icon: "fa-regular fa-bell",
+    state: "inactive",
     className: "text-slate-400 hover:bg-slate-100 hover:text-slate-600",
     title:
       "Ativar notificações quando um local salvo entrar em Alerta ou Emergência",

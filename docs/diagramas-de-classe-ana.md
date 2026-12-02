@@ -1,4 +1,4 @@
-# TaPoo — Diagramas de classe (integração com a API da ANA)
+# HyBRo — Diagramas de classe (integração com a API da ANA)
 
 Guia para a criação das classes e da arquitetura do backend. Os diagramas são
 uma **proposta** — o código atual ainda é só a estrutura inicial (`backend/app/main.py`).
@@ -233,7 +233,7 @@ classDiagram
 
 ## 4. Domínio — monitoramento e alertas
 
-A ANA **não** fornece cotas de alerta/inundação nem severidade: isso é regra do TaPoo,
+A ANA **não** fornece cotas de alerta/inundação nem severidade: isso é regra do HyBRo,
 configurada por estação. As regras usam o padrão **Strategy**.
 
 ```mermaid
