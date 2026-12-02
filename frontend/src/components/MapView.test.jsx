@@ -82,11 +82,6 @@ vi.mock("leaflet", () => ({
     tileLayer: vi.fn(() => ({ addTo: vi.fn() })),
     layerGroup: group,
     markerClusterGroup,
-    polyline: vi.fn(() => ({
-      addTo: vi.fn(() => ({
-        bindTooltip: vi.fn(() => ({ bindPopup: vi.fn() })),
-      })),
-    })),
     marker,
     circleMarker,
     circle,
@@ -112,8 +107,9 @@ function estadoLocalizacao(overrides = {}) {
   };
 }
 
-const NEARBY = 2;
-const USER_LOCATION = 3;
+// Ordem de criação das camadas no MapView: áreas de alerta, próximas, localização.
+const NEARBY = 1;
+const USER_LOCATION = 2;
 
 const {
   listarAlertasAtivos,

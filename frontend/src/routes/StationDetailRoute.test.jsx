@@ -107,6 +107,9 @@ describe("StationDetailRoute", () => {
     expect(document.querySelector(".station-chart-wrap")).toBeInTheDocument();
     expect(screen.getByText("420 cm")).toBeInTheDocument();
     expect(screen.getByText("Cotas do rio")).toBeInTheDocument();
+    expect(
+      screen.getByText(/A ANA fornece medições, não estas cotas/),
+    ).toBeInTheDocument();
     expect(screen.getByText("Chuva mensal da estação 123")).toBeInTheDocument();
     expect(screen.getByText(/Dados reais/)).toBeInTheDocument();
 

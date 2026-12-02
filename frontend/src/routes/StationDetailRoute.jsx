@@ -545,15 +545,6 @@ export default function StationDetailRoute() {
         )}
       </article>
 
-      <article className="station-detail-card">
-        <h3>Previsão hidrológica</h3>
-        <p className="station-detail-empty">
-          A previsão de chuva pode ser considerada pelas regras de alerta e
-          aparecerá nos fatores quando contribuir para um alerta. A série
-          horária de previsão ainda não é exibida nesta tela.
-        </p>
-      </article>
-
       <CivilDefenseWarning />
     </section>
   );
