@@ -475,15 +475,25 @@ classDiagram
       +listar_estacoes(filtro: FiltroEstacoes) list~Estacao~
       +buscar_medicoes(codigo: int, periodo: Periodo, alteradas_desde: datetime) list~Medicao~
       +provedores_de_leituras frozenset~ProvedorLeituras~
+      +janela_maxima_da_coleta(codigo: int) timedelta
     }
     class FonteRoteada {
       +listar_estacoes(filtro) list~Estacao~
       +buscar_medicoes(codigo, periodo, alteradas_desde) list~Medicao~
       +fonte_das_leituras(codigo: int) FonteDadosHidrologicos
+      +janela_maxima_da_coleta(codigo: int) timedelta
     }
     class FonteAna {
       +listar_estacoes(filtro) list~Estacao~
       +buscar_medicoes(codigo, periodo, alteradas_desde) list~Medicao~
+    }
+    class FonteCemaden {
+      +buscar_medicoes(codigo, periodo, alteradas_desde) list~MedicaoChuva~
+      +codigo_cemaden(estacao: Estacao) str
+      +janela_maxima_da_coleta(codigo: int) timedelta
+    }
+    class LimiteDeRequisicoes {
+      +aguardar()
     }
     class EstacaoRepositorio {
       <<interface>>
@@ -594,6 +604,9 @@ classDiagram
 
     FonteDadosHidrologicos <|.. FonteAna
     FonteDadosHidrologicos <|.. FonteRoteada
+    FonteDadosHidrologicos <|.. FonteCemaden
+    FonteCemaden --> EstacaoRepositorio : código adicional da ANA
+    FonteCemaden --> LimiteDeRequisicoes : 12 por minuto
     FonteRoteada o-- "1..*" FonteDadosHidrologicos : inventário e leituras por provedor
     FonteRoteada --> EstacaoRepositorio : provedor da estação
     FonteAna --> InventarioAna

@@ -52,6 +52,7 @@ from app.configuracao import (
     base_url_ana,
     configuracao_email,
     credenciais_ana,
+    credenciais_cemaden,
     duracao_sessao,
     intervalo_entre_avisos,
     limite_de_locais,
@@ -68,6 +69,7 @@ from app.dominio.tempo import agora_utc
 from app.dominio.usuario import Usuario
 from app.infra.agendador import AgendadorColeta
 from app.infra.fontes.ana import FonteAna
+from app.infra.fontes.cemaden import FonteCemaden
 from app.infra.fontes.openmeteo import FonteOpenMeteo
 from app.infra.fontes.simulada import (
     ARQUIVO_CENARIO,
@@ -169,15 +171,25 @@ def criar_fonte(relogio: Callable[[], datetime] = agora_utc) -> FonteDadosHidrol
 
 
 def fontes_de_leituras(
-    fonte: FonteDadosHidrologicos,
+    fonte: FonteDadosHidrologicos, estacoes: EstacaoRepositorio
 ) -> dict[ProvedorLeituras, FonteDadosHidrologicos]:
     """Que fonte busca as leituras de cada provedor (#242).
 
-    A fonte do inventário atende os provedores que ela declara. Um provedor novo (como
-    o Cemaden, #245) entra aqui como mais uma entrada; provedor sem entrada fica como
-    "leituras não integradas".
+    A fonte do inventário atende os provedores que ela declara. Com inventário real e
+    `CEMADEN_EMAIL`/`CEMADEN_SENHA`, o Cemaden ganha a sua fonte (#245). Provedor sem
+    entrada fica como "leituras não integradas".
     """
-    return dict.fromkeys(fonte.provedores_de_leituras, fonte)
+    fontes: dict[ProvedorLeituras, FonteDadosHidrologicos] = dict.fromkeys(
+        fonte.provedores_de_leituras, fonte
+    )
+    credencial = credenciais_cemaden()
+    if (
+        credencial is not None
+        and fonte.origem_dados is OrigemDados.REAL
+        and ProvedorLeituras.CEMADEN not in fontes
+    ):
+        fontes[ProvedorLeituras.CEMADEN] = FonteCemaden(*credencial, estacoes)
+    return fontes
 
 
 def regras_do_arquivo() -> list[RegraAlerta] | None:
@@ -300,7 +312,9 @@ def montar_container(
     if fonte.origem_dados is OrigemDados.REAL:
         repositorios.estacoes.remover_varias(CODIGOS_ESTACOES_SIMULADAS)
     # O inventário segue direto da fonte; as leituras passam pelo provedor da estação.
-    leituras = FonteRoteada(fonte, fontes_de_leituras(fonte), repositorios.estacoes)
+    leituras = FonteRoteada(
+        fonte, fontes_de_leituras(fonte, repositorios.estacoes), repositorios.estacoes
+    )
     normais = normais or NormaisInmet()
     # Com dados reais, estação sem regra de chuva ganha a genérica pelo clima local. O
     # cenário de demonstração já traz as regras dele.
