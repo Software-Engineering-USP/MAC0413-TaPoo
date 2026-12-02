@@ -11,7 +11,9 @@ export default function useMapFullscreen(mapRef) {
     }
 
     const closeOnEscape = (event) => {
-      if (event.key === "Escape") setIsFullscreen(false);
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        setIsFullscreen(false);
+      }
     };
     const resizeMap = window.setTimeout(
       () => mapRef.current?.invalidateSize(),

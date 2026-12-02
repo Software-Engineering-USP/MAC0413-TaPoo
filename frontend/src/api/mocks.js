@@ -51,6 +51,16 @@ function validationError(message) {
   return new ApiError(message, 422);
 }
 
+// Como a API: estação cujo provedor não está integrado responde 409 nas leituras.
+function throwIfReadingsNotIntegrated(station) {
+  if (station.leituras_integradas === false) {
+    throw new ApiError(
+      `As leituras da estação ${station.codigo} vêm do ${station.provedor_leituras}, que ainda não está integrado.`,
+      409,
+    );
+  }
+}
+
 export function mockHealth({ signal } = {}) {
   return mockResult(signal, () => ({ status: "ok" }));
 }
@@ -155,6 +165,7 @@ export function mockGetMonthlyRain(codigo, { signal } = {}) {
   return mockResult(signal, () => {
     const station = mockStations.find((item) => item.codigo === Number(codigo));
     if (!station) throw notFound(`Estação ${codigo} não encontrada.`);
+    throwIfReadingsNotIntegrated(station);
     if (!station.grandezas.includes("CHUVA")) {
       throw validationError(`A estação ${codigo} não mede chuva.`);
     }
@@ -261,6 +272,7 @@ export function mockListStationMeasurements(
   return mockResult(signal, () => {
     const station = mockStations.find((item) => item.codigo === Number(codigo));
     if (!station) throw notFound(`Estação ${codigo} não encontrada.`);
+    throwIfReadingsNotIntegrated(station);
     const unit = units[grandeza];
     if (!unit || !station.grandezas.includes(grandeza)) {
       throw validationError(

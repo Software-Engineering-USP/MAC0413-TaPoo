@@ -155,10 +155,29 @@ describe("API simulada", () => {
     expect(situation.estacoes.map((station) => station.severidade)).toEqual([
       "ALERTA",
       "ATENCAO",
+      "NORMAL",
     ]);
+    // A estação do Cemaden entra no município, mas sem leituras integradas.
+    expect(situation.estacoes.at(-1)).toMatchObject({
+      provedor_leituras: "CEMADEN",
+      leituras_integradas: false,
+    });
     await expect(
       mockGetMunicipalitySituation("ZZ", "Cidade inexistente"),
     ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("responde 409 nas leituras de estação sem provedor integrado", async () => {
+    const semLeituras = estacoesSimuladas.find(
+      (station) => station.leituras_integradas === false,
+    );
+    expect(semLeituras).toMatchObject({ provedor_leituras: "CEMADEN" });
+    await expect(
+      mockListStationMeasurements(semLeituras.codigo, { grandeza: "CHUVA" }),
+    ).rejects.toMatchObject({ status: 409 });
+    await expect(mockGetMonthlyRain(semLeituras.codigo)).rejects.toMatchObject({
+      status: 409,
+    });
   });
 
   it("retorna alertas ativos e valida histórico e limite", async () => {

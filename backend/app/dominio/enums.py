@@ -61,7 +61,7 @@ class NivelConsistencia(StrEnum):
 
 
 class Severidade(StrEnum):
-    """Classificação normalizada do TaPoo; ordenável de NORMAL a EMERGENCIA."""
+    """Classificação normalizada do HyBRo; ordenável de NORMAL a EMERGENCIA."""
 
     NORMAL = "NORMAL"
     ATENCAO = "ATENCAO"

@@ -82,11 +82,6 @@ vi.mock("leaflet", () => ({
     tileLayer: vi.fn(() => ({ addTo: vi.fn() })),
     layerGroup: group,
     markerClusterGroup,
-    polyline: vi.fn(() => ({
-      addTo: vi.fn(() => ({
-        bindTooltip: vi.fn(() => ({ bindPopup: vi.fn() })),
-      })),
-    })),
     marker,
     circleMarker,
     circle,
@@ -112,8 +107,9 @@ function estadoLocalizacao(overrides = {}) {
   };
 }
 
-const NEARBY = 2;
-const USER_LOCATION = 3;
+// Ordem de criação das camadas no MapView: áreas de alerta, próximas, localização.
+const NEARBY = 1;
+const USER_LOCATION = 2;
 
 const {
   listarAlertasAtivos,
@@ -194,11 +190,152 @@ describe("MapView", () => {
     expect(map.remove).toHaveBeenCalledOnce();
   });
 
-  it("pede ao usuário uma consulta com pelo menos dois caracteres", () => {
+  it("mantém os marcadores quando a busca tem menos de dois caracteres", async () => {
+    listarEstacoes.mockResolvedValue([
+      { codigo: 1, latitude: -23.5, longitude: -46.6 },
+    ]);
     setup({ searchQuery: "a" });
+    await waitFor(() => expect(layer.addLayers).toHaveBeenCalledOnce());
+    layer.clearLayers.mockClear();
+
     fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
     expect(
       screen.getByText("Informe ao menos 2 caracteres para pesquisar."),
+    ).toBeInTheDocument();
+    expect(layer.clearLayers).not.toHaveBeenCalled();
+  });
+
+  it("abre a tela cheia, move a busca para o mapa e fecha com Escape", async () => {
+    const { searchSlot } = setupDesktop();
+    const main = screen.getByRole("main");
+
+    expect(searchSlot.querySelector(".map-search-controls")).not.toBeNull();
+    map.invalidateSize.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Expandir mapa" }));
+
+    expect(main).toHaveClass("map-fullscreen");
+    expect(main.querySelector(".map-search-controls")).not.toBeNull();
+    expect(searchSlot.querySelector(".map-search-controls")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Sair da tela cheia do mapa" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(map.invalidateSize).toHaveBeenCalledTimes(1));
+
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(main).toHaveClass("map-fullscreen");
+
+    const preventedEscape = new KeyboardEvent("keydown", {
+      key: "Escape",
+      bubbles: true,
+      cancelable: true,
+    });
+    preventedEscape.preventDefault();
+    fireEvent(window, preventedEscape);
+    expect(main).toHaveClass("map-fullscreen");
+
+    map.invalidateSize.mockClear();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(main).not.toHaveClass("map-fullscreen");
+    expect(searchSlot.querySelector(".map-search-controls")).not.toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Expandir mapa" }),
+    ).toHaveAttribute("aria-pressed", "false");
+    await waitFor(() => expect(map.invalidateSize).toHaveBeenCalledTimes(1));
+
+    map.invalidateSize.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Expandir mapa" }));
+    await waitFor(() => expect(map.invalidateSize).toHaveBeenCalledTimes(1));
+    map.invalidateSize.mockClear();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Sair da tela cheia do mapa" }),
+    );
+    expect(main).not.toHaveClass("map-fullscreen");
+    await waitFor(() => expect(map.invalidateSize).toHaveBeenCalledTimes(1));
+  });
+
+  it("encontra locais salvos sem diferenciar acentos", async () => {
+    listarEstacoes.mockResolvedValue([]);
+    const { props } = setupDesktop({
+      searchQuery: "Sao",
+      savedPlaces: [{ name: "São Paulo", center: [-23.5, -46.6], zoom: 12 }],
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+
+    expect(props.onSearch).toHaveBeenCalledOnce();
+    expect(
+      await screen.findByText("Mapa centralizado em “São Paulo”."),
+    ).toBeInTheDocument();
+  });
+
+  it("preserva marcadores ao centralizar um local salvo", async () => {
+    listarEstacoes.mockResolvedValue([
+      { codigo: 1, latitude: -23.5, longitude: -46.6 },
+    ]);
+    const { props } = setupDesktop({
+      searchQuery: "Casa",
+      savedPlaces: [{ name: "Casa", center: [-23.5, -46.6], zoom: 12 }],
+    });
+    await waitFor(() => expect(layer.addLayers).toHaveBeenCalledOnce());
+    layer.clearLayers.mockClear();
+
+    fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+
+    expect(props.onSearch).toHaveBeenCalledOnce();
+    expect(layer.clearLayers).not.toHaveBeenCalled();
+  });
+
+  it("busca estações quando o trecho também corresponde a vários locais salvos", async () => {
+    listarEstacoes.mockResolvedValue([
+      { codigo: 1, latitude: -23.5, longitude: -46.6 },
+    ]);
+    const { props } = setupDesktop({
+      searchQuery: "Casa",
+      savedPlaces: [
+        { name: "Casa de campo", center: [-23.5, -46.6] },
+        { name: "Casa da praia", center: [-22.9, -43.2] },
+      ],
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+
+    await waitFor(() =>
+      expect(listarEstacoes).toHaveBeenLastCalledWith(
+        expect.objectContaining({ texto: "Casa", uf: "SP" }),
+      ),
+    );
+    expect(
+      await screen.findByText(/Há mais de um local salvo com esse trecho/),
+    ).toBeInTheDocument();
+    expect(props.onSearch).not.toHaveBeenCalled();
+  });
+
+  it("esconde o sucesso no mapa mobile e o mostra em tela cheia", async () => {
+    listarEstacoes.mockResolvedValue([
+      { codigo: 1, latitude: -23.5, longitude: -46.6 },
+    ]);
+    setup();
+    const feedback =
+      "1 estação encontrada em SP. Selecione um marcador para ver os detalhes.";
+    await waitFor(() => expect(layer.addLayers).toHaveBeenCalledOnce());
+    expect(screen.queryByText(feedback)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Expandir mapa" }));
+    expect(await screen.findByText(feedback)).toBeInTheDocument();
+  });
+
+  it("mantém o resultado de sucesso visível quando a busca sai da barra lateral", async () => {
+    const { searchSlot } = setupDesktop({
+      searchQuery: "Casa",
+      savedPlaces: [{ name: "Casa", center: [-23.5, -46.6], zoom: 12 }],
+    });
+    expect(searchSlot.querySelector(".map-search-controls")).not.toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Expandir mapa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+
+    expect(
+      await screen.findByText("Mapa centralizado em “Casa”."),
     ).toBeInTheDocument();
   });
 
@@ -480,6 +617,43 @@ describe("MapView", () => {
     setup();
     await waitFor(() => expect(circle).toHaveBeenCalledTimes(2));
   });
+  it("marca estações sem leituras integradas com um marcador neutro", async () => {
+    listarEstacoes.mockResolvedValue([
+      {
+        codigo: 1,
+        nome: "Estação ANA",
+        latitude: -23.5,
+        longitude: -46.6,
+        severidade: "NORMAL",
+        provedor_leituras: "ANA",
+        leituras_integradas: true,
+      },
+      {
+        codigo: 2,
+        nome: "SÃO PAULO_Pinheiros",
+        latitude: -23.56,
+        longitude: -46.7,
+        severidade: "NORMAL",
+        severidade_rotulo: "Normal",
+        provedor_leituras: "CEMADEN",
+        leituras_integradas: false,
+      },
+    ]);
+    setupDesktop();
+    await waitFor(() => expect(marker).toHaveBeenCalledTimes(2));
+
+    const [, ana] = marker.mock.calls[0];
+    const [, cemaden] = marker.mock.calls[1];
+    expect(ana.icon.className).toContain("station-marker-normal");
+    expect(cemaden.icon.className).toContain("station-marker-sem-leituras");
+    expect(cemaden.title).toBe(
+      "SÃO PAULO_Pinheiros — Leituras ainda não integradas (Cemaden)",
+    );
+    // Os grupos ignoram a estação sem leituras ao calcular a severidade.
+    expect(ana.integradas).toBe(true);
+    expect(cemaden.integradas).toBe(false);
+  });
+
   it("exibe todas as estações da UF, sem amostragem", async () => {
     const stations = Array.from({ length: 250 }, (_, index) => ({
       codigo: index + 1,
@@ -532,6 +706,7 @@ describe("MapView", () => {
   });
 
   it("agrupa os marcadores com a cor da estação mais grave do grupo", () => {
+    const SEM_LEITURAS = Symbol("sem leituras");
     setup();
     expect(markerClusterGroup).toHaveBeenCalledOnce();
     const options = markerClusterGroup.mock.calls[0][0];
@@ -544,7 +719,11 @@ describe("MapView", () => {
 
     const cluster = (severities, count = severities.length) => ({
       getAllChildMarkers: () =>
-        severities.map((severity) => ({ options: { severity } })),
+        severities.map((severity) =>
+          severity === SEM_LEITURAS
+            ? { options: { severity: "NORMAL", integradas: false } }
+            : { options: { severity } },
+        ),
       getChildCount: () => count,
     });
 
@@ -566,6 +745,20 @@ describe("MapView", () => {
     );
     expect(semSituacao.className).toContain("station-marker-normal");
     expect(semSituacao.iconSize).toEqual([46, 46]);
+
+    // Estações sem leituras integradas não entram na severidade do grupo.
+    const misto = options.iconCreateFunction(
+      cluster([SEM_LEITURAS, "ATENCAO", SEM_LEITURAS]),
+    );
+    expect(misto.className).toContain("station-marker-atencao");
+
+    // Grupo só de estações sem leituras: situação desconhecida, estilo neutro.
+    const semLeituras = options.iconCreateFunction(
+      cluster([SEM_LEITURAS, SEM_LEITURAS]),
+    );
+    expect(semLeituras.className).toContain("station-marker-sem-leituras");
+    expect(semLeituras.className).not.toContain("station-marker-normal");
+    expect(semLeituras.html).toBe("<span>2</span>");
   });
 
   it("limpa a busca por proximidade ao trocar de UF, mas mantém a posição", () => {

@@ -13,15 +13,8 @@ import useNotificacoes from "./hooks/useNotificacoes";
 import useSituacaoLocais from "./hooks/useSituacaoLocais";
 import useLocaisSalvos from "./hooks/useLocaisSalvos";
 import useSessao from "./hooks/useSessao";
+import { findSavedPlaceMatch } from "./mapSearch";
 import { RAIO_LOCAL_KM, raioDoLocal } from "./situacaoLocal";
-
-function normalizePlaceName(value) {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLocaleLowerCase("pt-BR")
-    .trim();
-}
 
 function labelAcaoConta(account, sessionStatus) {
   if (account) return account.nome.split(" ")[0];
@@ -272,22 +265,13 @@ export default function App() {
   const searchSavedPlaces = (event) => {
     event.preventDefault();
     const input = searchInputRef.current;
-    const query = normalizePlaceName(searchQuery);
-    if (!input || !query) return;
-
-    const matches = savedPlaces.filter((item) =>
-      normalizePlaceName(item.name).includes(query),
-    );
-    const exactMatches = matches.filter(
-      (item) => normalizePlaceName(item.name) === query,
-    );
-    const place =
-      (exactMatches.length === 1 && exactMatches[0]) ||
-      (exactMatches.length === 0 && matches.length === 1 ? matches[0] : null);
+    // Busca vazia não faz nada, como antes (sem aviso de "não encontrado").
+    if (!input || !searchQuery.trim()) return;
+    const { place, ambiguous } = findSavedPlaceMatch(searchQuery, savedPlaces);
 
     if (!place) {
       input.setCustomValidity(
-        matches.length > 1
+        ambiguous
           ? "Há mais de um local salvo com esse trecho. Digite o nome completo ou escolha um na lista."
           : "Local salvo não encontrado.",
       );

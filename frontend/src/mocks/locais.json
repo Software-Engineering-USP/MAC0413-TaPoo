@@ -10,7 +10,7 @@
     "situacao": {
       "severidade": "ALERTA",
       "severidade_rotulo": "Alerta",
-      "quantidade_estacoes": 2,
+      "quantidade_estacoes": 3,
       "estacoes": [
         {
           "codigo": 90000001,
@@ -89,6 +89,27 @@
             "encerrado_em": null
           },
           "distancia_km": 7.82
+        },
+        {
+          "codigo": 2346728,
+          "nome": "SÃO PAULO_Pinheiros",
+          "tipo": "PLUVIOMETRICA",
+          "latitude": -23.5631,
+          "longitude": -46.7024,
+          "uf": "SP",
+          "municipio": "São Paulo",
+          "rio": null,
+          "operando": true,
+          "telemetrica": true,
+          "provedor_leituras": "CEMADEN",
+          "leituras_integradas": false,
+          "grandezas": [
+            "CHUVA"
+          ],
+          "severidade": "NORMAL",
+          "severidade_rotulo": "Normal",
+          "alerta": null,
+          "distancia_km": 7.52
         }
       ]
     }

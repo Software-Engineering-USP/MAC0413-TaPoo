@@ -2,7 +2,7 @@
 
 <!-- Gerado por backend/scripts/gerar_contrato.py; não edite à mão. -->
 
-Formato das respostas da API do TaPoo, gerado a partir do `/openapi.json` e de chamadas reais à API com a `FonteFake` e o relógio fixo em `2026-01-10T12:00:00+00:00`. Os mesmos exemplos, completos, estão em `frontend/src/mocks/`, para o front funcionar sem o backend.
+Formato das respostas da API do HyBRo, gerado a partir do `/openapi.json` e de chamadas reais à API com a `FonteFake` e o relógio fixo em `2026-01-10T12:00:00+00:00`. Os mesmos exemplos, completos, estão em `frontend/src/mocks/`, para o front funcionar sem o backend.
 
 Para regerar depois de mudar uma rota ou `backend/app/api/schemas.py`:
 
@@ -21,6 +21,8 @@ Datas estão em ISO 8601 com fuso (UTC). Os `id` nos exemplos são fixos e o tok
 | `estacoes-busca.json` | `GET /estacoes?q=tiete` | 200 | Busca por nome, município ou rio. |
 | `estacoes-proximas.json` | `GET /estacoes/proximas?lat=-23.55&lon=-46.63&raio_km=100` | 200 | Estações num raio, da mais próxima para a mais distante. |
 | `estacao.json` | `GET /estacoes/90000001` | 200 | Detalhe de uma estação em alerta. |
+| `estacao-sem-leituras.json` | `GET /estacoes/2346728` | 200 | Estação do Cemaden: o app ainda não busca as leituras dela (`leituras_integradas: false`). |
+| `erro-409-leituras.json` | `GET /estacoes/2346728/medicoes?grandeza=CHUVA` | 409 | Leituras de uma estação cujo provedor ainda não está integrado. |
 | `medicoes-nivel.json` | `GET /estacoes/90000001/medicoes?grandeza=NIVEL` | 200 | Série de nível das últimas 24 h (padrão). |
 | `medicoes-chuva.json` | `GET /estacoes/90000004/medicoes?grandeza=CHUVA` | 200 | Série de chuva das últimas 24 h. |
 | `chuva-mensal.json` | `GET /estacoes/90000004/chuva-mensal` | 200 | Chuva do mês corrente comparada à normal do INMET mais próxima. |
@@ -79,42 +81,24 @@ Exemplo: `GET /estacoes`. Todas as estações, com a situação de cada uma. Res
 ```json
 [
   {
-    "codigo": 90000001,
-    "nome": "Rio Tietê - São Paulo (exemplo)",
-    "tipo": "FLUVIOMETRICA",
-    "latitude": -23.52,
-    "longitude": -46.63,
+    "codigo": 2346728,
+    "nome": "SÃO PAULO_Pinheiros",
+    "tipo": "PLUVIOMETRICA",
+    "latitude": -23.5631,
+    "longitude": -46.7024,
     "uf": "SP",
     "municipio": "São Paulo",
-    "rio": "Rio Tietê",
+    "rio": null,
     "operando": true,
     "telemetrica": true,
-    "provedor_leituras": "ANA",
-    "leituras_integradas": true,
+    "provedor_leituras": "CEMADEN",
+    "leituras_integradas": false,
     "grandezas": [
-      "CHUVA",
-      "NIVEL",
-      "VAZAO"
+      "CHUVA"
     ],
-    "severidade": "ALERTA",
-    "severidade_rotulo": "Alerta",
-    "alerta": {
-      "id": "00000000-0000-0000-0000-000000000001",
-      "codigo_estacao": 90000001,
-      "severidade": "ALERTA",
-      "severidade_rotulo": "Alerta",
-      "status": "ATIVO",
-      "mensagem": "Rio acima da cota de alerta (440 cm, limite 400 cm)",
-      "fatores": [
-        {
-          "descricao": "Rio acima da cota de alerta (440 cm, limite 400 cm)",
-          "severidade": "ALERTA",
-          "severidade_rotulo": "Alerta"
-        }
-      ],
-      "emitido_em": "2026-01-10T12:00:00Z",
-      "encerrado_em": null
-    }
+    "severidade": "NORMAL",
+    "severidade_rotulo": "Normal",
+    "alerta": null
   }
 ]
 ```
@@ -268,6 +252,31 @@ Exemplo: `GET /estacoes/90000001`. Detalhe de uma estação em alerta. Resposta 
     "emitido_em": "2026-01-10T12:00:00Z",
     "encerrado_em": null
   }
+}
+```
+
+Exemplo: `GET /estacoes/2346728`. Estação do Cemaden: o app ainda não busca as leituras dela (`leituras_integradas: false`). Resposta completa em `frontend/src/mocks/estacao-sem-leituras.json`; trecho:
+
+```json
+{
+  "codigo": 2346728,
+  "nome": "SÃO PAULO_Pinheiros",
+  "tipo": "PLUVIOMETRICA",
+  "latitude": -23.5631,
+  "longitude": -46.7024,
+  "uf": "SP",
+  "municipio": "São Paulo",
+  "rio": null,
+  "operando": true,
+  "telemetrica": true,
+  "provedor_leituras": "CEMADEN",
+  "leituras_integradas": false,
+  "grandezas": [
+    "CHUVA"
+  ],
+  "severidade": "NORMAL",
+  "severidade_rotulo": "Normal",
+  "alerta": null
 }
 ```
 
@@ -673,7 +682,7 @@ Exemplo: `GET /me/locais`. Locais da conta, cada um com a sua situação. Respos
     "situacao": {
       "severidade": "ALERTA",
       "severidade_rotulo": "Alerta",
-      "quantidade_estacoes": 2,
+      "quantidade_estacoes": 3,
       "estacoes": [
         {
           "codigo": 90000001,
@@ -756,7 +765,7 @@ Salva um local e devolve a situação das estações no raio. Resposta completa 
   "situacao": {
     "severidade": "ALERTA",
     "severidade_rotulo": "Alerta",
-    "quantidade_estacoes": 2,
+    "quantidade_estacoes": 3,
     "estacoes": [
       {
         "codigo": 90000001,
@@ -981,6 +990,14 @@ Toda resposta de erro tem o formato `{"detail": "<mensagem>"}` (`app/api/erros.p
 | 409 | O pedido colide com dados que já existem, como um email já cadastrado (`Conflito`). |
 | 422 | Parâmetro inválido ou dado que viola o domínio (`DadoInvalido`). |
 | 503 | Fonte externa (ANA) indisponível; vem com o cabeçalho `Retry-After`. |
+
+Exemplo 409: `GET /estacoes/2346728/medicoes?grandeza=CHUVA`. Leituras de uma estação cujo provedor ainda não está integrado. (`frontend/src/mocks/erro-409-leituras.json`):
+
+```json
+{
+  "detail": "as leituras da estação 2346728 vêm do CEMADEN, que ainda não está integrado"
+}
+```
 
 Exemplo 404: `GET /estacoes/1`. Recurso inexistente. (`frontend/src/mocks/erro-404.json`):
 

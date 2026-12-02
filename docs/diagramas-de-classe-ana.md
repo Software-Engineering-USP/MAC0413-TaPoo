@@ -1,4 +1,4 @@
-# TaPoo — Diagramas de classe (integração com a API da ANA)
+# HyBRo — Diagramas de classe (integração com a API da ANA)
 
 > **Proposta anterior à implementação**, mantida como registro do raciocínio. O código
 > seguiu a mesma arquitetura em camadas, mas nomes e classes mudaram (por exemplo, não
@@ -238,7 +238,7 @@ classDiagram
 
 ## 4. Domínio — monitoramento e alertas
 
-A ANA **não** fornece cotas de alerta/inundação nem severidade: isso é regra do TaPoo,
+A ANA **não** fornece cotas de alerta/inundação nem severidade: isso é regra do HyBRo,
 configurada por estação. As regras usam o padrão **Strategy**.
 
 ```mermaid
