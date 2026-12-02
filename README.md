@@ -111,6 +111,9 @@ Os nove itens exigidos pelo enunciado da disciplina, cada um com onde encontrá-
 | 8 | Relatório dos testes de software | [`docs/relatorio-testes.md`](docs/relatorio-testes.md): estratégia, ferramentas, cobertura com evidência do CI, escopo, bugs corrigidos e roteiro manual |
 | 9 | Relatório dos conceitos de POO | [`docs/relatorio-poo.md`, "Conceitos de POO"](docs/relatorio-poo.md#conceitos-de-programação-orientada-a-objetos): abstração, encapsulamento, herança, polimorfismo e onde não foram aplicados de propósito |
 
+Os itens 3 a 9 também estão em PDF, um por item, em [`docs/entrega/`](docs/entrega)
+(gerados a partir destes arquivos Markdown, com os diagramas desenhados).
+
 Documentos de apoio: [`docs/decisoes.md`](docs/decisoes.md) (decisões de modelagem),
 [`docs/apis.md`](docs/apis.md) (fontes de dados) e [`docs/demo.md`](docs/demo.md)
 (roteiro de demonstração).
