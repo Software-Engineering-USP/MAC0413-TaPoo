@@ -129,7 +129,7 @@ export default function DashboardContent({
                 rel="noopener noreferrer"
                 className="text-sky-700 underline decoration-sky-300 underline-offset-2 hover:text-sky-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
               >
-                Ministério da Saúde — Enchentes
+                Ministério da Saúde - Enchentes
               </a>
             </li>
             <li>
@@ -139,7 +139,7 @@ export default function DashboardContent({
                 rel="noopener noreferrer"
                 className="text-sky-700 underline decoration-sky-300 underline-offset-2 hover:text-sky-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
               >
-                Ministério da Saúde — Cuidados com a leptospirose
+                Ministério da Saúde - Cuidados com a leptospirose
               </a>
             </li>
             <li>
@@ -149,7 +149,7 @@ export default function DashboardContent({
                 rel="noopener noreferrer"
                 className="text-sky-700 underline decoration-sky-300 underline-offset-2 hover:text-sky-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
               >
-                Ministério da Saúde — Cuidados com a água
+                Ministério da Saúde - Cuidados com a água
               </a>
             </li>
           </ul>

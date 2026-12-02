@@ -679,7 +679,7 @@ describe("MapView", () => {
     expect(ana.icon.className).toContain("station-marker-normal");
     expect(cemaden.icon.className).toContain("station-marker-sem-leituras");
     expect(cemaden.title).toBe(
-      "SÃO PAULO_Pinheiros — Leituras ainda não integradas (Cemaden)",
+      "SÃO PAULO_Pinheiros - Leituras ainda não integradas (Cemaden)",
     );
     // Os grupos ignoram a estação sem leituras ao calcular a severidade.
     expect(ana.integradas).toBe(true);

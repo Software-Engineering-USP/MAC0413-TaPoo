@@ -1,4 +1,4 @@
-"""Normais Climatológicas do INMET (1991–2020) lidas de um JSON versionado.
+"""Normais Climatológicas do INMET (1991-2020) lidas de um JSON versionado.
 
 O arquivo é gerado por `scripts/importar_normais_inmet.py` a partir das planilhas
 oficiais; a aplicação não depende do portal do INMET em tempo de execução.

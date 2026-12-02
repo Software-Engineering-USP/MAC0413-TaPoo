@@ -300,14 +300,14 @@ export function listarLocaisConta(token) {
     : mockListarLocais(token);
 }
 
-/** POST /me/locais — `{ rotulo, latitude, longitude, raio_km }` */
+/** POST /me/locais - `{ rotulo, latitude, longitude, raio_km }` */
 export function criarLocalConta(token, local) {
   return usaApiReal
     ? sendJson("/me/locais", { method: "POST", body: local, token })
     : mockCriarLocal(token, local);
 }
 
-/** PATCH /me/locais/{id} — só os campos enviados mudam. */
+/** PATCH /me/locais/{id} - só os campos enviados mudam. */
 export function atualizarLocalConta(token, id, alteracoes) {
   const caminho = `/me/locais/${encodeURIComponent(id)}`;
   return usaApiReal

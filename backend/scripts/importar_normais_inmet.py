@@ -1,4 +1,4 @@
-"""Converte as planilhas das Normais Climatológicas do INMET (1991–2020) no JSON da API.
+"""Converte as planilhas das Normais Climatológicas do INMET (1991-2020) no JSON da API.
 
 Fonte: https://portal.inmet.gov.br/normais, seção "Normais Climatológicas 1991-2020":
 - Normal-Climatologica-PREC.xlsx (precipitação acumulada mensal, mm)
@@ -21,7 +21,7 @@ DESTINO = (
     Path(__file__).resolve().parents[1]
     / "app/infra/normais/dados/inmet-1991-2020-precipitacao.json"
 )
-FONTE = "INMET — Normais Climatológicas do Brasil 1991–2020, precipitação acumulada mensal"
+FONTE = "INMET - Normais Climatológicas do Brasil 1991-2020, precipitação acumulada mensal"
 
 
 def _linhas(caminho: str) -> list[tuple[Any, ...]]:

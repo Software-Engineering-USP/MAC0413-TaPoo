@@ -555,12 +555,12 @@ function readNotificationPreference() {
   return DEFAULT_EMAIL_PREFERENCE;
 }
 
-/** GET /me/notificacoes — preferência local para desenvolvimento sem API. */
+/** GET /me/notificacoes - preferência local para desenvolvimento sem API. */
 export function mockListNotificationPreferences({ signal } = {}) {
   return mockResult(signal, () => [readNotificationPreference()]);
 }
 
-/** PUT /me/notificacoes/{canal} — persiste a preferência simulada no navegador. */
+/** PUT /me/notificacoes/{canal} - persiste a preferência simulada no navegador. */
 export function mockSaveNotificationPreference(
   canal,
   { ativa, severidade_minima },
