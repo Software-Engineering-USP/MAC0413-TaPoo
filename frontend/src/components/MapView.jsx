@@ -305,7 +305,7 @@ function MapOverlays({
             checked={showStations}
             onChange={onToggleStations}
           />
-          Mostrar estações
+          <span>Mostrar estações</span>
         </label>
       </div>
       {localizacao.suportada && (
