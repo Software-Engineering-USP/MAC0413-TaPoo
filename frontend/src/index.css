@@ -456,7 +456,8 @@ body {
   flex: 0 0 auto;
 }
 
-/* Grupos de estações (leaflet.markercluster): mesma cor da mais grave. */
+/* Grupos de estações (leaflet.markercluster): mesma cor da mais grave;
+   neutros quando nenhuma estação do grupo tem leituras integradas. */
 .station-marker.station-cluster > span {
   width: 100%;
   height: 100%;

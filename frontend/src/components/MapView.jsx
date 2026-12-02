@@ -109,19 +109,26 @@ function clusterSize(count) {
 }
 
 // O grupo herda a cor da estação mais grave entre as agrupadas, para um
-// alerta não sumir dentro de um cluster de estações normais.
+// alerta não sumir dentro de um cluster de estações normais. Estações sem
+// leituras integradas não têm severidade conhecida e ficam de fora; um grupo
+// só delas usa o estilo neutro, em vez de parecer "Normal" (#244).
+function clusterStyle(markers) {
+  const severities = markers
+    .filter((marker) => marker.options.integradas !== false)
+    .map((marker) => marker.options.severity);
+  if (severities.length === 0) return stationSemLeituras;
+  const worst = severities.reduce(
+    (pior, atual) =>
+      ORDEM_SEVERIDADE.indexOf(atual) > ORDEM_SEVERIDADE.indexOf(pior)
+        ? atual
+        : pior,
+    "NORMAL",
+  );
+  return stationSeverities[worst] || stationSeverities.NORMAL;
+}
+
 function clusterIcon(cluster) {
-  const severity = cluster
-    .getAllChildMarkers()
-    .map((marker) => marker.options.severity)
-    .reduce(
-      (worst, current) =>
-        ORDEM_SEVERIDADE.indexOf(current) > ORDEM_SEVERIDADE.indexOf(worst)
-          ? current
-          : worst,
-      "NORMAL",
-    );
-  const style = stationSeverities[severity] || stationSeverities.NORMAL;
+  const style = clusterStyle(cluster.getAllChildMarkers());
   const count = cluster.getChildCount();
   const size = clusterSize(count);
   return L.divIcon({
@@ -191,6 +198,7 @@ function stationMarker(station, onOpenStation, onSelectStation) {
   return L.marker(coordinates, {
     icon: stationIcon(station.severidade, integradas),
     severity: station.severidade,
+    integradas,
     title: `${name} — ${severity}`,
     alt: integradas
       ? `${name}, severidade ${severity}`

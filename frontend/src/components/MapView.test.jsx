@@ -512,8 +512,9 @@ describe("MapView", () => {
     expect(cemaden.title).toBe(
       "SÃO PAULO_Pinheiros — Leituras ainda não integradas (Cemaden)",
     );
-    // Continua NORMAL para os grupos: não pinta o cluster de nenhuma cor de alerta.
-    expect(cemaden.severity).toBe("NORMAL");
+    // Os grupos ignoram a estação sem leituras ao calcular a severidade.
+    expect(ana.integradas).toBe(true);
+    expect(cemaden.integradas).toBe(false);
   });
 
   it("exibe todas as estações da UF, sem amostragem", async () => {
@@ -568,6 +569,7 @@ describe("MapView", () => {
   });
 
   it("agrupa os marcadores com a cor da estação mais grave do grupo", () => {
+    const SEM_LEITURAS = Symbol("sem leituras");
     setup();
     expect(markerClusterGroup).toHaveBeenCalledOnce();
     const options = markerClusterGroup.mock.calls[0][0];
@@ -580,7 +582,11 @@ describe("MapView", () => {
 
     const cluster = (severities, count = severities.length) => ({
       getAllChildMarkers: () =>
-        severities.map((severity) => ({ options: { severity } })),
+        severities.map((severity) =>
+          severity === SEM_LEITURAS
+            ? { options: { severity: "NORMAL", integradas: false } }
+            : { options: { severity } },
+        ),
       getChildCount: () => count,
     });
 
@@ -602,6 +608,20 @@ describe("MapView", () => {
     );
     expect(semSituacao.className).toContain("station-marker-normal");
     expect(semSituacao.iconSize).toEqual([46, 46]);
+
+    // Estações sem leituras integradas não entram na severidade do grupo.
+    const misto = options.iconCreateFunction(
+      cluster([SEM_LEITURAS, "ATENCAO", SEM_LEITURAS]),
+    );
+    expect(misto.className).toContain("station-marker-atencao");
+
+    // Grupo só de estações sem leituras: situação desconhecida, estilo neutro.
+    const semLeituras = options.iconCreateFunction(
+      cluster([SEM_LEITURAS, SEM_LEITURAS]),
+    );
+    expect(semLeituras.className).toContain("station-marker-sem-leituras");
+    expect(semLeituras.className).not.toContain("station-marker-normal");
+    expect(semLeituras.html).toBe("<span>2</span>");
   });
 
   it("limpa a busca por proximidade ao trocar de UF, mas mantém a posição", () => {
