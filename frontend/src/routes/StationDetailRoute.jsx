@@ -527,11 +527,6 @@ export default function StationDetailRoute() {
 
       <article className="station-detail-card">
         <h3>Limites cadastrados</h3>
-        <p className="station-detail-muted">
-          A ANA fornece medições, não estas cotas. Os limites são regras
-          configuradas no TaPoo e podem ser ilustrativos; confira sua fonte
-          antes de usá-los para decisões de segurança.
-        </p>
         {grandeza ? (
           <LimitCards
             limites={limites}
@@ -543,15 +538,6 @@ export default function StationDetailRoute() {
             Nenhuma medição ou regra disponível.
           </p>
         )}
-      </article>
-
-      <article className="station-detail-card">
-        <h3>Previsão hidrológica</h3>
-        <p className="station-detail-empty">
-          A previsão de chuva pode ser considerada pelas regras de alerta e
-          aparecerá nos fatores quando contribuir para um alerta. A série
-          horária de previsão ainda não é exibida nesta tela.
-        </p>
       </article>
 
       <CivilDefenseWarning />
