@@ -1288,8 +1288,7 @@ body {
 
 .app-header .app-title,
 .app-header .system-info-button,
-.app-header .system-account-button,
-.app-header .notification-toggle {
+.app-header .system-account-button {
   color: white;
 }
 
@@ -1307,6 +1306,30 @@ body {
 }
 
 .app-header button:hover {
+  background: var(--aqua-deep);
+  color: white;
+}
+
+.app-header .notification-toggle[data-notification-state="active"] {
+  background: #e0f2fe;
+  color: #075985;
+}
+
+.app-header .notification-toggle[data-notification-state="active"]:hover {
+  background: #bae6fd;
+  color: #073b5b;
+}
+
+.app-header .notification-toggle[data-notification-state="inactive"] {
+  color: #e0f2fe;
+}
+
+.app-header .notification-toggle[data-notification-state="denied"] {
+  color: #cbd5e1;
+}
+
+.app-header .notification-toggle[data-notification-state="inactive"]:hover,
+.app-header .notification-toggle[data-notification-state="denied"]:hover {
   background: var(--aqua-deep);
   color: white;
 }
@@ -1404,7 +1427,21 @@ body {
   }
 
   .app-sidebar {
-    display: contents;
+    display: grid;
+    grid-column: 1 / -1;
+    grid-row: 1 / -1;
+    grid-template-columns: subgrid;
+    grid-template-rows: subgrid;
+    width: auto;
+    height: auto;
+    min-width: 0;
+    min-height: 0;
+    position: static;
+    z-index: auto;
+    overflow: visible;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
   }
 
   .app-header {

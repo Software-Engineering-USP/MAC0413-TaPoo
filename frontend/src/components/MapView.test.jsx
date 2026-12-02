@@ -190,11 +190,152 @@ describe("MapView", () => {
     expect(map.remove).toHaveBeenCalledOnce();
   });
 
-  it("pede ao usuário uma consulta com pelo menos dois caracteres", () => {
+  it("mantém os marcadores quando a busca tem menos de dois caracteres", async () => {
+    listarEstacoes.mockResolvedValue([
+      { codigo: 1, latitude: -23.5, longitude: -46.6 },
+    ]);
     setup({ searchQuery: "a" });
+    await waitFor(() => expect(layer.addLayers).toHaveBeenCalledOnce());
+    layer.clearLayers.mockClear();
+
     fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
     expect(
       screen.getByText("Informe ao menos 2 caracteres para pesquisar."),
+    ).toBeInTheDocument();
+    expect(layer.clearLayers).not.toHaveBeenCalled();
+  });
+
+  it("abre a tela cheia, move a busca para o mapa e fecha com Escape", async () => {
+    const { searchSlot } = setupDesktop();
+    const main = screen.getByRole("main");
+
+    expect(searchSlot.querySelector(".map-search-controls")).not.toBeNull();
+    map.invalidateSize.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Expandir mapa" }));
+
+    expect(main).toHaveClass("map-fullscreen");
+    expect(main.querySelector(".map-search-controls")).not.toBeNull();
+    expect(searchSlot.querySelector(".map-search-controls")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Sair da tela cheia do mapa" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(map.invalidateSize).toHaveBeenCalledTimes(1));
+
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(main).toHaveClass("map-fullscreen");
+
+    const preventedEscape = new KeyboardEvent("keydown", {
+      key: "Escape",
+      bubbles: true,
+      cancelable: true,
+    });
+    preventedEscape.preventDefault();
+    fireEvent(window, preventedEscape);
+    expect(main).toHaveClass("map-fullscreen");
+
+    map.invalidateSize.mockClear();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(main).not.toHaveClass("map-fullscreen");
+    expect(searchSlot.querySelector(".map-search-controls")).not.toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Expandir mapa" }),
+    ).toHaveAttribute("aria-pressed", "false");
+    await waitFor(() => expect(map.invalidateSize).toHaveBeenCalledTimes(1));
+
+    map.invalidateSize.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Expandir mapa" }));
+    await waitFor(() => expect(map.invalidateSize).toHaveBeenCalledTimes(1));
+    map.invalidateSize.mockClear();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Sair da tela cheia do mapa" }),
+    );
+    expect(main).not.toHaveClass("map-fullscreen");
+    await waitFor(() => expect(map.invalidateSize).toHaveBeenCalledTimes(1));
+  });
+
+  it("encontra locais salvos sem diferenciar acentos", async () => {
+    listarEstacoes.mockResolvedValue([]);
+    const { props } = setupDesktop({
+      searchQuery: "Sao",
+      savedPlaces: [{ name: "São Paulo", center: [-23.5, -46.6], zoom: 12 }],
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+
+    expect(props.onSearch).toHaveBeenCalledOnce();
+    expect(
+      await screen.findByText("Mapa centralizado em “São Paulo”."),
+    ).toBeInTheDocument();
+  });
+
+  it("preserva marcadores ao centralizar um local salvo", async () => {
+    listarEstacoes.mockResolvedValue([
+      { codigo: 1, latitude: -23.5, longitude: -46.6 },
+    ]);
+    const { props } = setupDesktop({
+      searchQuery: "Casa",
+      savedPlaces: [{ name: "Casa", center: [-23.5, -46.6], zoom: 12 }],
+    });
+    await waitFor(() => expect(layer.addLayers).toHaveBeenCalledOnce());
+    layer.clearLayers.mockClear();
+
+    fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+
+    expect(props.onSearch).toHaveBeenCalledOnce();
+    expect(layer.clearLayers).not.toHaveBeenCalled();
+  });
+
+  it("busca estações quando o trecho também corresponde a vários locais salvos", async () => {
+    listarEstacoes.mockResolvedValue([
+      { codigo: 1, latitude: -23.5, longitude: -46.6 },
+    ]);
+    const { props } = setupDesktop({
+      searchQuery: "Casa",
+      savedPlaces: [
+        { name: "Casa de campo", center: [-23.5, -46.6] },
+        { name: "Casa da praia", center: [-22.9, -43.2] },
+      ],
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+
+    await waitFor(() =>
+      expect(listarEstacoes).toHaveBeenLastCalledWith(
+        expect.objectContaining({ texto: "Casa", uf: "SP" }),
+      ),
+    );
+    expect(
+      await screen.findByText(/Há mais de um local salvo com esse trecho/),
+    ).toBeInTheDocument();
+    expect(props.onSearch).not.toHaveBeenCalled();
+  });
+
+  it("esconde o sucesso no mapa mobile e o mostra em tela cheia", async () => {
+    listarEstacoes.mockResolvedValue([
+      { codigo: 1, latitude: -23.5, longitude: -46.6 },
+    ]);
+    setup();
+    const feedback =
+      "1 estação encontrada em SP. Selecione um marcador para ver os detalhes.";
+    await waitFor(() => expect(layer.addLayers).toHaveBeenCalledOnce());
+    expect(screen.queryByText(feedback)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Expandir mapa" }));
+    expect(await screen.findByText(feedback)).toBeInTheDocument();
+  });
+
+  it("mantém o resultado de sucesso visível quando a busca sai da barra lateral", async () => {
+    const { searchSlot } = setupDesktop({
+      searchQuery: "Casa",
+      savedPlaces: [{ name: "Casa", center: [-23.5, -46.6], zoom: 12 }],
+    });
+    expect(searchSlot.querySelector(".map-search-controls")).not.toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Expandir mapa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+
+    expect(
+      await screen.findByText("Mapa centralizado em “Casa”."),
     ).toBeInTheDocument();
   });
 
