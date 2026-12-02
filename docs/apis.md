@@ -1,43 +1,73 @@
-# Fontes de dados
+# Fontes de dados externas
 
-## Decisões
+Este documento registra **quais fontes externas o HyBRo usa, para quê e por quê**
+(issues #1, #34 e #35). Ele descreve o que está implementado em `backend/app/infra/`;
+as alternativas avaliadas e não adotadas estão no fim.
 
-- **Medições hidrológicas observadas:** HidroWebService da ANA, por meio dos
-  endpoints de inventário de estações e série telemétrica adotada. A integração
-  está isolada em `backend/app/infra/fontes/ana.py`.
-- **Previsão de chuva:** API de previsão do Open-Meteo, consultando precipitação
-  horária por coordenada. A integração está em
-  `backend/app/infra/fontes/openmeteo.py`.
-- **Normais climatológicas:** Normais 1991–2020 de precipitação do INMET, lidas de
-  `backend/app/infra/normais/dados/inmet-1991-2020-precipitacao.json` (gerado por
-  `scripts/importar_normais_inmet.py`). Sem chamada de rede em tempo de execução. São
-  usadas em dois lugares, sempre com a estação do INMET mais próxima que tem normal
-  para o mês:
-  - **chuva do mês:** compara o acumulado do mês com a normal (#166);
-  - **regra genérica de chuva:** dá limites de 24 h às estações sem regra de chuva
-    própria, ajustados ao clima do lugar (decisão 13).
-- **Demonstração e execução offline:** `FonteSimulada` carrega estações, perfis
-  horários e limiares fictícios de `backend/app/infra/fontes/dados/cenario-demo.json`.
-  Esse arquivo não é uma captura da ANA e não valida o contrato real do serviço.
+## Resumo da decisão
 
-`FONTE=ana` seleciona a ANA e exige `ANA_IDENTIFICADOR` e `ANA_SENHA`.
-`FONTE=simulada` seleciona o cenário JSON sem chamadas de rede; `FONTE=fake` é
-mantido como alias por compatibilidade. Sem `FONTE`, credenciais ANA completas
-selecionam a ANA e a ausência delas seleciona o cenário simulado.
+| Necessidade | Fonte escolhida | Implementação | Situação |
+|---|---|---|---|
+| Inventário de estações e dados fluviais (nível, vazão) | ANA — Hidro Webservice, séries telemétricas adotadas | `infra/fontes/ana.py` (`FonteAna`) | Em uso quando há credenciais |
+| Chuva observada (estações da ANA) | ANA — mesmas séries telemétricas (campo de chuva) | `FonteAna` | Em uso |
+| Chuva observada (estações operadas pelo Cemaden) | Cemaden — Plataforma de Entrega de Dados (PED) | `infra/fontes/cemaden.py` (`FonteCemaden`) | Em uso com `CEMADEN_EMAIL`/`CEMADEN_SENHA` e inventário real |
+| Previsão de chuva | Open-Meteo — Forecast API, precipitação horária, 7 dias | `infra/fontes/openmeteo.py` (`FonteOpenMeteo`) | Em uso pela regra `RegraChuvaPrevisao` |
+| Referência climatológica de chuva | INMET — Normais Climatológicas 1991–2020 | `infra/normais/inmet.py` + JSON versionado | Em uso pela rota `/chuva-mensal` e pela regra genérica de chuva (`RegraChuvaPeloClima`) |
+| Dados de demonstração e execução offline | Fonte simulada própria (`cenario-demo.json`) | `infra/fontes/simulada.py` (`FonteSimulada`; alias `FonteFake` em `fake.py`) | Em uso sem credenciais ou com `FONTE=simulada` |
+| Mapa base | OpenStreetMap (tiles) | `frontend/src/components/MapView.jsx` | Em uso no frontend |
 
-`CENARIO_SIMULADO` permite apontar para outro JSON de estações/perfis da fonte
-simulada. `REGRAS_ARQUIVO` configura os limiares. Ao usar a ANA, configure esse arquivo
-com regras que referenciem códigos de estações reais; sem ele, a aplicação carrega zero
-regras em vez de associar limites fictícios às estações da ANA. O arquivo precisa ter
-uma lista `regras` no formato do JSON de demonstração. Com a fonte simulada, uma regra
-para estação que o cenário não tem impede a API de subir; com a ANA, o ciclo de coleta
-traz as estações das regras e registra no log, uma vez, os códigos que a ANA não
-conhece.
+A fonte hidrológica é escolhida por `FONTE` em `criar_fonte()` (`backend/app/api/dependencias.py`):
+- `FONTE=ana` seleciona a ANA e exige `ANA_IDENTIFICADOR` e `ANA_SENHA`.
+- `FONTE=simulada` seleciona o cenário JSON sem chamadas de rede; `FONTE=fake` é mantido como alias por compatibilidade.
+- Sem `FONTE`, credenciais ANA completas selecionam a ANA e a ausência delas seleciona a fonte simulada.
 
-Para testar com estações reais, `backend/app/infra/fontes/dados/regras-piloto-sgb-mundau.json`
-traz as cotas de referência de oito estações da bacia do rio Mundaú (SGB/CPRM,
-relatório de atividades de 2023). Use com `FONTE=ana` e
-`REGRAS_ARQUIVO=app/infra/fontes/dados/regras-piloto-sgb-mundau.json`.
+Como todas implementam a mesma porta (`FonteDadosHidrologicos` em `backend/app/aplicacao/portas.py`),
+trocar de fonte não muda domínio nem casos de uso.
+
+O inventário vem sempre da fonte escolhida acima. As **leituras** passam por
+`FonteRoteada` (`backend/app/aplicacao/fonte_roteada.py`, decisão 11 de
+[`decisoes.md`](decisoes.md)), que implementa a mesma porta e delega cada busca à fonte
+do provedor da estação (`Estacao.provedor_leituras`: `ANA` ou `CEMADEN`, decisão 10).
+`fontes_de_leituras()` monta esse roteamento: a fonte do inventário atende os provedores
+que declara (a ANA só `ANA`; a simulada, todos), e o Cemaden ganha a `FonteCemaden` quando
+há credenciais e o inventário é real. Estação de um provedor sem fonte registrada
+responde "leituras ainda não integradas" (HTTP 409), em vez de uma série vazia.
+
+## ANA — Hidro Webservice
+
+- **O que é:** serviço da Agência Nacional de Águas e Saneamento Básico com o inventário
+  e as séries da Rede Hidrometeorológica Nacional.
+- **Endereço:** `https://www.ana.gov.br/hidrowebservice/EstacoesTelemetricas`
+  (configurável em `ANA_BASE_URL`).
+- **Acesso:** exige cadastro na ANA. A autenticação (`OAUth/v1`) recebe os cabeçalhos
+  `Identificador` e `Senha` e devolve um token, que o adaptador guarda até pouco antes de
+  expirar e renova quando a ANA recusa a sessão (401/403).
+- **Rotas usadas:**
+  - `HidroInventarioEstacoes/v1` por UF: lista de estações, carregada sob demanda na
+    primeira consulta de cada UF e guardada em cache no processo;
+  - `HidroinfoanaSerieTelemetricaAdotada/v1`: medições adotadas de cota, vazão e chuva
+    de uma estação, pedidas em janelas compatíveis com os intervalos aceitos pela ANA.
+- **Formato:** JSON com envelope `{ status, code, message, items }`. As datas vêm sem
+  fuso; o adaptador as interpreta em `America/Sao_Paulo` e converte para UTC.
+- **Por que foi escolhida:** é a fonte oficial de nível de rio no Brasil, cobre todas as
+  UFs, oferece séries telemétricas próximas do tempo real e expõe tanto estações
+  fluviométricas quanto pluviométricas, o que permite medir rio e chuva com um único
+  adaptador.
+- **Limitações conhecidas:** a ANA **não fornece cotas de alerta** nem severidade; os
+  cotas fluviais são configuradas no HyBRo via `REGRAS_ARQUIVO` (sem esse arquivo, a ANA
+  sobe sem regras de cota, para nunca associar limites fictícios a estações reais). A
+  chuva tem a regra genérica pelo clima local, descrita na seção do INMET. A resposta pode
+  ser lenta e há períodos de indisponibilidade, convertidos em `FonteIndisponivel` ou
+  `ErroFonteAna` (HTTP 503 com `Retry-After`).
+- **Piloto com estações reais:** `backend/app/infra/fontes/dados/regras-piloto-sgb-mundau.json`
+  traz as cotas de referência de oito estações da bacia do rio Mundaú (SGB/CPRM, relatório
+  de atividades de 2023). Use com `FONTE=ana` e
+  `REGRAS_ARQUIVO=app/infra/fontes/dados/regras-piloto-sgb-mundau.json`.
+- **Testes:** `backend/tests/infra/test_fonte_ana.py`, com fixtures em
+  `backend/tests/fixtures/ana/`. Os testes não chamam a ANA de verdade.
+  `inventario-real.json` e `medicoes-adotadas-reais.json` são capturas reais do
+  HidroWebService (estação 15400000, 2026-11-29); os demais arquivos são exemplos
+  sintéticos para casos de borda (detalhes no `README.md` da pasta).
 
 ## Cemaden (leituras das estações do Cemaden)
 
@@ -115,15 +145,63 @@ Nas 799 estações do Cemaden que a ANA lista em SP, AL e PE:
 **Termos de uso.** O manual não traz termos de uso nem exigência de atribuição. Isso
 precisa ser confirmado com o Cemaden.
 
-## Contrato e tratamento de falhas
+## Open-Meteo — previsão de chuva
 
-Os adaptadores convertem as respostas externas para as entidades do domínio e
-implementam as portas de `backend/app/aplicacao/portas.py`. Credenciais ficam em
-variáveis de ambiente ou no `.env` local, não nos arquivos de exemplo. Falhas de
-comunicação ou respostas inválidas são convertidas em `FonteIndisponivel` (ou em
-`ErroFonteAna`, que a especializa), para que rotas e serviços não dependam do
-formato de erro de cada provedor.
+- **Endereço:** `https://api.open-meteo.com/v1/forecast?latitude=…&longitude=…&hourly=precipitation&timezone=GMT&forecast_days=7`.
+- **Acesso:** sem cadastro nem chave para uso não comercial.
+- **Uso no HyBRo:** `MonitorarEstacoes` pede a previsão para a coordenada da estação
+  quando ela tem uma `RegraChuvaPrevisao`; a regra soma a chuva prevista nas próximas
+  horas da janela configurada.
+- **Por que foi escolhida:** é gratuita, sem cadastro, aceita qualquer coordenada e
+  devolve séries horárias simples de ler.
+- **Falhas:** erro de rede ou resposta inválida vira `FonteIndisponivel`; a falha é
+  registrada no log e a avaliação continua com as demais regras.
+- **Testes:** `backend/tests/infra/test_fonte_openmeteo.py`, com resposta simulada.
 
-As respostas de teste em `backend/tests/fixtures/ana/` são exemplos montados a
-partir dos mocks existentes. Até haver capturas reais autorizadas, elas não devem
-ser descritas como respostas verificadas da API.
+## INMET — Normais Climatológicas 1991–2020
+
+- **Origem:** planilhas oficiais em <https://portal.inmet.gov.br/normais>
+  (`Normal-Climatologica-PREC.xlsx` e `Normal-Climatologica-ESTAÇÕES.xlsx`).
+- **Uso no HyBRo:** `CompararChuvaComNormal` compara a chuva acumulada no mês corrente
+  em uma estação ANA com a normal mensal da estação INMET mais próxima e classifica o
+  resultado (`SEM_DADOS`, `ABAIXO` < 80 %, `NORMAL` 80–120 %, `ACIMA` > 120 %).
+- **Regra genérica de chuva (decisão 13):** com fonte real, `RegrasComPadraoDeChuva`
+  dá a toda estação telemétrica que mede chuva, sem regra de chuva acumulada própria,
+  uma `RegraChuvaPeloClima` de 24 h. Os limites são 20 %, 35 % e 50 % do maior valor
+  entre a normal do mês e a média mensal do ano, da estação INMET mais próxima, com
+  pisos de 30, 50 e 80 mm. É uma **heurística do HyBRo, não um critério oficial**; a
+  página da estação diz que os limites são genéricos e de qual normal vieram.
+- **Por que um arquivo e não uma API:** as normais mudam a cada 30 anos. Os dados de
+  221 estações foram convertidos uma vez para
+  `backend/app/infra/normais/dados/inmet-1991-2020-precipitacao.json` por
+  `backend/scripts/importar_normais_inmet.py` (instruções no README), o que evita uma
+  dependência de rede em tempo de execução.
+
+## Fonte simulada (`FonteSimulada`)
+
+`FonteSimulada` (`backend/app/infra/fontes/simulada.py`, reexportada como `FonteFake` em
+`fake.py` por compatibilidade) carrega estações, perfis horários determinísticos e
+limiares fictícios de `backend/app/infra/fontes/dados/cenario-demo.json` (20 estações,
+códigos `90000001` a `90000020`, cobrindo todas as severidades: `NORMAL`, `ATENCAO`,
+`ALERTA` e `EMERGENCIA`). Esse arquivo não é uma captura da ANA e não valida o contrato
+real do serviço.
+
+- `CENARIO_SIMULADO` permite apontar para outro JSON de estações e perfis.
+- `REGRAS_ARQUIVO` substitui os limiares padrão; na fonte simulada, uma regra para
+  estação ausente no cenário impede a API de subir (na ANA, o ciclo de coleta busca as
+  estações das regras e registra no log, uma vez, os códigos desconhecidos).
+- A API identifica a fonte em `GET /metadados` como `{"origem_dados": "simulado"}`
+  (exibido no diálogo "Sobre"; o selo `DEMO` no mapa aparece quando `VITE_USAR_MOCKS=true`).
+- Serve para desenvolvimento, testes e demonstração sem credenciais (ver [`demo.md`](demo.md)).
+
+## Alternativas avaliadas e não adotadas
+
+| Fonte | Por que não foi integrada |
+|---|---|
+| CEMADEN (alertas de risco) | As **leituras** dos pluviômetros do Cemaden são integradas (seção acima), mas os **alertas** que o Cemaden emite às defesas civis não são: não há API pública para eles, e o HyBRo não os redistribui. Os alertas do HyBRo vêm das regras próprias. |
+| INMET (estações automáticas em tempo real) | Só as normais climatológicas são usadas. A chuva observada vem das estações da ANA, para que nível e chuva da mesma estação venham de uma única fonte. |
+| IBGE (API de localidades) | O município de cada estação vem do inventário da ANA. O código de município da base Hidro não é o do IBGE, e a busca por município é feita pelo nome normalizado (`Municipio.corresponde`), sem precisar do código IBGE. |
+
+Possíveis evoluções: usar o código IBGE para cruzar municípios com dados
+socioeconômicos e incluir uma fonte de risco geológico (deslizamentos), que hoje está
+fora do escopo.

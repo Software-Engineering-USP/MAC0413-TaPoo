@@ -1,5 +1,10 @@
 # HyBRo — Diagramas de classe (integração com a API da ANA)
 
+> **Proposta anterior à implementação**, mantida como registro do raciocínio. O código
+> seguiu a mesma arquitetura em camadas, mas nomes e classes mudaram (por exemplo, não
+> existe um pacote `infra/integracoes/ana`; o adaptador é `infra/fontes/ana.py`). Os
+> diagramas que correspondem ao código atual estão em [`uml/`](uml/README.md).
+
 Guia para a criação das classes e da arquitetura do backend. Os diagramas são
 uma **proposta** — o código atual ainda é só a estrutura inicial (`backend/app/main.py`).
 

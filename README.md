@@ -1,34 +1,179 @@
-# HyBRo
+# HyBRo — monitoramento de risco de inundação com dados hidrológicos públicos
 
-Initial FastAPI + React scaffold for HyBRo project
+O HyBRo é uma aplicação web que mostra, num mapa, se os rios e a chuva perto de um lugar
+estão num nível que pede atenção. Ele lê nível do rio, vazão e chuva das estações da
+Agência Nacional de Águas e Saneamento Básico (ANA) e a chuva das estações do Cemaden
+listadas no inventário da ANA, compara essas leituras com limites
+de alerta, explica *por que* uma estação está em determinada situação e indica os
+serviços oficiais de emergência. Foi desenvolvido para a disciplina MAC0413 (Tópicos
+Avançados de Programação Orientada a Objetos) do IME-USP. O projeto se chamava TaPoo, nome ligado
+à disciplina; o repositório, as URLs de produção e os bancos continuam com esse nome
+para não quebrar o ambiente.
 
-## Requirements
+> O HyBRo **não** substitui os alertas da Defesa Civil (telefone 199) nem os do
+> Cemaden. É um projeto educacional que torna os dados públicos mais fáceis de ler.
 
-`uv`, `python`, `npm`
+## O problema
 
-## Run with Docker Compose
+Enchentes, enxurradas e deslizamentos são os desastres que mais tiram vidas e moradias
+no Brasil, e o impacto é maior sobre quem vive em assentamentos irregulares e de baixa
+renda:
 
-Before the first run, create the local configuration file if it does not exist,
-then start the frontend and backend from the repository root:
+- **8,3 milhões de pessoas** viviam em áreas de risco de enchentes e deslizamentos em
+  2010, em 872 municípios; cerca de 1,7 milhão delas (20,3 %) em *aglomerados
+  subnormais*. Em Salvador, 45 % da população vivia nessas áreas. — IBGE e Cemaden,
+  *População em Áreas de Risco no Brasil* (2018), com base no Censo de 2010.
+  [IBGE](https://www.ibge.gov.br/geociencias/informacoes-ambientais/estudos-ambientais/21538-populacao-em-areas-de-risco-no-brasil.html),
+  [Agência IBGE](https://agenciadenoticias.ibge.gov.br/agencia-sala-de-imprensa/21565-em-2010-brasil-tinha-8-3-milhoes-de-pessoas-morando-em-areas-com-risco-de-desastres-naturais.html)
+- **3.620 alertas de desastre** foram emitidos pelo Cemaden em 2024, recorde desde o
+  início da operação do centro, em 2011; cerca de 47 % trataram de riscos hidrológicos
+  (enchentes, enxurradas, inundações). Mais de 1.600 ocorrências de desastre foram
+  registradas naquele ano. —
+  [Agência Gov / MCTI, jan. 2025](https://agenciagov.ebc.com.br/noticias/202501/cemaden-registra-recorde-de-alertas-e-mais-de-1-6-mil-ocorrencias-de-desastre-no-brasil-em-2024)
+- **R$ 785,4 bilhões** em prejuízos aos municípios brasileiros foram causados por
+  desastres entre 2013 e 2025, segundo levantamento da Confederação Nacional de
+  Municípios (CNM) divulgado em maio de 2026; nesse período, 95,1 % dos municípios foram
+  atingidos ao menos uma vez e houve 22,8 mil decretos de emergência ou calamidade por
+  chuvas. —
+  [estudo da CNM](https://cnm.org.br/biblioteca/exibe/16553), conforme
+  [Brasil 61](https://brasil61.com/n/desastres-climaticos-causaram-r-785-4-bilhoes-em-prejuizos-no-brasil-desde-2013-bras2616443)
+- Os dados para acompanhar esses eventos são públicos: a ANA opera diretamente cerca de
+  **4.800 estações pluviométricas e fluviométricas** (de aproximadamente 23.000 da rede
+  hidrometeorológica nacional) —
+  [metadados ANA / SNIRH](https://metadados.snirh.gov.br/geonetwork/srv/api/records/f85dbf06-a869-414c-afc5-bb01869e9156).
+  Mas eles ficam espalhados em portais técnicos, em unidades brutas e sem contexto.
+
+O objetivo do HyBRo é transformar essas leituras públicas em algo que um morador entenda
+em poucos segundos: uma cor no mapa, uma explicação em linguagem simples e os telefones
+para quem ligar.
+
+## Funcionalidades
+
+- Mapa das estações do inventário da ANA (Leaflet + OpenStreetMap) colorido por severidade (`NORMAL`,
+  `ATENCAO`, `ALERTA`, `EMERGENCIA`), com legenda, filtro por UF e busca por cidade,
+  estação ou rio (sem diferenciar acentos nem maiúsculas). Estações próximas são
+  agrupadas com a cor da mais grave; estações cujas leituras ainda não estão integradas
+  (por exemplo, do Cemaden sem credenciais) aparecem com um marcador neutro e o selo
+  "Sem leituras", em vez de "Normal" ou "sem leitura recente".
+- Página da estação com gráficos de nível do rio e de chuva no período escolhido (até 31
+  dias), os limites de alerta desenhados no gráfico e o alerta atual com os fatores que o
+  geraram.
+- Chuva do mês corrente comparada com a normal climatológica 1991–2020 da estação do
+  INMET mais próxima.
+- Painel de alertas ativos da UF, do mais grave para o menos grave, e áreas sob alerta de
+  5 km no mapa, desenhadas para o país inteiro e atualizadas a cada 5 minutos,
+  independentemente da UF escolhida. A caixa "Mostrar estações" na legenda esconde os
+  marcadores para deixar só as áreas e os locais salvos; a escolha fica salva no
+  navegador, e uma busca volta a mostrar as estações.
+- Locais salvos com a pior situação das estações no raio escolhido para cada local
+  (1, 2, 5, 10, 20 ou 50 km; 5 km por padrão na interface). Sem conta, ficam no
+  navegador; com login, ficam na conta (`/me/locais`) e o app oferece importar os do
+  navegador. Um local novo pode ser escolhido clicando no mapa.
+- Localização do navegador ("Minha localização") com as estações num raio de 5 a 50 km,
+  e avisos pelo navegador ou por email.
+- Alertas de chuva forte para toda estação telemétrica com pluviômetro, com limites
+  genéricos de 24 h calculados pela normal climatológica do lugar (heurística do HyBRo,
+  não critério oficial; ver [Limitações](#limitações)).
+- Página de emergência: 190, 192, 193 e 199 como links `tel:` (além do 112, que no Brasil
+  é só uma alternativa para celular, encaminhada ao atendimento de emergência local,
+  normalmente o 190), orientações de saúde do Ministério da Saúde e um aviso fixo de que
+  o site não substitui a Defesa Civil.
+- Coleta em segundo plano a cada `COLETA_INTERVALO_MINUTOS` minutos, agravamento e
+  encerramento de alertas, histórico de alertas e uma fonte de dados simulada para
+  demonstrações.
+
+## Documentação
+
+| Documento | Conteúdo |
+|---|---|
+| [docs/uml/](docs/uml/README.md) | UML: [casos de uso](docs/uml/casos-de-uso.md) e diagramas de classes por camada ([domínio](docs/uml/classes-dominio.md), [aplicação](docs/uml/classes-aplicacao.md), [infraestrutura](docs/uml/classes-infra.md), [API](docs/uml/classes-api.md)) |
+| [docs/relatorio-poo.md](docs/relatorio-poo.md) | Conceitos de POO, padrões de projeto, princípios de projeto e processo de desenvolvimento |
+| [docs/relatorio-testes.md](docs/relatorio-testes.md) | Testes, cobertura, refatorações, bugs encontrados e corrigidos, roteiro de testes manuais |
+| [docs/decisoes.md](docs/decisoes.md) | Decisões de modelagem: `Estacao` + `TipoEstacao`, `Municipio` como objeto de valor, migrações, contas e sessões, preferências de notificação, Observer dos alertas, email e descadastro |
+| [docs/apis.md](docs/apis.md) | Fontes de dados externas (ANA, Cemaden, Open-Meteo, INMET, cotas-piloto do SGB) e por que foram escolhidas |
+| [docs/contrato-api.md](docs/contrato-api.md) | Contrato da API com exemplos, gerado a partir da API em execução |
+| [docs/demo.md](docs/demo.md) | Roteiro de demonstração com um cenário de emergência garantido (`FONTE=simulada`) |
+| [docs/diagramas-de-classe-ana.md](docs/diagramas-de-classe-ana.md), [docs/class-diagrams.md](docs/class-diagrams.md) | Propostas de modelagem escritas antes da implementação (registro histórico) |
+
+## Checklist de entrega
+
+Os nove itens exigidos pelo enunciado da disciplina, cada um com onde encontrá-lo:
+
+| # | Item exigido | Onde está |
+|---|---|---|
+| 1 | Código-fonte completo, organizado e versionado | Este repositório: [`backend/`](backend) (FastAPI, em camadas), [`frontend/`](frontend) (React + Vite), histórico e revisões nos [pull requests](https://github.com/Software-Engineering-USP/MAC0413-TaPoo/pulls?q=is%3Apr), CI em [`.github/workflows/`](.github/workflows) |
+| 2 | Aplicação em execução no servidor, com URL acessível | Frontend: <https://mac0413-tapoo.vercel.app/>; API: <https://tapoo-api.onrender.com> ([documentação](https://tapoo-api.onrender.com/docs), [saúde](https://tapoo-api.onrender.com/health)); ver [Endereços de produção](#endereços-de-produção-e-healthcheck) |
+| 3 | Documentação completa: visão geral, execução e escopo do problema socioeconômico | Este README: [visão geral](#hybro--monitoramento-de-risco-de-inundação-com-dados-hidrológicos-públicos), [o problema](#o-problema) com fontes citadas, execução com [Docker](#executar-com-docker-compose) e [local](#executar-localmente), [variáveis de ambiente](#variáveis-de-ambiente) e [limitações](#limitações) |
+| 4 | Diagrama de classes (UML) com as classes efetivamente implementadas | [`docs/uml/`](docs/uml/README.md): [domínio](docs/uml/classes-dominio.md), [aplicação](docs/uml/classes-aplicacao.md), [infraestrutura](docs/uml/classes-infra.md), [API](docs/uml/classes-api.md) |
+| 5 | Diagrama de casos de uso (UML) com os atores e os principais casos de uso | [`docs/uml/casos-de-uso.md`](docs/uml/casos-de-uso.md) (fonte PlantUML: [`casos-de-uso.puml`](docs/uml/casos-de-uso.puml)) |
+| 6 | Relatório de boas práticas de programação e de POO | [`docs/relatorio-poo.md`, "Princípios de projeto e boas práticas"](docs/relatorio-poo.md#princípios-de-projeto-e-boas-práticas), com uma tabela que liga cada prática ao código |
+| 7 | Catálogo de padrões de projeto, com exemplos de código e trade-offs | [`docs/relatorio-poo.md`, "Catálogo de padrões"](docs/relatorio-poo.md#catálogo-de-padrões-presentes-no-código) (tabela Padrão / Problema / Alternativa / Trade-off, mais os padrões considerados e não adotados) |
+| 8 | Relatório dos testes de software | [`docs/relatorio-testes.md`](docs/relatorio-testes.md): estratégia, ferramentas, cobertura com evidência do CI, escopo, bugs corrigidos e roteiro manual |
+| 9 | Relatório dos conceitos de POO | [`docs/relatorio-poo.md`, "Conceitos de POO"](docs/relatorio-poo.md#conceitos-de-programação-orientada-a-objetos): abstração, encapsulamento, herança, polimorfismo e onde não foram aplicados de propósito |
+
+Documentos de apoio: [`docs/decisoes.md`](docs/decisoes.md) (decisões de modelagem),
+[`docs/apis.md`](docs/apis.md) (fontes de dados) e [`docs/demo.md`](docs/demo.md)
+(roteiro de demonstração).
+
+## Requisitos
+
+- Docker com Compose v2, **ou**
+- Python ≥ 3.12 com [`uv`](https://docs.astral.sh/uv/), e Node.js ≥ 22.22 com `npm`.
+- Opcional: uma conta no Hidro Webservice da ANA (`ANA_IDENTIFICADOR` / `ANA_SENHA`)
+  para dados reais. Sem ela, o backend usa a fonte simulada.
+
+## Executar com Docker Compose
+
+Antes da primeira execução, crie o arquivo de configuração local, se ele não existir, e
+suba o frontend e o backend a partir da raiz do repositório:
 
 ```bash
 [ -f .env ] || cp .env.example .env
 docker compose up --build
 ```
 
-To enable live ANA data, fill `ANA_IDENTIFICADOR` and `ANA_SENHA` in `.env` first.
-With both blank, the backend keeps using its fictional sample source.
+Para usar dados reais da ANA, preencha antes `ANA_IDENTIFICADOR` e `ANA_SENHA` no `.env`.
+Com os dois em branco, o backend continua usando a fonte de exemplo fictícia.
 
-Compose also starts a PostgreSQL service (`db`) and the backend stores stations,
-measurements and alerts there (`REPO=sql`), so data survives restarts. The database
-lives in the `dados-postgres` volume; `docker compose down -v` erases it.
-The backend collects new readings for the monitored stations it already knows and
-re-evaluates their alerts every `COLETA_INTERVALO_MINUTOS` minutes (default `15`; `0`
-turns the background collection off).
+O Compose também sobe um PostgreSQL (`db`), e o backend guarda nele estações, medições,
+alertas e contas (`REPO=sql`), então os dados sobrevivem a reinícios. O banco fica no
+volume `dados-postgres`; `docker compose down -v` o apaga. O backend coleta leituras
+novas das estações monitoradas que já conhece e reavalia os alertas a cada
+`COLETA_INTERVALO_MINUTOS` minutos (padrão `15`; `0` desliga a coleta em segundo plano).
 
-Open the frontend at `http://localhost:3000`. The API is available at `http://localhost:8000` and its health check is `http://localhost:8000/health`. Stop the services with `Ctrl+C`; add `-d` to run them in the background.
+Abra o frontend em `http://localhost:3000`. A API fica em `http://localhost:8000`, com o
+healthcheck em `http://localhost:8000/health`. Pare os serviços com `Ctrl+C`; acrescente
+`-d` para rodá-los em segundo plano.
 
-## Run locally
+## Variáveis de ambiente
+
+Toda a configuração é feita por variáveis de ambiente; o `.env.example` lista todas. Fora
+do Docker, o backend também lê um `.env` na raiz do repositório (variáveis já exportadas
+têm precedência). Nunca versione o `.env`.
+
+| Variável | Usada por | Padrão | Descrição |
+|---|---|---|---|
+| `FONTE` | backend | vazio | Fonte hidrológica: `ana`, `fake`/`simulada`. Vazio escolhe `ana` quando há credenciais e a simulada quando não há. Valores desconhecidos falham na inicialização |
+| `CENARIO_SIMULADO` | backend | `app/infra/fontes/dados/cenario-demo.json` | JSON próprio com as estações e os perfis da fonte simulada |
+| `REGRAS_ARQUIVO` | backend | vazio | JSON próprio com os limites de alerta (por exemplo, `app/infra/fontes/dados/regras-piloto-sgb-mundau.json` com a ANA) |
+| `ANA_IDENTIFICADOR`, `ANA_SENHA` | backend | vazio | Credenciais do Hidro Webservice da ANA; precisam ser definidas juntas |
+| `ANA_BASE_URL` | backend | `https://www.ana.gov.br/hidrowebservice/EstacoesTelemetricas` | URL base da API da ANA |
+| `ANA_TIMEOUT_SEGUNDOS` | backend | `20` | Tempo limite de cada requisição à ANA, em segundos (> 0) |
+| `CEMADEN_EMAIL`, `CEMADEN_SENHA` | backend | vazio | Login da Plataforma de Entrega de Dados do Cemaden; com inventário real, liga a `FonteCemaden` para as leituras das estações do Cemaden. Precisam ser definidas juntas |
+| `REPO` | backend | `memoria` (`sql` no Compose e no Render) | Onde ficam estações, medições, alertas e contas |
+| `DATABASE_URL` | backend | `sqlite:///tapoo.db` (Compose: o Postgres dele) | Banco usado com `REPO=sql` (esquema gerido por migrações Alembic) |
+| `COLETA_INTERVALO_MINUTOS` | backend | `15` | Intervalo da coleta em segundo plano; `0` a desliga |
+| `CORS_ORIGENS` | backend | `http://localhost:3000,http://localhost:5173` | Origens autorizadas a chamar a API, separadas por vírgula |
+| `SESSAO_DIAS` | backend | `30` | Validade de uma sessão de login, em dias |
+| `LOCAIS_POR_USUARIO` | backend | `20` | Máximo de locais salvos por conta |
+| `AVISO_INTERVALO_HORAS` | backend | `6` | Intervalo mínimo entre dois avisos sobre o mesmo local |
+| `CICLO_TOKEN` | backend | vazio | Segredo (32+ caracteres) que autoriza `POST /interno/ciclo`; sem ele, a rota responde 404 |
+| `CANAL_EMAIL`, `SMTP_*`, `APP_URL`, `API_URL_PUBLICA`, `DESCADASTRO_SEGREDO` | backend | vazio | Avisos opcionais por email via SMTP e links de descadastro assinados (ver [Canal de email](#canal-de-email)) |
+| `TEST_DATABASE_URL` | testes do backend | não definida | Roda os testes de contrato dos repositórios também contra PostgreSQL |
+| `VITE_API_URL` | build do frontend | `http://localhost:8000` | URL base da API vista pelo **navegador**; embutida no build |
+| `VITE_USAR_MOCKS` | build do frontend | `false` | `true` faz o frontend usar `src/mocks/*.json` em vez da API |
+
+## Executar localmente
 
 ```bash
 cd backend
@@ -37,13 +182,13 @@ uv run pytest -q
 uv run uvicorn app.main:app --reload
 ```
 
-Lint and format (the same checks run in CI):
+Lint e formatação (as mesmas verificações do CI):
 
 ```bash
 cd backend
 uv run ruff check .
-uv run ruff format .          # apply formatting
-uv run ruff format --check .  # check only (CI)
+uv run ruff format .          # aplica a formatação
+uv run ruff format --check .  # só confere (CI)
 ```
 
 ```bash
@@ -52,147 +197,146 @@ npm install
 npm run dev
 ```
 
-The frontend calls the FastAPI server by default (`http://localhost:8000`). To
-use local mock responses for development, explicitly set `VITE_USAR_MOCKS=true`
-in `frontend/.env.local` when running Vite directly, or in the root `.env` when
-using Docker Compose. The interface displays a demonstration data warning in
-mock mode. `VITE_API_URL` is embedded into the frontend build; set it to the
-publicly reachable FastAPI base URL for deployments.
+Por padrão, o frontend chama o servidor FastAPI (`http://localhost:8000`). Para usar as
+respostas simuladas locais no desenvolvimento, defina explicitamente
+`VITE_USAR_MOCKS=true` em `frontend/.env.local` ao rodar o Vite direto, ou no `.env` da
+raiz ao usar o Docker Compose. A interface exibe um aviso de dados de demonstração no
+modo simulado. `VITE_API_URL` é embutida no build do frontend; em implantações, aponte-a
+para a URL pública da API FastAPI.
 
-Lint and format (the same checks run in CI):
+Lint, formatação e testes (as mesmas verificações do CI):
 
 ```bash
 cd frontend
 npm run lint
-npm run format        # apply Prettier
-npm run format:check  # check only (CI)
+npm run format          # aplica o Prettier
+npm run format:check    # só confere (CI)
+npm run test:coverage   # Vitest com cobertura
 ```
 
-API health check: `http://localhost:8000/health`. Interactive docs: `http://localhost:8000/docs`.
+Healthcheck da API: `http://localhost:8000/health`. Documentação interativa:
+`http://localhost:8000/docs`.
 
-The API only accepts browser requests (CORS) from the origins in `CORS_ORIGENS`,
-comma-separated. When unset, it allows the local frontend
-(`http://localhost:3000` and `http://localhost:5173`); in production, set it to the
-public frontend URL, e.g. `CORS_ORIGENS=https://tapoo.example.org`.
+A API só aceita requisições do navegador (CORS) vindas das origens em `CORS_ORIGENS`,
+separadas por vírgula. Sem a variável, ela libera o frontend local
+(`http://localhost:3000` e `http://localhost:5173`); em produção, defina a URL pública
+do frontend, por exemplo `CORS_ORIGENS=https://tapoo.example.org`.
 
-## Deploy
+## Implantação
 
-The production frontend runs on Vercel and the FastAPI backend runs on Render.
-Render builds the backend from `backend/Dockerfile` using the root `render.yaml`
-Blueprint.
-The Blueprint also creates a Render Postgres database (`tapoo-db`) and points the
-API at it with `REPO=sql` and `DATABASE_URL`; tables are created on startup. Both
-use Render's free plan, and a free Postgres database expires 30 days after creation
-unless it is upgraded.
+O frontend de produção roda na Vercel e o backend FastAPI roda no Render. O Render
+constrói o backend a partir de `backend/Dockerfile` usando o Blueprint `render.yaml` da
+raiz. O Blueprint também cria um banco Postgres no Render (`tapoo-db`) e aponta a API
+para ele com `REPO=sql` e `DATABASE_URL`; as migrações são aplicadas na inicialização. Os
+dois usam o plano gratuito do Render, e um Postgres gratuito expira 30 dias depois de
+criado, a menos que o plano seja atualizado.
 
-### First deployment
+### Primeira implantação
 
-1. Import this repository into Vercel and set the project root directory to
-   `frontend`. Vercel detects Vite and builds the static site.
-2. In Render, create a Blueprint connected to this repository and use its root
-   `render.yaml`. Provide
-   `ANA_IDENTIFICADOR` and `ANA_SENHA` when prompted to enable live ANA data, and
-   set `CORS_ORIGENS` to the Vercel production origin (for example,
-   `https://tapoo.vercel.app`). Keep these values in Render's environment settings.
-3. Set Vercel's `VITE_API_URL` Production environment variable to
-   `https://tapoo-api.onrender.com`, then redeploy the frontend. Vite embeds this
-   URL into the frontend at build time.
-4. Verify the API healthcheck:
+1. Importe este repositório na Vercel e defina `frontend` como diretório raiz do
+   projeto. A Vercel detecta o Vite e constrói o site estático.
+2. No Render, crie um Blueprint ligado a este repositório usando o `render.yaml` da raiz.
+   Informe `ANA_IDENTIFICADOR` e `ANA_SENHA` quando pedido, para usar dados reais da
+   ANA, e defina `CORS_ORIGENS` com a origem de produção da Vercel (por exemplo,
+   `https://tapoo.vercel.app`). Mantenha esses valores nas configurações de ambiente do
+   Render.
+3. Defina a variável de ambiente de produção `VITE_API_URL` da Vercel como
+   `https://tapoo-api.onrender.com` e implante o frontend de novo. O Vite embute essa URL
+   no frontend durante o build.
+4. Confira o healthcheck da API:
    ```bash
    API_URL="https://tapoo-api.onrender.com"
    curl --fail --show-error --max-time 90 "$API_URL/health"
    ```
-   It must return HTTP 200 and `{"status":"ok"}`. The first request may take
-   about one minute while the free Render service wakes from an idle state. Then
-   use the deployed frontend to confirm it can search stations through the API.
+   A resposta deve ser HTTP 200 com `{"status":"ok"}`. A primeira requisição pode levar
+   cerca de um minuto enquanto o serviço gratuito do Render acorda. Depois, use o
+   frontend publicado para confirmar que ele busca estações pela API.
 
-### Keeping the collection cycle running
+### Manter o ciclo de coleta rodando
 
-Render's free plan suspends the API after 15 minutes without traffic, and the
-background collection (and therefore alerts and notifications) stops with it. The
-`ciclo` workflow (`.github/workflows/ciclo.yml`) calls `POST /interno/ciclo` every
-15 minutes. Each call wakes the service and runs one cycle in the background. To
-turn it on:
+O plano gratuito do Render suspende a API depois de 15 minutos sem tráfego, e a coleta
+em segundo plano (e, com ela, os alertas e os avisos) para junto. O workflow `ciclo`
+(`.github/workflows/ciclo.yml`) chama `POST /interno/ciclo` a cada 15 minutos. Cada
+chamada acorda o serviço e roda um ciclo em segundo plano. Para ativá-lo:
 
-1. Generate a secret with `openssl rand -hex 32` and set it as `CICLO_TOKEN` in
-   Render (at least 32 characters). Without `CICLO_TOKEN`, the route answers 404.
-2. In the GitHub repository settings, add the secret `CICLO_TOKEN` with the same
-   value, the variable `API_URL` (e.g. `https://tapoo-api.onrender.com`) and the
-   variable `CICLO_ATIVO=true`.
+1. Gere um segredo com `openssl rand -hex 32` e defina-o como `CICLO_TOKEN` no Render
+   (pelo menos 32 caracteres). Sem `CICLO_TOKEN`, a rota responde 404.
+2. Nas configurações do repositório no GitHub, adicione o segredo `CICLO_TOKEN` com o
+   mesmo valor, a variável `API_URL` (por exemplo, `https://tapoo-api.onrender.com`) e a
+   variável `CICLO_ATIVO=true`.
 
-Keeping the service awake uses almost all of the 750 free instance hours Render
-grants per month. GitHub may delay scheduled runs by a few minutes.
+Manter o serviço acordado consome quase todas as 750 horas gratuitas de instância que o
+Render concede por mês. O GitHub pode atrasar execuções agendadas em alguns minutos.
 
-For Vercel Preview deployments, add their origins to `CORS_ORIGENS` if they should
-be allowed to call the production API, and set `VITE_API_URL` for the Preview
-environment too. `CORS_ORIGENS` accepts comma-separated exact origins.
+Para as implantações de Preview da Vercel, acrescente as origens delas a `CORS_ORIGENS`
+se elas puderem chamar a API de produção, e defina `VITE_API_URL` também para o ambiente
+de Preview. `CORS_ORIGENS` aceita origens exatas separadas por vírgula.
 
-### Production URLs and healthcheck
+### Endereços de produção e healthcheck
 
-| Service | Production address |
+| Serviço | Endereço de produção |
 |---|---|
-| Frontend (Vercel) | Pending deployment confirmation |
+| Frontend (Vercel) | <https://mac0413-tapoo.vercel.app/> |
 | API (Render) | <https://tapoo-api.onrender.com> |
-| API documentation | <https://tapoo-api.onrender.com/docs> |
-| API healthcheck | <https://tapoo-api.onrender.com/health> → HTTP 200, `{"status":"ok"}` |
+| Documentação da API | <https://tapoo-api.onrender.com/docs> |
+| Healthcheck da API | <https://tapoo-api.onrender.com/health> → HTTP 200, `{"status":"ok"}` |
 
-After confirming the frontend deployment, replace its pending entry with the
-actual URL.
+## Arquitetura do backend
 
-## Backend architecture
+O backend segue uma arquitetura em camadas; os diagramas de classes de cada camada estão
+em [docs/uml/](docs/uml/README.md). Os conceitos de orientação a objetos, a decisão de
+modelagem das estações e os padrões de projeto usados estão no
+[relatório de POO](docs/relatorio-poo.md). Os testes, exemplos de refatoração e um
+roteiro de validação manual estão no [relatório de testes](docs/relatorio-testes.md).
+As dependências apontam para dentro: `dominio` não importa nada das outras camadas. As
+decisões de modelagem (por que `Estacao` usa `TipoEstacao` em vez de subclasses e por
+que `Municipio` é um objeto de valor, entre outras) estão em `docs/decisoes.md`.
 
-The backend follows the layers described in `docs/diagramas-de-classe-ana.md`.
-The object-oriented concepts, station-modeling decision, and design patterns used by
-the backend are discussed in [the POO report](docs/relatorio-poo.md).
-Testing, refactoring examples, and a manual validation checklist are documented in
-[the test report](docs/relatorio-testes.md).
-Dependencies point inward: `dominio` imports nothing from the other layers.
-Modeling decisions (why `Estacao` uses `TipoEstacao` instead of subclasses, and why
-`Municipio` is a value object) are recorded in `docs/decisoes.md`.
-
-| Layer | Folder | Contents |
+| Camada | Pasta | Conteúdo |
 |---|---|---|
-| Domain | `app/dominio` | Entities, value objects, alert rules (Strategy) |
-| Application | `app/aplicacao` | Ports (abstract classes) and use cases |
-| Infrastructure | `app/infra` | Port implementations: in-memory and SQL repositories (`infra/persistencia`), data sources |
-| API | `app/api` | FastAPI routes, response schemas, wiring (`dependencias.py`) |
+| Domínio | `app/dominio` | Entidades, objetos de valor, regras de alerta (Strategy) |
+| Aplicação | `app/aplicacao` | Portas (classes abstratas) e casos de uso |
+| Infraestrutura | `app/infra` | Implementações das portas: repositórios em memória e SQL (`infra/persistencia`), fontes de dados, email e segurança |
+| API | `app/api` | Rotas FastAPI, esquemas de resposta e montagem das dependências (`dependencias.py`) |
 
-### Persistence
+### Persistência
 
-`REPO` chooses where stations, measurements and alerts are stored:
+`REPO` escolhe onde ficam estações, medições, alertas e contas:
 
-| `REPO` | Storage | Notes |
+| `REPO` | Armazenamento | Observações |
 |---|---|---|
-| `memoria` (default outside compose) | Process memory | Lost on restart; used by the tests |
-| `sql` (default in compose) | Database at `DATABASE_URL` | SQLAlchemy; PostgreSQL in compose, `sqlite:///tapoo.db` when `DATABASE_URL` is blank |
+| `memoria` (padrão fora do Compose) | Memória do processo | Perdido ao reiniciar; usado nos testes |
+| `sql` (padrão no Compose) | Banco em `DATABASE_URL` | SQLAlchemy; PostgreSQL no Compose, `sqlite:///tapoo.db` quando `DATABASE_URL` está vazia |
 
-`app/infra/persistencia/modelos_orm.py` maps the tables and `repositorios_sql.py`
-implements the same ports as the in-memory repositories (`EstacaoRepositorioSql`,
+`app/infra/persistencia/modelos_orm.py` mapeia as tabelas, e `repositorios_sql.py`
+implementa as mesmas portas que os repositórios em memória (`EstacaoRepositorioSql`,
 `MedicaoRepositorioSql`, `AlertaRepositorioSql`, `UsuarioRepositorioSql`,
-`LocalSalvoRepositorioSql`). Measurements are upserted by their natural key
-`(codigo_estacao, grandeza, data_hora_utc, origem)`, and dates are stored in UTC.
-Alert rules come from the data source (`regras_iniciais()`): the simulated source reads
-the stations, measurement profiles, and thresholds of
-`backend/app/infra/fontes/dados/cenario-demo.json`, and the ANA source has none.
-`REGRAS_ARQUIVO`, when set, replaces them with the rules of that file.
+`LocalSalvoRepositorioSql`, entre outros). As medições são gravadas com *upsert* pela
+chave natural `(codigo_estacao, grandeza, data_hora_utc, origem)`, e as datas são
+guardadas em UTC. As regras de alerta vêm da fonte de dados (`regras_iniciais()`): a
+fonte simulada lê as estações, os perfis de medição e os limites de
+`backend/app/infra/fontes/dados/cenario-demo.json`, e a fonte da ANA não traz nenhuma.
+`REGRAS_ARQUIVO`, quando definida, substitui essas regras pelas do arquivo. Com fonte
+real, `RegrasComPadraoDeChuva` (um Decorator do repositório de regras) acrescenta a regra
+genérica de chuva pelo clima local às estações sem regra de chuva própria (ver
+[Fontes de dados](#fontes-de-dados)).
 
-The schema is managed by Alembic migrations in
-`app/infra/persistencia/migracoes/versions`. Pending migrations are applied on startup;
-databases created before migrations existed are adopted at revision `0001` without
-losing data (see `docs/decisoes.md`, decision 4). After changing `modelos_orm.py`,
-create a revision from `backend/` and commit it with the model change:
+O esquema é gerido por migrações Alembic em `app/infra/persistencia/migracoes/versions`.
+As migrações pendentes são aplicadas na inicialização; bancos criados antes das
+migrações são adotados na revisão `0001` sem perda de dados (ver `docs/decisoes.md`,
+decisão 4). Depois de mudar `modelos_orm.py`, crie uma revisão a partir de `backend/` e
+versione-a junto com a mudança do modelo:
 
 ```bash
-uv run alembic revision --autogenerate -m "short description"
-uv run alembic upgrade head   # optional: apply it to DATABASE_URL by hand
+uv run alembic revision --autogenerate -m "descrição curta"
+uv run alembic upgrade head   # opcional: aplica à mão em DATABASE_URL
 ```
 
-`tests/infra/test_migracoes.py` fails if the models and the migrations diverge.
+`tests/infra/test_migracoes.py` falha se os modelos e as migrações divergirem.
 
-The repository contract tests (`tests/infra/test_repositorios_contrato.py` and
-`tests/infra/test_repositorios_usuarios_contrato.py`) run
-against memory and SQLite, and also against PostgreSQL when `TEST_DATABASE_URL` is
-set, as in CI:
+Os testes de contrato dos repositórios (`tests/infra/test_repositorios_contrato.py` e
+`tests/infra/test_repositorios_usuarios_contrato.py`) rodam contra memória e SQLite, e
+também contra PostgreSQL quando `TEST_DATABASE_URL` está definida, como no CI:
 
 ```bash
 docker run -d --rm --name tapoo-pg -e POSTGRES_USER=tapoo -e POSTGRES_PASSWORD=tapoo \
@@ -200,183 +344,253 @@ docker run -d --rm --name tapoo-pg -e POSTGRES_USER=tapoo -e POSTGRES_PASSWORD=t
 TEST_DATABASE_URL=postgresql://tapoo:tapoo@localhost:5432/tapoo_teste uv run pytest
 ```
 
-### Data sources
+### Fontes de dados
 
-`FONTE` selects the hydrological source: `ana` uses the ANA API and requires both
-`ANA_IDENTIFICADOR` and `ANA_SENHA`; `fake` and `simulada` use fictional stations
-9000000x from the JSON scenario. `fake` remains an alias for `simulada`. If `FONTE` is
-blank, the backend selects ANA when credentials are present and the simulated source
-otherwise. Unknown values fail at startup instead of silently choosing a source. Do
-not commit `.env`; `.env.example` lists the available settings.
+`FONTE` escolhe a fonte hidrológica: `ana` usa a API da ANA e exige
+`ANA_IDENTIFICADOR` e `ANA_SENHA`; `fake` e `simulada` usam as 20 estações fictícias
+900000xx do cenário JSON. `fake` continua como alias de `simulada`. Com `FONTE` vazia, o
+backend escolhe a ANA quando há credenciais e a fonte simulada quando não há. Valores
+desconhecidos falham na inicialização, em vez de escolher uma fonte em silêncio. Não
+versione o `.env`; o `.env.example` lista as configurações disponíveis.
 
-`CENARIO_SIMULADO` may point to a custom JSON file for the simulated stations and
-profiles. `REGRAS_ARQUIVO` points to a JSON file containing alert thresholds; when
-using ANA, set it to rules whose station codes match the ANA inventory. ANA starts
-with no rules if this setting is blank, so the fictional demo thresholds are never
-applied to real stations. A rules file contains a top-level `regras` list, following
-the format in `backend/app/infra/fontes/dados/cenario-demo.json`.
+O inventário vem sempre dessa fonte, mas as leituras passam por `FonteRoteada`, que busca
+cada uma na fonte do provedor da estação (`provedor_leituras`, `ANA` ou `CEMADEN`). As
+estações operadas pelo Cemaden aparecem no inventário da ANA, mas a ANA não publica as
+leituras delas; com `CEMADEN_EMAIL` e `CEMADEN_SENHA`, a `FonteCemaden` busca a chuva
+dessas estações na API do Cemaden, respeitando o limite de 12 requisições por minuto.
+Sem essas credenciais, elas aparecem como "leituras ainda não integradas". Detalhes em
+[`docs/apis.md`](docs/apis.md) e nas decisões 10 a 12 de [`docs/decisoes.md`](docs/decisoes.md).
 
-For a real-station integration example, the repository includes
-`backend/app/infra/fontes/dados/regras-piloto-sgb-mundau.json`. It contains cota rules
-for eight stations in the Mundaú basin, based on the SGB/CPRM 2023 activity report
-(Table 6). The source values are in meters and are stored in the file in centimeters,
-as required by the alert rules. Three stations have no published inundation threshold
-in that table, so their rules stop at the alert level. The JSON records the source URL,
-reference date, station codes, and municipalities alongside the rules.
+**Regra genérica de chuva.** Com fonte real, toda estação telemétrica que mede chuva e não
+tem regra de chuva acumulada própria ganha uma `RegraChuvaPeloClima`: chuva em 24 h com
+limites de atenção, alerta e emergência em 20 %, 35 % e 50 % do maior valor entre a
+normal do mês e a média mensal do ano, da estação do INMET mais próxima, com pisos de 30,
+50 e 80 mm (decisão 13). Esses limites são uma **heurística do HyBRo, não oficiais**, e a
+página da estação os identifica como genéricos. As cotas fluviais continuam valendo só
+para as estações de `REGRAS_ARQUIVO`.
 
-To load this optional set with the ANA source, configure the root `.env` file and restart
-the backend:
+`CENARIO_SIMULADO` pode apontar para um JSON próprio com as estações e os perfis
+simulados. `REGRAS_ARQUIVO` aponta para um JSON com os limites de alerta; com a ANA,
+use regras cujos códigos de estação existam no inventário da ANA. Sem essa variável, a
+ANA começa sem nenhuma regra, para que os limites fictícios da demonstração nunca sejam
+aplicados a estações reais. Um arquivo de regras tem uma lista `regras` no nível
+principal, no formato de `backend/app/infra/fontes/dados/cenario-demo.json`.
+
+Como exemplo de integração com estações reais, o repositório traz
+`backend/app/infra/fontes/dados/regras-piloto-sgb-mundau.json`. Ele tem regras de cota
+para oito estações da bacia do rio Mundaú, com base no relatório de atividades de 2023
+do SGB/CPRM (Tabela 6). Os valores da fonte estão em metros e foram gravados no arquivo
+em centímetros, como as regras de alerta exigem. Três estações não têm cota de inundação
+publicada nessa tabela, então as regras delas param no nível de alerta. O JSON registra a
+URL da fonte, a data de referência, os códigos das estações e os municípios junto com as
+regras.
+
+Para carregar esse conjunto opcional com a fonte da ANA, configure o `.env` da raiz e
+reinicie o backend:
 
 ```dotenv
 FONTE=ana
 REGRAS_ARQUIVO=app/infra/fontes/dados/regras-piloto-sgb-mundau.json
 ```
 
-The file is meant for the ANA source only: with `FONTE=simulada`, the demo scenario
-has none of these stations and the backend refuses to start. Its `estacoes_referencia`
-list documents the stations and is not read by the backend.
+O arquivo serve só para a fonte da ANA: com `FONTE=simulada`, o cenário de demonstração
+não tem nenhuma dessas estações e o backend não sobe. A lista `estacoes_referencia`
+documenta as estações e não é lida pelo backend.
 
-The seed is a development pilot, not a general set of Brazilian thresholds. The report
-describes the 2023 operating season; verify the station codes and current reference
-levels with SGB and the relevant Civil Defense offices before operational use. The
-backend checks configured station codes against ANA during its collection cycle and
-logs a warning when ANA does not recognize one. The report identifies União dos
-Palmares and Murici as the municipalities receiving hydrological forecasts; the other
-stations in the file provide monitoring references, not a claim that the SGB issues
-municipal forecasts for all eight.
+Esse seed é um piloto de desenvolvimento, não um conjunto geral de limites brasileiros.
+O relatório descreve a operação de 2023; confira os códigos das estações e as cotas de
+referência atuais com o SGB e as Defesas Civis responsáveis antes de qualquer uso
+operacional. Durante o ciclo de coleta, o backend confere os códigos configurados na ANA
+e registra um aviso no log quando a ANA não reconhece algum. O relatório indica União
+dos Palmares e Murici como os municípios que recebem previsões hidrológicas; as demais
+estações do arquivo servem de referência de monitoramento, sem afirmar que o SGB emite
+previsões municipais para todas as oito.
 
-`FonteAna` loads the ANA inventory and fetches a station's adopted measurements when
-its time-series route is requested. The API token is cached until shortly before
-expiration. Rainfall alerts also use hourly precipitation forecasts from Open-Meteo;
-forecast failures are logged and do not stop collection for other stations.
+`FonteAna` carrega o inventário da ANA e busca as medições adotadas de uma estação
+quando a rota da série temporal é chamada. O token da API fica em cache até pouco antes
+de expirar. Os alertas de chuva também usam a previsão horária de precipitação do
+Open-Meteo; falhas na previsão são registradas no log e não interrompem a coleta das
+outras estações.
 
-The ANA inventory is fetched by UF on the first station-list request, not during
-startup, so a slow ANA response does not prevent the backend from becoming healthy.
-Successful UF inventories are cached for the lifetime of the process. The service
-does not automatically request time series for every Brazilian station; measurements
-are fetched on demand through the station series route. ANA timestamps omit a
-timezone in the documented response; the adapter currently interprets these values
-in `America/Sao_Paulo` before converting them to UTC.
+O inventário da ANA é buscado por UF na primeira listagem de estações, e não na
+inicialização, para que uma resposta lenta da ANA não impeça o backend de ficar
+saudável. Os inventários de UF obtidos com sucesso ficam em cache enquanto o processo
+roda. O serviço não pede automaticamente as séries de todas as estações do Brasil: as
+medições são buscadas sob demanda pela rota da série da estação. A resposta documentada
+da ANA não traz fuso horário nas datas; o adaptador interpreta esses valores em
+`America/Sao_Paulo` antes de convertê-los para UTC.
 
-### Public routes
+### Rotas públicas
 
-The map data is public: these routes need no account.
+Os dados do mapa são públicos: estas rotas não exigem conta.
 
-| Method | Path | Description |
+| Método | Caminho | Descrição |
 |---|---|---|
-| GET | `/estacoes?uf=&tipo=&apenas_telemetricas=&q=` | List stations, each with its current `severidade` and active `alerta`. `q` searches the station name, municipality and river, ignoring accents and case; without `uf` it only searches stations already loaded |
-| GET | `/estacoes/proximas?lat=&lon=&raio_km=50` | Stations within a radius, nearest first |
-| GET | `/estacoes/{codigo}` | One station (404 if missing) |
-| GET | `/estacoes/{codigo}/alertas?limite=50` | Alert history of one station (active and closed), newest first |
-| GET | `/estacoes/{codigo}/medicoes?grandeza=NIVEL&inicio=&fim=` | Time series (default: last 24 h, max 31 days, ISO 8601 with timezone) |
-| GET | `/estacoes/{codigo}/chuva-mensal` | Rain accumulated in the current month (Brasília calendar) compared to the 1991–2020 INMET climatological normal of the nearest INMET station: `percentual` and `classificacao` (`ABAIXO` < 80%, `NORMAL` 80–120%, `ACIMA` > 120%). 400 if the station does not measure rain |
-| GET | `/alertas` | Active alerts, most severe first |
-| GET | `/municipios/{uf}/{nome}/situacao` | Worst severity among the municipality's stations (name matched ignoring accents and case; 404 if none) |
+| GET | `/health` | Healthcheck: `{"status":"ok"}` |
+| GET | `/metadados` | Fonte ativa: `{"origem_dados":"real"}` ou `"simulado"` |
+| GET | `/estacoes?uf=&tipo=&apenas_telemetricas=&q=` | Lista estações, cada uma com a `severidade` atual, o `alerta` ativo, o `provedor_leituras` (`ANA`, `CEMADEN` ou nulo) e `leituras_integradas`. `q` busca no nome da estação, no município e no rio, sem diferenciar acentos nem maiúsculas; sem `uf`, busca só entre as estações já carregadas |
+| GET | `/estacoes/proximas?lat=&lon=&raio_km=50` | Estações dentro de um raio, da mais próxima para a mais distante |
+| GET | `/estacoes/{codigo}` | Uma estação (404 se não existir) |
+| GET | `/estacoes/{codigo}/limites` | Limites das regras de alerta da estação (`atencao`, `alerta`, `emergencia`), incluindo a regra genérica de chuva quando ela se aplica; lista vazia quando a estação não tem regra |
+| GET | `/estacoes/{codigo}/alertas?limite=50` | Histórico de alertas de uma estação (ativos e encerrados), do mais recente para o mais antigo |
+| GET | `/estacoes/{codigo}/medicoes?grandeza=NIVEL&inicio=&fim=` | Série temporal (padrão: últimas 24 h; máximo de 31 dias; ISO 8601 com fuso). 409 quando as leituras do provedor da estação não estão integradas |
+| GET | `/estacoes/{codigo}/chuva-mensal` | Chuva acumulada no mês corrente (calendário de Brasília) comparada com a normal climatológica 1991–2020 da estação do INMET mais próxima: `percentual` e `classificacao` (`SEM_DADOS`, `ABAIXO` < 80 %, `NORMAL` 80–120 %, `ACIMA` > 120 %). 400 se a estação não mede chuva |
+| GET | `/alertas?uf=` | Alertas ativos, do mais grave para o menos grave (filtro opcional por `uf`) |
+| GET | `/municipios/{uf}/{nome}/situacao` | Pior severidade entre as estações do município (nome comparado sem acentos nem maiúsculas; 404 se não houver nenhuma) |
 
-### Accounts and sessions
+### Contas e sessões
 
-Accounts are optional and only needed to save places (#200). Login opens a session and
-returns an opaque token; send it as `Authorization: Bearer <token>`. The database stores
-only the SHA-256 of the token and the argon2id hash of the password, so logout and
-account suspension take effect immediately (see `docs/decisoes.md`, decision 6).
-Sessions last `SESSAO_DIAS` days (default `30`); expired ones are deleted by the
-collection cycle.
+As contas são opcionais e só servem para salvar locais e receber avisos (#200). O login
+abre uma sessão e devolve um token opaco, que deve ser enviado como
+`Authorization: Bearer <token>`. O banco guarda só o SHA-256 do token e o hash argon2id
+da senha, então o logout e a suspensão de uma conta valem na hora (ver
+`docs/decisoes.md`, decisão 6). As sessões duram `SESSAO_DIAS` dias (padrão `30`); as
+expiradas são apagadas pelo ciclo de coleta.
 
-| Method | Path | Description |
+| Método | Caminho | Descrição |
 |---|---|---|
-| POST | `/auth/cadastro` | Create an account (`nome`, `email`, `senha` with 8–128 characters) and open a session. 409 if the email is taken |
-| POST | `/auth/login` | Open a session. 401 for a wrong email or password, without saying which; 403 if the account is suspended |
-| POST | `/auth/logout` | End the session of the token sent (204) |
-| GET | `/auth/me` | Owner of the session (401 without a valid session) |
+| POST | `/auth/cadastro` | Cria uma conta (`nome`, `email`, `senha` com 8 a 128 caracteres) e abre uma sessão. 409 se o email já estiver em uso |
+| POST | `/auth/login` | Abre uma sessão. 401 para email ou senha errados, sem dizer qual; 403 se a conta estiver suspensa |
+| POST | `/auth/logout` | Encerra a sessão do token enviado (204) |
+| GET | `/auth/me` | Dono da sessão (401 sem uma sessão válida) |
 
-Routes under `/me` belong to the signed-in account and require the token. A saved place
-of another account answers 404, like an id that does not exist.
+As rotas em `/me` pertencem à conta conectada e exigem o token. Um local salvo de outra
+conta responde 404, como um id que não existe.
 
-| Method | Path | Description |
+| Método | Caminho | Descrição |
 |---|---|---|
-| GET | `/me/locais` | Saved places, oldest first, each with its `situacao`: the worst severity among the stations within its radius (`severidade` is `null` when there are none) |
-| POST | `/me/locais` | Save a place (`rotulo` up to 40 characters, `latitude`, `longitude`, `raio_km` up to 50, default 10, optional `nome_local`). 422 above `LOCAIS_POR_USUARIO` places (default 20) |
-| GET | `/me/locais/{id}` | One saved place |
-| PATCH | `/me/locais/{id}` | Rename, move (`latitude` and `longitude` together) or change the radius; only the fields sent change |
-| DELETE | `/me/locais/{id}` | Remove a saved place (204) |
-| GET | `/me/notificacoes` | Notification preference per channel (starts disabled) |
-| PUT | `/me/notificacoes/{canal}` | Turn alerts on or off and set the minimum severity (above `NORMAL`) |
+| GET | `/me/locais` | Locais salvos, do mais antigo para o mais novo, cada um com a `situacao`: a pior severidade entre as estações dentro do raio (`severidade` é `null` quando não há nenhuma) |
+| POST | `/me/locais` | Salva um local (`rotulo` com até 40 caracteres, `latitude`, `longitude`, `raio_km` até 50, padrão 10, e `nome_local` opcional). 422 acima de `LOCAIS_POR_USUARIO` locais (padrão 20) |
+| GET | `/me/locais/{id}` | Um local salvo |
+| PATCH | `/me/locais/{id}` | Renomeia, move (`latitude` e `longitude` juntas) ou muda o raio; só os campos enviados mudam |
+| DELETE | `/me/locais/{id}` | Remove um local salvo (204) |
+| GET | `/me/notificacoes` | Preferência de notificação por canal (começa desligada) |
+| PUT | `/me/notificacoes/{canal}` | Liga ou desliga os avisos e define a severidade mínima (acima de `NORMAL`) |
 
-### Alert notifications
+### Avisos de alerta
 
-When a collection cycle opens an alert or raises its severity, the owners of saved
-places within the station's radius are notified (#209). Each person gets one notice
-per channel and alert change, listing all their affected places, only if the
-preference for that channel is on and the severity reaches its minimum. The same
-alert is never notified twice at the same severity, and each place gets at most one
-notice every `AVISO_INTERVALO_HORAS` hours (default `6`) unless the severity rises.
-Notices go out by email over SMTP (#210) when it is configured, and to the server log
-otherwise. See `docs/decisoes.md`, decisions 8 and 9.
+Quando um ciclo de coleta abre um alerta ou aumenta sua severidade, os donos de locais
+salvos dentro do raio da estação são avisados (#209). Cada pessoa recebe um aviso por
+canal e por mudança de alerta, com todos os seus locais afetados, desde que a
+preferência daquele canal esteja ligada e a severidade atinja o mínimo escolhido. O
+mesmo alerta nunca é avisado duas vezes na mesma severidade, e cada local recebe no
+máximo um aviso a cada `AVISO_INTERVALO_HORAS` horas (padrão `6`), a menos que a
+severidade suba. Os avisos saem por email via SMTP (#210) quando ele está configurado, e
+no log do servidor quando não está. Ver `docs/decisoes.md`, decisões 8 e 9.
 
-#### Email channel
+#### Canal de email
 
-The app starts normally without email settings: notices are only logged. Setting
-`SMTP_HOST` (or `CANAL_EMAIL=smtp`) turns email on, and then these are required:
+A aplicação sobe normalmente sem configuração de email: os avisos vão só para o log.
+Definir `SMTP_HOST` (ou `CANAL_EMAIL=smtp`) liga o email, e então estas variáveis são
+obrigatórias:
 
-| Variable | Meaning |
+| Variável | Significado |
 |---|---|
-| `SMTP_HOST`, `SMTP_PORTA` | SMTP server; the port defaults to 587 (`starttls`) or 465 (`ssl`) |
-| `SMTP_SEGURANCA` | `starttls` (default) or `ssl`; there is no unencrypted mode |
-| `SMTP_USUARIO`, `SMTP_SENHA` | Login, if the server asks for one |
-| `SMTP_REMETENTE` | Sender address, e.g. `avisos@your-domain` |
-| `APP_URL` | Frontend URL, for the link to the station page |
-| `API_URL_PUBLICA` | Public API URL, for the unsubscribe link |
-| `DESCADASTRO_SEGREDO` | Secret (32+ characters) that signs the unsubscribe links |
+| `SMTP_HOST`, `SMTP_PORTA` | Servidor SMTP; a porta padrão é 587 (`starttls`) ou 465 (`ssl`) |
+| `SMTP_SEGURANCA` | `starttls` (padrão) ou `ssl`; não há modo sem criptografia |
+| `SMTP_USUARIO`, `SMTP_SENHA` | Login, se o servidor exigir |
+| `SMTP_REMETENTE` | Endereço do remetente, por exemplo `avisos@seu-dominio` |
+| `APP_URL` | URL do frontend, para o link da página da estação |
+| `API_URL_PUBLICA` | URL pública da API, para o link de descadastro |
+| `DESCADASTRO_SEGREDO` | Segredo (32+ caracteres) que assina os links de descadastro |
 
-`CANAL_EMAIL=log` keeps email off even with `SMTP_HOST` set. Any SMTP provider with
-TLS works (Brevo, Mailgun, SES, or Gmail with an app password); the server certificate
-is verified. In development, leave `SMTP_HOST` empty and read the notices in the log.
+`CANAL_EMAIL=log` mantém o email desligado mesmo com `SMTP_HOST` definido. Qualquer
+provedor SMTP com TLS funciona (Brevo, Mailgun, SES ou Gmail com senha de app); o
+certificado do servidor é verificado. Em desenvolvimento, deixe `SMTP_HOST` vazio e leia
+os avisos no log.
 
-Each email lists the affected places with their distance to the station, the
-severity, the station, the time of the evaluation, the data source, a link to the
-station in the app and the Civil Defense disclaimer. It also carries a signed
-unsubscribe link (`/notificacoes/descadastro?token=...`) and the `List-Unsubscribe`
-headers, so mail clients show a one-click "unsubscribe" button. Opening the link shows
-a confirmation button instead of unsubscribing at once, because some mail scanners
-open every link. Without `DESCADASTRO_SEGREDO`, the unsubscribe page answers 404.
+Cada email lista os locais afetados com a distância até a estação, a severidade, a
+estação, o horário da avaliação, a fonte dos dados, um link para a estação no app e o
+aviso de que o HyBRo não substitui a Defesa Civil. Ele também traz um link de
+descadastro assinado (`/notificacoes/descadastro?token=...`) e os cabeçalhos
+`List-Unsubscribe`, para que os clientes de email mostrem um botão de descadastro com um
+clique. Abrir o link mostra um botão de confirmação em vez de descadastrar na hora,
+porque alguns antivírus de email abrem todos os links. Sem `DESCADASTRO_SEGREDO`, a
+página de descadastro responde 404.
 
-The response formats, with parameters, fields and examples, are in
-`docs/contrato-api.md`. The same examples, complete, are in `frontend/src/mocks/*.json`
-so the frontend can run without the backend. Both are generated from the running API:
-after changing a route or `backend/app/api/schemas.py`, run
-`uv run python -m scripts.gerar_contrato` in `backend/` (`tests/test_contrato.py`
-fails while they are out of date).
+Os formatos das respostas, com parâmetros, campos e exemplos, estão em
+`docs/contrato-api.md`. Os mesmos exemplos, completos, estão em
+`frontend/src/mocks/*.json`, para o frontend funcionar sem o backend. Os dois são
+gerados a partir da API em execução: depois de mudar uma rota ou
+`backend/app/api/schemas.py`, rode `uv run python -m scripts.gerar_contrato` em
+`backend/` (`tests/test_contrato.py` falha enquanto eles estiverem desatualizados).
 
-### Climatological normals (INMET)
+### Normais climatológicas (INMET)
 
-`backend/app/infra/normais/dados/inmet-1991-2020-precipitacao.json` holds the monthly
-precipitation normals of 221 INMET stations, taken from the official spreadsheets at
-<https://portal.inmet.gov.br/normais> (`Normal-Climatologica-PREC.xlsx` and
-`Normal-Climatologica-ESTAÇÕES.xlsx`). To regenerate it:
+`backend/app/infra/normais/dados/inmet-1991-2020-precipitacao.json` guarda as normais
+mensais de precipitação de 221 estações do INMET, tiradas das planilhas oficiais em
+<https://portal.inmet.gov.br/normais> (`Normal-Climatologica-PREC.xlsx` e
+`Normal-Climatologica-ESTAÇÕES.xlsx`). Para regerá-lo:
 
 ```bash
 cd backend
 uv run --with openpyxl python -m scripts.importar_normais_inmet PREC.xlsx ESTACOES.xlsx
 ```
 
-The month in progress is compared with the full-month normal, so early in the month the
-classification tends to be `ABAIXO`; the comparison only uses rain readings the API
-could collect for the month.
+O mês em andamento é comparado com a normal do mês inteiro, então no começo do mês a
+classificação tende a ser `ABAIXO`; a comparação só usa as leituras de chuva que a API
+conseguiu coletar no mês.
+
+## Arquitetura do frontend
+
+React 19 + Vite, React Router, Leaflet para o mapa e Tailwind CSS. O build estático é
+servido pelo nginx no Docker (`frontend/nginx.conf`) e pela Vercel em produção.
+
+| Pasta / arquivo | Conteúdo |
+|---|---|
+| `src/router.jsx` | Rotas: `/` (mapa), `/informacoes` (emergência e painel de alertas), `/locais` (locais salvos), `/estacoes/:codigo` (página da estação) |
+| `src/App.jsx` | Estrutura da tela: barra lateral, mapa, navegação móvel, sessão e diálogos |
+| `src/routes/` | Um componente por rota; `StationDetailRoute.jsx` desenha os gráficos e os limites |
+| `src/components/` | Mapa (`MapView`), card de alertas, card de chuva do mês, locais salvos, diálogo da conta (`AccountDialog`) com as notificações (`NotificationSettings`), outros diálogos e o aviso da Defesa Civil |
+| `src/api/cliente.js` | Único módulo que chama a API; uma função por rota, com suporte a `AbortSignal`, e o modo simulado (`VITE_USAR_MOCKS`) |
+| `src/api/mocks.js`, `src/mocks/*.json` | Respostas simuladas geradas a partir da API real (`backend/scripts/gerar_contrato.py`) |
+| `src/mapMarkers.js`, `src/mapSearch.js`, `src/mapData.js` | Marcadores e grupos do mapa (cor pela estação mais grave), busca de locais salvos sem acentos, e locais salvos padrão |
+| `src/leituras.js`, `src/situacaoLocal.js`, `src/ufs.js` | Regras de apresentação: estação com ou sem leituras integradas (#244), situação de um local salvo e o raio das áreas sob alerta, lista de UFs |
+| `src/hooks/` | `useSessao.js` (sessão da conta), `useLocaisSalvos.js` (locais salvos no navegador ou na conta, com a importação ao entrar), `useSituacaoLocais.js` (situação de cada local salvo no raio dele), `useNotificacoes.js` (notificações do navegador), `useMinhaLocalizacao.js` (localização do navegador) |
+| `src/**/*.test.{js,jsx}` | Suíte automatizada de testes unitários e de componentes (Vitest + Testing Library, `npm run test:coverage`) |
+
+## Limitações
+
+- **Cotas de rio só para as estações-piloto.** A ANA não publica níveis de alerta. Com
+  `FONTE=ana` e sem `REGRAS_ARQUIVO`, nenhuma estação tem regra de cota; o repositório
+  traz um piloto de desenvolvimento (`regras-piloto-sgb-mundau.json`, oito estações da
+  bacia do rio Mundaú), não um conjunto nacional de limites oficiais.
+- **Limites de chuva genéricos, não oficiais.** As demais estações telemétricas com
+  pluviômetro só geram alerta pela regra genérica de chuva em 24 h, calculada a partir
+  das normais do INMET (decisão 13). Os percentuais e pisos são escolhas do projeto, e a
+  normal usada pode ser de uma estação do INMET distante (centenas de quilômetros na
+  Amazônia). Estações sem pluviômetro telemétrico e sem regra cadastrada ficam `NORMAL`.
+- Cerca de 10 % das estações do Cemaden listadas pela ANA não têm correspondente na API
+  do Cemaden e ficam sem leituras; o limite de requisições do Cemaden vale por processo
+  do backend.
+- As regras de alerta são carregadas na memória a partir da fonte configurada ou de
+  `REGRAS_ARQUIVO`, em vez de ficarem em tabelas SQL.
+- As estações da ANA são carregadas por UF sob demanda; uma busca sem UF só olha as
+  estações já carregadas. As datas da ANA são interpretadas como `America/Sao_Paulo`.
+- Só o risco de rios e chuva é coberto; deslizamentos (risco geológico) ficam fora do
+  escopo.
+- A comparação da chuva do mês usa só as leituras que a API conseguiu coletar e compara
+  um mês em andamento com a normal do mês inteiro, então tende a indicar `ABAIXO` no
+  começo do mês.
+- O plano gratuito do Render dorme quando ocioso (a primeira requisição pode levar cerca
+  de um minuto), e o Postgres gratuito expira 30 dias depois de criado.
 
 ## SonarQube
 
-The GitHub Actions workflow runs a SonarQube scan after the backend and frontend
-checks. Configure these in the repository settings before enabling the workflow:
+O workflow do GitHub Actions roda uma análise do SonarQube depois das verificações do
+backend e do frontend. Configure nas definições do repositório, antes de ativar o
+workflow:
 
-- Secret: `SONAR_TOKEN`
+- Segredo: `SONAR_TOKEN`
 
-The project name and key are defined in `sonar-project.properties`. The backend job
-uploads `coverage.xml` for the scan and fails if total coverage (lines and branches)
-drops below 80%. The threshold is `fail_under` in `[tool.coverage.report]` of
-`backend/pyproject.toml`, so `uv run pytest --cov` enforces it locally too.
+O nome e a chave do projeto estão em `sonar-project.properties`. O job do backend envia
+`backend/coverage.xml` (`fail_under = 80` em `backend/pyproject.toml`), e o job do
+frontend envia `frontend/coverage/lcov.info` (limites de 80 % em
+`frontend/vite.config.js`).
 
 ## CI/CD
 
-Pull requests and pushes to `main` run the backend checks, frontend build, and
-SonarCloud analysis. Render builds the backend image from the repository when
-deploying; CI does not publish container images.
+Pull requests e pushes para a `main` rodam as verificações e os testes do backend e, no
+frontend, lint, formatação, testes com cobertura e build, além da análise do SonarCloud.
+O Render constrói a imagem do backend a partir do repositório ao implantar; o CI não
+publica imagens de contêiner.
