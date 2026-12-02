@@ -19,6 +19,8 @@ classDiagram
       +bool operando
       +bool telemetrica
       +datetime atualizado_em
+      +ProvedorLeituras? provedor_leituras
+      +str? codigo_adicional
       +uf() str
       +mede(grandeza) bool
     }
@@ -39,6 +41,7 @@ classDiagram
       <<ValueObject>>
       +Estacao estacao
       +Alerta? alerta
+      +bool leituras_integradas
       +severidade() Severidade
     }
     class SituacaoMunicipio {
@@ -53,9 +56,15 @@ classDiagram
       FLUVIOMETRICA
       PLUVIOMETRICA
     }
+    class ProvedorLeituras {
+      <<Enumeration>>
+      ANA
+      CEMADEN
+    }
     Estacao *-- Coordenada
     Estacao *-- Municipio
     Estacao --> TipoEstacao
+    Estacao --> "0..1" ProvedorLeituras
     SituacaoEstacao o-- Estacao
     SituacaoEstacao o-- "0..1" Alerta
     SituacaoMunicipio *-- Municipio
@@ -65,6 +74,10 @@ classDiagram
 `Estacao` usa o enum `TipoEstacao` em vez de subclasses — a justificativa está em
 [`../decisoes.md`](../decisoes.md) e em [`../relatorio-poo.md`](../relatorio-poo.md).
 `Municipio` compara pelo nome normalizado (sem acento e maiúsculas) e pela UF.
+`provedor_leituras` diz quem publica as leituras da estação (decisão 10): a
+sincronização marca `CEMADEN` quando a operadora no inventário da ANA é o Cemaden e
+`ANA` nas demais; estação não telemétrica fica sem provedor. `codigo_adicional` guarda o
+`Codigo_Adicional` da ANA, usado para achar o código da estação no Cemaden.
 
 ## Medições, séries e períodos
 
@@ -194,9 +207,15 @@ classDiagram
       +float limite_alto_mm
       +float limite_extremo_mm
     }
+    class RegraChuvaPeloClima {
+      +str referencia
+      +int mes
+      +limites() LimitesClassificacao
+    }
     RegraAlerta <|-- RegraCotaReferencia
     RegraAlerta <|-- RegraChuvaAcumulada
     RegraAlerta <|-- RegraChuvaPrevisao
+    RegraChuvaAcumulada <|-- RegraChuvaPeloClima
 
     class ContextoAvaliacao {
       <<ValueObject>>
@@ -290,6 +309,14 @@ Cada regra é uma estratégia intercambiável: o `AvaliadorAlertas` não sabe qu
 está avaliando, só combina os resultados e fica com o mais grave (`Severidade` é
 ordenável por `nivel`). `RegraChuvaPrevisao` é a única que não usa a série observada
 (`usa_serie() == False`): ela soma a chuva prevista na janela a partir de `agora`.
+
+`RegraChuvaPeloClima` (`dominio/regra_chuva_clima.py`, decisão 13) é uma
+`RegraChuvaAcumulada` de 24 h cujos limites saem de `limites_chuva_pelo_clima()`: 20 %,
+35 % e 50 % do maior valor entre a normal do mês e a média mensal do ano
+(`NormalClimatologica.chuva_anual_mm() / 12`), com pisos de 30, 50 e 80 mm
+(`PERCENTUAIS_CHUVA_PELO_CLIMA`, `PISOS_CHUVA_PELO_CLIMA_MM`). Ela só sobrescreve
+`limites()`, para a descrição dizer que os limites são genéricos e de qual normal do INMET
+vieram. Quem a cria é `RegrasComPadraoDeChuva`, na camada de aplicação.
 
 As regras de série observada só usam leituras recentes: sem leitura nas últimas 6 h
 (`validade_leitura`, constante `VALIDADE_LEITURA`), a regra fica sem dados em vez de
@@ -456,6 +483,7 @@ classDiagram
       +Coordenada coordenada
       +tuple~float?~ chuva_mensal_mm
       +chuva_do_mes(mes) float?
+      +chuva_anual_mm() float?
     }
     class ChuvaMensal {
       <<ValueObject>>

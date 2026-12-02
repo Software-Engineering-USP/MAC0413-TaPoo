@@ -83,6 +83,10 @@ referência do tipo `Medicao`: cada subtipo responde de acordo com sua grandeza.
 validações de chuva e vazão negativas lançam `DadoInvalido`. A implementação está em
 `backend/app/dominio/medicao.py`.
 
+As regras de alerta seguem a mesma ideia (ver Strategy): `RegraChuvaPeloClima` herda de
+`RegraChuvaAcumulada` toda a avaliação e só sobrescreve `limites()`, para a descrição
+dizer que os limites são genéricos e de qual normal do INMET vieram.
+
 ### Composição
 
 `Container`, em `backend/app/api/dependencias.py`, reúne os serviços usados pela API.
@@ -226,12 +230,14 @@ ficha com onde ele fica no código e um trecho real.
 
 | Padrão | Problema no projeto | Alternativa considerada | Trade-off da escolha |
 |---|---|---|---|
-| Strategy | Classificar a situação de uma estação por critérios diferentes (cota do rio, chuva acumulada, chuva prevista) e combinar os resultados. | Um avaliador único com `if`/`elif` por tipo de regra. | Uma regra nova é uma classe nova, sem mexer no avaliador; em troca, há mais classes, e a regra de previsão obrigou o contrato a ganhar `ContextoAvaliacao` e `usa_serie`. |
+| Strategy | Classificar a situação de uma estação por critérios diferentes (cota do rio, chuva acumulada, chuva prevista, chuva pelo clima local) e combinar os resultados. | Um avaliador único com `if`/`elif` por tipo de regra. | Uma regra nova é uma classe nova, sem mexer no avaliador; em troca, há mais classes, e a regra de previsão obrigou o contrato a ganhar `ContextoAvaliacao` e `usa_serie`. |
 | Repository | Casos de uso precisam salvar e consultar estações, medições, alertas, contas e locais sem depender de um banco. | Serviços acessando dicionários em memória ou o SQLAlchemy direto. | Memória nos testes e SQL em produção pelo mesmo contrato, verificado por testes de contrato; cada operação nova precisa ser implementada nos dois lados. |
-| Adapter | A ANA, o Open-Meteo, o SMTP e o HMAC têm formatos e erros próprios. | Converter o JSON da ANA nas rotas ou nos casos de uso. | O formato externo fica num só arquivo e o resto vê objetos de domínio; o adaptador precisa acompanhar mudanças da API externa, que não tipa `items`. |
+| Adapter | A ANA, o Cemaden, o Open-Meteo, o SMTP e o HMAC têm formatos e erros próprios. | Converter o JSON da ANA nas rotas ou nos casos de uso. | O formato externo fica num só arquivo e o resto vê objetos de domínio; o adaptador precisa acompanhar mudanças da API externa, que não tipa `items`. |
 | Injeção de dependências + Composition Root | Escolher fonte, repositórios, canais e hasher pela configuração e entregá-los aos serviços e rotas. | Cada serviço criar suas dependências, ou um Singleton global. | Testes montam um container com fakes e um relógio fixo; o módulo de composição conhece todas as classes concretas e cresce com o sistema. |
 | Factory (funções de fábrica) | Montar regras de alerta a partir de JSON, e escolher fonte e repositórios pela configuração. | Uma hierarquia de fábricas abstratas, ou construir regras no ponto de uso. | Funções simples resolvem os dois perfis atuais (simulado e ANA); se surgissem muitos perfis, uma fábrica explícita seria mais clara. |
 | Observer | Avisar donos de locais salvos quando um alerta abre ou se agrava, sem que o monitoramento conheça usuários e canais. | Chamar o serviço de avisos direto do monitoramento, ou uma fila/barramento de eventos. | Um observador novo entra sem mudar o monitoramento, e a falha de um não derruba a coleta; a entrega é síncrona, então um canal lento atrasa o ciclo. |
+| Composite | O inventário vem da ANA, mas as leituras de parte das estações (as do Cemaden) vêm de outra API; coleta, chuva do mês e rotas não deveriam saber disso. | Um `if provedor == ...` na coleta, na chuva do mês e na API. | `FonteRoteada` implementa a mesma porta e delega cada busca à fonte do provedor da estação, então nada a montante mudou; em troca, cada busca de leituras lê a estação no repositório mais uma vez. |
+| Decorator | Dar uma regra de chuva às estações sem regra própria, sem mudar o monitoramento, a consulta e a API, e sem que ela se sobreponha a uma regra cadastrada. | Gravar uma regra genérica por estação no arquivo de regras, ou um `if` no monitoramento. | `RegrasComPadraoDeChuva` embrulha o `RegraRepositorio` e acrescenta a `RegraChuvaPeloClima` só quando falta regra de chuva; os consumidores não percebem a diferença, mas a regra genérica não aparece no arquivo de regras e precisa de cache por mês para não procurar a normal a cada avaliação. |
 
 ### Strategy — regras de alerta
 
@@ -239,10 +245,10 @@ ficha com onde ele fica no código e um trecho real.
 |---|---|
 | Problema | Avaliar situações hidrológicas por critérios que variam: cota, chuva acumulada observada e chuva prevista. |
 | Contrato | `RegraAlerta`, com `grandeza`, `avaliar`, `descrever` e `limites`. |
-| Implementações | `RegraCotaReferencia` (nível do rio contra as cotas de referência), `RegraChuvaAcumulada` (chuva medida pela estação numa janela) e `RegraChuvaPrevisao` (chuva prevista para a coordenada da estação numa janela; não usa série observada, por isso sobrescreve `usa_serie` e `possui_dados`). |
+| Implementações | `RegraCotaReferencia` (nível do rio contra as cotas de referência), `RegraChuvaAcumulada` (chuva medida pela estação numa janela), `RegraChuvaPeloClima` (subclasse de `RegraChuvaAcumulada` com janela de 24 h e limites tirados da normal climatológica do INMET mais próxima; só sobrescreve `limites()` para dizer de onde eles vieram) e `RegraChuvaPrevisao` (chuva prevista para a coordenada da estação numa janela; não usa série observada, por isso sobrescreve `usa_serie` e `possui_dados`). |
 | Alternativas | Um único avaliador com condicionais para cada tipo de regra. |
 | Trade-off | Novas regras podem ser adicionadas sem concentrar todas as condições em um método; há mais classes e a ordem de composição das regras ainda precisa ser configurada. |
-| Onde fica | `backend/app/dominio/alerta.py`. |
+| Onde fica | `backend/app/dominio/alerta.py` e `backend/app/dominio/regra_chuva_clima.py`. |
 
 O avaliador só conhece o contrato. Trecho de `AvaliadorAlertas.avaliar_regras`:
 
@@ -303,7 +309,8 @@ a mesma porta nos dois casos. Com `REPO=sql`, estações, medições e alertas u
 regras de alerta usam `RegraRepositorioMemoria`. Elas vêm da fonte em uso
 (`regras_iniciais()`): a `FonteSimulada` traz as do cenário JSON, e a `FonteAna` não
 traz nenhuma. `REGRAS_ARQUIVO`, quando definido, substitui as regras da fonte, por
-exemplo pelas cotas das estações-piloto reais. O contrato comum é exercitado contra memória, SQLite e, quando
+exemplo pelas cotas das estações-piloto reais. Com fonte real, esse repositório ainda é
+embrulhado por `RegrasComPadraoDeChuva` (ver Decorator, abaixo). O contrato comum é exercitado contra memória, SQLite e, quando
 `TEST_DATABASE_URL` está definida, PostgreSQL em
 `backend/tests/infra/test_repositorios_contrato.py`.
 
@@ -313,7 +320,7 @@ exemplo pelas cotas das estações-piloto reais. O contrato comum é exercitado 
 |---|---|
 | Problema | Converter APIs e dados externos para as entidades e medições do domínio. |
 | Contrato | `FonteDadosHidrologicos`. |
-| Implementações | `FonteAna` adapta o HidroWeb; `FonteSimulada` carrega o cenário fictício de JSON usando o mesmo contrato. `FonteFake` continua como alias compatível. |
+| Implementações | `FonteAna` adapta o HidroWeb; `FonteCemaden` adapta a API do PED do Cemaden (texto separado por `;`, token de 4 h, limite de 12 requisições por minuto) para buscar a chuva das estações do Cemaden; `FonteSimulada` carrega o cenário fictício de JSON usando o mesmo contrato. `FonteFake` continua como alias compatível. |
 | Alternativas | Fazer cada serviço entender os formatos da ANA ou espalhar conversões pelas rotas. |
 | Trade-off | O restante do sistema recebe modelos próprios e pode usar outra fonte; o adaptador precisa acompanhar mudanças no formato externo. |
 | Onde fica | Porta em `backend/app/aplicacao/portas.py`; adaptadores em `backend/app/infra/fontes/`. |
@@ -435,6 +442,60 @@ A `MudancaDeAlerta` é um retrato imutável do alerta no momento da mudança. O 
 altera o alerta ativo no lugar, então `MonitorarEstacoes` lê a severidade anterior antes
 de avaliar. A decisão 8 de `docs/decisoes.md` descreve o limite de frequência dos avisos.
 
+### Composite — leituras pela fonte do provedor
+
+| Ficha | Descrição |
+|---|---|
+| Problema | O inventário de estações vem da ANA, que também lista as estações do Cemaden, mas não publica as leituras delas. Cada estação precisa ter as leituras buscadas na fonte certa. |
+| Contrato | `FonteDadosHidrologicos`, a mesma porta das fontes simples. |
+| Implementação | `FonteRoteada` recebe a fonte do inventário, um dicionário `ProvedorLeituras` → fonte e o repositório de estações. Inventário vai para a fonte do inventário; leituras, para a fonte do `provedor_leituras` da estação. Provedor sem fonte lança `LeiturasNaoIntegradas` (HTTP 409). |
+| Alternativas | Condicionais por provedor na coleta, na chuva do mês e nas rotas. |
+| Trade-off | Coleta, chuva do mês e API não mudaram quando o Cemaden entrou, e a roteada é testada com fontes falsas; cada busca lê a estação no repositório mais uma vez. |
+| Onde fica | `backend/app/aplicacao/fonte_roteada.py`; o dicionário é montado em `fontes_de_leituras()` (`api/dependencias.py`). Decisões 10 a 12 de `docs/decisoes.md`. |
+
+Trecho de `FonteRoteada`:
+
+```python
+def buscar_medicoes(self, codigo, periodo, alteradas_desde=None):
+    return self.fonte_das_leituras(codigo).buscar_medicoes(codigo, periodo, alteradas_desde)
+
+def fonte_das_leituras(self, codigo):
+    estacao = self._estacoes.por_codigo(codigo)
+    if estacao is None:
+        raise EstacaoNaoEncontrada(codigo)
+    provedor = estacao.provedor_leituras
+    if provedor is None:
+        return self._inventario
+    ...
+```
+
+É um Composite no sentido de que um objeto da porta é composto por outros objetos da
+mesma porta e o cliente não distingue um do outro. Ela também tem algo de Proxy, porque
+só encaminha as chamadas; o nome do padrão importa menos que o efeito: incluir um
+provedor novo é escrever uma fonte e acrescentar uma entrada em `fontes_de_leituras()`.
+
+### Decorator — regra genérica de chuva
+
+| Ficha | Descrição |
+|---|---|
+| Problema | Só as estações com regra cadastrada geravam alerta, e só as oito estações-piloto têm regras (de cota). Os pluviômetros, inclusive todos os do Cemaden, nunca geravam alerta de chuva forte. |
+| Contrato | `RegraRepositorio.da_estacao(codigo)`. |
+| Implementação | `RegrasComPadraoDeChuva` embrulha o repositório de regras: devolve as regras cadastradas e, se a estação é telemétrica, mede chuva e não tem regra de chuva acumulada ativa, acrescenta uma `RegraChuvaPeloClima` com a normal da estação do INMET mais próxima, guardada por estação e mês. |
+| Alternativas | Gravar uma regra genérica por estação no arquivo de regras (milhares de entradas, e todas erradas quando o mês muda), ou um `if` no monitoramento. |
+| Trade-off | Monitoramento, consulta e API não mudaram, e uma regra cadastrada continua prevalecendo; a regra genérica só existe em memória, e os limites são uma heurística do projeto, não um critério oficial. |
+| Onde fica | `backend/app/aplicacao/regras_padrao.py`; ligado em `montar_container` só quando a fonte é real. Decisão 13 de `docs/decisoes.md`. |
+
+Trecho de `RegrasComPadraoDeChuva.da_estacao`:
+
+```python
+def da_estacao(self, codigo: int) -> list[RegraAlerta]:
+    regras = self._regras.da_estacao(codigo)
+    if any(isinstance(regra, RegraChuvaAcumulada) and regra.ativa for regra in regras):
+        return regras
+    padrao = self.padrao_da_estacao(codigo)
+    return [*regras, padrao] if padrao is not None else regras
+```
+
 ## Princípios de projeto e boas práticas
 
 Resumo das práticas e de onde cada uma está no código (seção 2.5.1 do enunciado). As
@@ -472,11 +533,16 @@ ficar no adaptador, sem exigir mudanças em `ConsultarDados`.
 
 `AvaliadorAlertas` trabalha com objetos `RegraAlerta`. Uma nova regra pode implementar
 esse contrato sem transformar o avaliador numa sequência de condicionais por tipo. As
-estratégias atuais são `RegraCotaReferencia`, `RegraChuvaAcumulada` e
-`RegraChuvaPrevisao`. Esta última mostra o limite do princípio: ela usa previsões em vez
+estratégias atuais são `RegraCotaReferencia`, `RegraChuvaAcumulada`,
+`RegraChuvaPeloClima` e `RegraChuvaPrevisao`. Esta última mostra o limite do princípio: ela usa previsões em vez
 de uma série observada, e para isso o contrato ganhou `ContextoAvaliacao` e o gancho
 `usa_serie`. Uma estratégia de subida rápida seria outra extensão possível, mas ainda
 não existe no código.
+
+As duas últimas integrações seguiram o princípio pelo lado da composição: o Cemaden
+entrou como mais uma fonte atrás da `FonteRoteada` (Composite), e a regra genérica de
+chuva como um Decorator do repositório de regras. Em nenhum dos dois casos a coleta, o
+monitoramento ou a consulta mudaram.
 
 O princípio não exige evitar toda mudança em código existente. Se a nova regra exigir
 uma nova grandeza ou uma nova forma de obter dados, os contratos e os casos de uso
@@ -619,7 +685,9 @@ com o comportamento e os requisitos da issue.
 
 O projeto usa contratos abstratos, composição e polimorfismo para separar domínio,
 serviços e infraestrutura. A herança aparece onde os objetos realmente variam — as
-medições — enquanto estações usam enum e composição porque seus dados e operações são
-majoritariamente comuns. Os padrões apresentados são identificados pelo papel que
+medições e as regras de alerta — enquanto estações usam enum e composição porque seus dados e operações são
+majoritariamente comuns. As integrações mais recentes (leituras do Cemaden e regra
+genérica de chuva) entraram por composição sobre as portas existentes, sem mudar os
+casos de uso. Os padrões apresentados são identificados pelo papel que
 desempenham no código, com limites e alternativas registrados para evitar chamar toda
 abstração de um padrão de projeto.

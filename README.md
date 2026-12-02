@@ -2,7 +2,8 @@
 
 O TaPoo é uma aplicação web que mostra, num mapa, se os rios e a chuva perto de um lugar
 estão num nível que pede atenção. Ele lê nível do rio, vazão e chuva das estações da
-Agência Nacional de Águas e Saneamento Básico (ANA), compara essas leituras com limites
+Agência Nacional de Águas e Saneamento Básico (ANA) e a chuva das estações do Cemaden
+listadas no inventário da ANA, compara essas leituras com limites
 de alerta, explica *por que* uma estação está em determinada situação e indica os
 serviços oficiais de emergência. Foi desenvolvido para a disciplina MAC0413 (Tópicos
 Avançados de Programação Orientada a Objetos) do IME-USP.
@@ -27,13 +28,13 @@ renda:
   (enchentes, enxurradas, inundações). Mais de 1.600 ocorrências de desastre foram
   registradas naquele ano. —
   [Agência Gov / MCTI, jan. 2025](https://agenciagov.ebc.com.br/noticias/202501/cemaden-registra-recorde-de-alertas-e-mais-de-1-6-mil-ocorrencias-de-desastre-no-brasil-em-2024)
-- **R$ 401,3 bilhões** em prejuízos com desastres foram registrados entre 2013 e 2023,
-  segundo a Confederação Nacional de Municípios (CNM), que reúne os relatórios de danos
-  que os municípios registram no sistema federal **S2iD**. A CNM observa que só 47 % dos
-  municípios que decretaram emergência conseguiram registrar suas perdas econômicas no
-  S2iD, então o valor real é maior. —
-  [estudos da CNM](https://cnm.org.br/biblioteca/download/15657), conforme
-  [Brasil 61](https://brasil61.com/n/brasil-teve-r-401-3-bilhoes-em-prejuizos-causados-por-desastres-entre-2013-e-2023-aponta-cnm-bras239665)
+- **R$ 785,4 bilhões** em prejuízos aos municípios brasileiros foram causados por
+  desastres entre 2013 e 2025, segundo levantamento da Confederação Nacional de
+  Municípios (CNM) divulgado em maio de 2026; nesse período, 95,1 % dos municípios foram
+  atingidos ao menos uma vez e houve 22,8 mil decretos de emergência ou calamidade por
+  chuvas. —
+  [estudo da CNM](https://cnm.org.br/biblioteca/exibe/16553), conforme
+  [Brasil 61](https://brasil61.com/n/desastres-climaticos-causaram-r-785-4-bilhoes-em-prejuizos-no-brasil-desde-2013-bras2616443)
 - Os dados para acompanhar esses eventos são públicos: a ANA opera diretamente cerca de
   **4.800 estações pluviométricas e fluviométricas** (de aproximadamente 23.000 da rede
   hidrometeorológica nacional) —
@@ -46,7 +47,7 @@ para quem ligar.
 
 ## Funcionalidades
 
-- Mapa das estações da ANA (Leaflet + OpenStreetMap) colorido por severidade (`NORMAL`,
+- Mapa das estações do inventário da ANA (Leaflet + OpenStreetMap) colorido por severidade (`NORMAL`,
   `ATENCAO`, `ALERTA`, `EMERGENCIA`), com legenda, filtro por UF e busca por cidade,
   estação ou rio (sem diferenciar acentos nem maiúsculas).
 - Página da estação com gráficos de nível do rio e de chuva no período escolhido (até 31
@@ -56,12 +57,19 @@ para quem ligar.
   INMET mais próxima.
 - Painel de alertas ativos, do mais grave para o menos grave, e áreas sob alerta de 5 km
   no mapa.
-- Locais salvos (guardados no navegador; a sincronização com a conta opcional é a #205)
-  com a pior situação das estações num raio de 5 km, localização do navegador ("Minha
-  localização") com as estações num raio de 5 a 50 km, e avisos pelo navegador ou por
-  email.
-- Página de emergência: 112, 190, 192, 193 e 199 como links `tel:`, orientações de saúde
-  do Ministério da Saúde e um aviso fixo de que o site não substitui a Defesa Civil.
+- Locais salvos com a pior situação das estações no raio escolhido para cada local
+  (1, 2, 5, 10, 20 ou 50 km; 5 km por padrão na interface). Sem conta, ficam no
+  navegador; com login, ficam na conta (`/me/locais`) e o app oferece importar os do
+  navegador. Um local novo pode ser escolhido clicando no mapa.
+- Localização do navegador ("Minha localização") com as estações num raio de 5 a 50 km,
+  e avisos pelo navegador ou por email.
+- Alertas de chuva forte para toda estação telemétrica com pluviômetro, com limites
+  genéricos de 24 h calculados pela normal climatológica do lugar (heurística do TaPoo,
+  não critério oficial; ver [Limitações](#limitações)).
+- Página de emergência: 190, 192, 193 e 199 como links `tel:` (além do 112, que no Brasil
+  é só uma alternativa para celular, encaminhada ao atendimento de emergência local,
+  normalmente o 190), orientações de saúde do Ministério da Saúde e um aviso fixo de que
+  o site não substitui a Defesa Civil.
 - Coleta em segundo plano a cada `COLETA_INTERVALO_MINUTOS` minutos, agravamento e
   encerramento de alertas, histórico de alertas e uma fonte de dados simulada para
   demonstrações.
@@ -74,7 +82,7 @@ para quem ligar.
 | [docs/relatorio-poo.md](docs/relatorio-poo.md) | Conceitos de POO, padrões de projeto, princípios de projeto e processo de desenvolvimento |
 | [docs/relatorio-testes.md](docs/relatorio-testes.md) | Testes, cobertura, refatorações, bugs encontrados e corrigidos, roteiro de testes manuais |
 | [docs/decisoes.md](docs/decisoes.md) | Decisões de modelagem: `Estacao` + `TipoEstacao`, `Municipio` como objeto de valor, migrações, contas e sessões, preferências de notificação, Observer dos alertas, email e descadastro |
-| [docs/apis.md](docs/apis.md) | Fontes de dados externas (ANA, Open-Meteo, INMET, cotas-piloto do SGB) e por que foram escolhidas |
+| [docs/apis.md](docs/apis.md) | Fontes de dados externas (ANA, Cemaden, Open-Meteo, INMET, cotas-piloto do SGB) e por que foram escolhidas |
 | [docs/contrato-api.md](docs/contrato-api.md) | Contrato da API com exemplos, gerado a partir da API em execução |
 | [docs/demo.md](docs/demo.md) | Roteiro de demonstração com um cenário de emergência garantido (`FONTE=simulada`) |
 | [docs/diagramas-de-classe-ana.md](docs/diagramas-de-classe-ana.md), [docs/class-diagrams.md](docs/class-diagrams.md) | Propostas de modelagem escritas antes da implementação (registro histórico) |
@@ -143,6 +151,7 @@ têm precedência). Nunca versione o `.env`.
 | `ANA_IDENTIFICADOR`, `ANA_SENHA` | backend | vazio | Credenciais do Hidro Webservice da ANA; precisam ser definidas juntas |
 | `ANA_BASE_URL` | backend | `https://www.ana.gov.br/hidrowebservice/EstacoesTelemetricas` | URL base da API da ANA |
 | `ANA_TIMEOUT_SEGUNDOS` | backend | `20` | Tempo limite de cada requisição à ANA, em segundos (> 0) |
+| `CEMADEN_EMAIL`, `CEMADEN_SENHA` | backend | vazio | Login da Plataforma de Entrega de Dados do Cemaden; com inventário real, liga a `FonteCemaden` para as leituras das estações do Cemaden. Precisam ser definidas juntas |
 | `REPO` | backend | `memoria` (`sql` no Compose e no Render) | Onde ficam estações, medições, alertas e contas |
 | `DATABASE_URL` | backend | `sqlite:///tapoo.db` (Compose: o Postgres dele) | Banco usado com `REPO=sql` (esquema gerido por migrações Alembic) |
 | `COLETA_INTERVALO_MINUTOS` | backend | `15` | Intervalo da coleta em segundo plano; `0` a desliga |
@@ -299,7 +308,10 @@ chave natural `(codigo_estacao, grandeza, data_hora_utc, origem)`, e as datas s�
 guardadas em UTC. As regras de alerta vêm da fonte de dados (`regras_iniciais()`): a
 fonte simulada lê as estações, os perfis de medição e os limites de
 `backend/app/infra/fontes/dados/cenario-demo.json`, e a fonte da ANA não traz nenhuma.
-`REGRAS_ARQUIVO`, quando definida, substitui essas regras pelas do arquivo.
+`REGRAS_ARQUIVO`, quando definida, substitui essas regras pelas do arquivo. Com fonte
+real, `RegrasComPadraoDeChuva` (um Decorator do repositório de regras) acrescenta a regra
+genérica de chuva pelo clima local às estações sem regra de chuva própria (ver
+[Fontes de dados](#fontes-de-dados)).
 
 O esquema é gerido por migrações Alembic em `app/infra/persistencia/migracoes/versions`.
 As migrações pendentes são aplicadas na inicialização; bancos criados antes das
@@ -332,6 +344,22 @@ TEST_DATABASE_URL=postgresql://tapoo:tapoo@localhost:5432/tapoo_teste uv run pyt
 backend escolhe a ANA quando há credenciais e a fonte simulada quando não há. Valores
 desconhecidos falham na inicialização, em vez de escolher uma fonte em silêncio. Não
 versione o `.env`; o `.env.example` lista as configurações disponíveis.
+
+O inventário vem sempre dessa fonte, mas as leituras passam por `FonteRoteada`, que busca
+cada uma na fonte do provedor da estação (`provedor_leituras`, `ANA` ou `CEMADEN`). As
+estações operadas pelo Cemaden aparecem no inventário da ANA, mas a ANA não publica as
+leituras delas; com `CEMADEN_EMAIL` e `CEMADEN_SENHA`, a `FonteCemaden` busca a chuva
+dessas estações na API do Cemaden, respeitando o limite de 12 requisições por minuto.
+Sem essas credenciais, elas aparecem como "leituras ainda não integradas". Detalhes em
+[`docs/apis.md`](docs/apis.md) e nas decisões 10 a 12 de [`docs/decisoes.md`](docs/decisoes.md).
+
+**Regra genérica de chuva.** Com fonte real, toda estação telemétrica que mede chuva e não
+tem regra de chuva acumulada própria ganha uma `RegraChuvaPeloClima`: chuva em 24 h com
+limites de atenção, alerta e emergência em 20 %, 35 % e 50 % do maior valor entre a
+normal do mês e a média mensal do ano, da estação do INMET mais próxima, com pisos de 30,
+50 e 80 mm (decisão 13). Esses limites são uma **heurística do TaPoo, não oficiais**, e a
+página da estação os identifica como genéricos. As cotas fluviais continuam valendo só
+para as estações de `REGRAS_ARQUIVO`.
 
 `CENARIO_SIMULADO` pode apontar para um JSON próprio com as estações e os perfis
 simulados. `REGRAS_ARQUIVO` aponta para um JSON com os limites de alerta; com a ANA,
@@ -392,12 +420,12 @@ Os dados do mapa são públicos: estas rotas não exigem conta.
 |---|---|---|
 | GET | `/health` | Healthcheck: `{"status":"ok"}` |
 | GET | `/metadados` | Fonte ativa: `{"origem_dados":"real"}` ou `"simulado"` |
-| GET | `/estacoes?uf=&tipo=&apenas_telemetricas=&q=` | Lista estações, cada uma com a `severidade` atual e o `alerta` ativo. `q` busca no nome da estação, no município e no rio, sem diferenciar acentos nem maiúsculas; sem `uf`, busca só entre as estações já carregadas |
+| GET | `/estacoes?uf=&tipo=&apenas_telemetricas=&q=` | Lista estações, cada uma com a `severidade` atual, o `alerta` ativo, o `provedor_leituras` (`ANA`, `CEMADEN` ou nulo) e `leituras_integradas`. `q` busca no nome da estação, no município e no rio, sem diferenciar acentos nem maiúsculas; sem `uf`, busca só entre as estações já carregadas |
 | GET | `/estacoes/proximas?lat=&lon=&raio_km=50` | Estações dentro de um raio, da mais próxima para a mais distante |
 | GET | `/estacoes/{codigo}` | Uma estação (404 se não existir) |
-| GET | `/estacoes/{codigo}/limites` | Limites das regras de alerta da estação (`atencao`, `alerta`, `emergencia`); lista vazia quando a estação não tem regra |
+| GET | `/estacoes/{codigo}/limites` | Limites das regras de alerta da estação (`atencao`, `alerta`, `emergencia`), incluindo a regra genérica de chuva quando ela se aplica; lista vazia quando a estação não tem regra |
 | GET | `/estacoes/{codigo}/alertas?limite=50` | Histórico de alertas de uma estação (ativos e encerrados), do mais recente para o mais antigo |
-| GET | `/estacoes/{codigo}/medicoes?grandeza=NIVEL&inicio=&fim=` | Série temporal (padrão: últimas 24 h; máximo de 31 dias; ISO 8601 com fuso) |
+| GET | `/estacoes/{codigo}/medicoes?grandeza=NIVEL&inicio=&fim=` | Série temporal (padrão: últimas 24 h; máximo de 31 dias; ISO 8601 com fuso). 409 quando as leituras do provedor da estação não estão integradas |
 | GET | `/estacoes/{codigo}/chuva-mensal` | Chuva acumulada no mês corrente (calendário de Brasília) comparada com a normal climatológica 1991–2020 da estação do INMET mais próxima: `percentual` e `classificacao` (`SEM_DADOS`, `ABAIXO` < 80 %, `NORMAL` 80–120 %, `ACIMA` > 120 %). 400 se a estação não mede chuva |
 | GET | `/alertas?uf=` | Alertas ativos, do mais grave para o menos grave (filtro opcional por `uf`) |
 | GET | `/municipios/{uf}/{nome}/situacao` | Pior severidade entre as estações do município (nome comparado sem acentos nem maiúsculas; 404 se não houver nenhuma) |
@@ -503,21 +531,28 @@ servido pelo nginx no Docker (`frontend/nginx.conf`) e pela Vercel em produção
 | Pasta / arquivo | Conteúdo |
 |---|---|
 | `src/router.jsx` | Rotas: `/` (mapa), `/informacoes` (emergência e painel de alertas), `/locais` (locais salvos), `/estacoes/:codigo` (página da estação) |
-| `src/App.jsx` | Estrutura da tela: barra lateral, mapa, navegação móvel, estado dos locais salvos (`localStorage`), sessão e diálogos |
+| `src/App.jsx` | Estrutura da tela: barra lateral, mapa, navegação móvel, sessão e diálogos |
 | `src/routes/` | Um componente por rota; `StationDetailRoute.jsx` desenha os gráficos e os limites |
 | `src/components/` | Mapa (`MapView`), card de alertas, card de chuva do mês, locais salvos, diálogo da conta (`AccountDialog`) com as notificações (`NotificationSettings`), outros diálogos e o aviso da Defesa Civil |
 | `src/api/cliente.js` | Único módulo que chama a API; uma função por rota, com suporte a `AbortSignal`, e o modo simulado (`VITE_USAR_MOCKS`) |
 | `src/api/mocks.js`, `src/mocks/*.json` | Respostas simuladas geradas a partir da API real (`backend/scripts/gerar_contrato.py`) |
-| `src/hooks/` | `useSessao.js` (sessão da conta), `useSituacaoLocais.js` (situação dos locais salvos num raio de 5 km), `useNotificacoes.js` (notificações do navegador), `useMinhaLocalizacao.js` (localização do navegador) |
+| `src/hooks/` | `useSessao.js` (sessão da conta), `useLocaisSalvos.js` (locais salvos no navegador ou na conta, com a importação ao entrar), `useSituacaoLocais.js` (situação de cada local salvo no raio dele), `useNotificacoes.js` (notificações do navegador), `useMinhaLocalizacao.js` (localização do navegador) |
 | `src/**/*.test.{js,jsx}` | Suíte automatizada de testes unitários e de componentes (Vitest + Testing Library, `npm run test:coverage`) |
 
 ## Limitações
 
-- **Limites de alerta reais só para as estações-piloto.** A ANA não publica níveis de
-  alerta. Com `FONTE=ana` e sem `REGRAS_ARQUIVO`, as estações ficam `NORMAL` e
-  `/alertas` fica vazio; o repositório traz um piloto de desenvolvimento
-  (`regras-piloto-sgb-mundau.json`, oito estações da bacia do rio Mundaú), não um
-  conjunto nacional de limites oficiais.
+- **Cotas de rio só para as estações-piloto.** A ANA não publica níveis de alerta. Com
+  `FONTE=ana` e sem `REGRAS_ARQUIVO`, nenhuma estação tem regra de cota; o repositório
+  traz um piloto de desenvolvimento (`regras-piloto-sgb-mundau.json`, oito estações da
+  bacia do rio Mundaú), não um conjunto nacional de limites oficiais.
+- **Limites de chuva genéricos, não oficiais.** As demais estações telemétricas com
+  pluviômetro só geram alerta pela regra genérica de chuva em 24 h, calculada a partir
+  das normais do INMET (decisão 13). Os percentuais e pisos são escolhas do projeto, e a
+  normal usada pode ser de uma estação do INMET distante (centenas de quilômetros na
+  Amazônia). Estações sem pluviômetro telemétrico e sem regra cadastrada ficam `NORMAL`.
+- Cerca de 10 % das estações do Cemaden listadas pela ANA não têm correspondente na API
+  do Cemaden e ficam sem leituras; o limite de requisições do Cemaden vale por processo
+  do backend.
 - As regras de alerta são carregadas na memória a partir da fonte configurada ou de
   `REGRAS_ARQUIVO`, em vez de ficarem em tabelas SQL.
 - As estações da ANA são carregadas por UF sob demanda; uma busca sem UF só olha as

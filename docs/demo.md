@@ -32,7 +32,11 @@ em cidades reais só para o mapa fazer sentido.
 
 A instância pública (<https://mac0413-tapoo.vercel.app/>) não serve para este roteiro:
 a API publicada usa a ANA (`FONTE=ana`), não o cenário simulado, então Petrópolis e Tietê
-não existem lá. Use-a só para mostrar que a aplicação está no ar.
+não existem lá. Use-a só para mostrar que a aplicação está no ar. Lá, as estações reais
+com pluviômetro telemétrico usam os limites genéricos de chuva pelo clima local
+(decisão 13), que não são oficiais; as cotas de rio só existem para as estações de
+`REGRAS_ARQUIVO`. A regra genérica não entra no cenário simulado, que já traz as regras
+dele, então o roteiro abaixo não muda.
 
 ## O que a fonte simulada garante
 
@@ -77,10 +81,14 @@ dia (por exemplo, "Chuva prevista de 58.0 mm em 24 h") e pode variar, mas a
    e o card de chuva do mês comparada à normal do INMET de São Paulo (Mirante de
    Santana).
 6. **Emergência (30 s).** Abra o painel de informações e mostre os telefones 190, 192,
-   193, 199 e 112 com links `tel:` e as orientações de saúde.
-7. **Conta e avisos (opcional, 1 min).** Em "Entrar", crie uma conta e abra
-   "Notificações" para mostrar o aviso por email com severidade mínima. Sem `SMTP_HOST`,
-   os avisos saem só no log do backend.
+   193 e 199 com links `tel:` e as orientações de saúde. O 112 também aparece, mas no
+   Brasil ele só é uma alternativa para celular, encaminhada à emergência local
+   (normalmente o 190).
+7. **Conta, locais e avisos (opcional, 1 min).** Salve um local clicando no mapa e
+   escolha o raio (5 km por padrão). Em "Entrar", crie uma conta: o app oferece importar
+   o local salvo no navegador, que passa a ficar na conta. Abra "Notificações" para
+   mostrar o aviso por email com severidade mínima. Sem `SMTP_HOST`, os avisos saem só no
+   log do backend.
 8. **Por baixo (opcional).** Abra `http://localhost:8000/docs` e chame
    `GET /municipios/RJ/petropolis/situacao`: a resposta é `EMERGENCIA`, mesmo com o nome
    sem acento.

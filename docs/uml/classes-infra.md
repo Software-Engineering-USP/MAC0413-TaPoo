@@ -20,9 +20,27 @@ classDiagram
       -str senha
       -str base_url
       -float timeout
+      +provedores_de_leituras() frozenset~ProvedorLeituras~
       +listar_estacoes(filtro) list~Estacao~
       +buscar_estacao(codigo) Estacao?
       +buscar_medicoes(codigo, periodo, alteradas_desde) list~Medicao~
+    }
+    class FonteCemaden {
+      -str email
+      -str senha
+      -EstacaoRepositorio estacoes
+      -LimiteDeRequisicoes limite
+      +provedores_de_leituras() frozenset~ProvedorLeituras~
+      +janela_maxima_da_coleta(codigo) timedelta
+      +listar_estacoes(filtro) list~Estacao~
+      +buscar_estacao(codigo) Estacao?
+      +buscar_medicoes(codigo, periodo, alteradas_desde) list~Medicao~
+      +codigo_cemaden(estacao) str?
+    }
+    class LimiteDeRequisicoes {
+      -int maximo
+      -float intervalo
+      +aguardar()
     }
     class FonteSimulada {
       -datetime? agora
@@ -42,20 +60,31 @@ classDiagram
       +todas() list~NormalClimatologica~
     }
     class ErroFonteAna
+    class ErroFonteCemaden
     FonteIndisponivel <|-- ErroFonteAna
+    FonteIndisponivel <|-- ErroFonteCemaden
+    class EstacaoRepositorio
+    <<Abstract>> EstacaoRepositorio
 
     FonteDadosHidrologicos <|-- FonteAna
+    FonteDadosHidrologicos <|-- FonteCemaden
     FonteDadosHidrologicos <|-- FonteSimulada
     FonteDePrevisao <|-- FonteOpenMeteo
     NormaisClimatologicas <|-- NormaisInmet
     FonteAna ..> ErroFonteAna : lança
     FonteAna ..> HidroWebservice : HTTPS + token OAuth
+    FonteCemaden ..> ErroFonteCemaden : lança
+    FonteCemaden ..> CemadenPED : HTTPS + token de 4 h
+    FonteCemaden --> EstacaoRepositorio : lê codigo_adicional e UF
+    FonteCemaden *-- LimiteDeRequisicoes : 12 por minuto
     FonteOpenMeteo ..> OpenMeteoAPI : HTTPS
     FonteSimulada ..> CenarioJSON : lê
     NormaisInmet ..> NormaisJSON : lê
 
     class HidroWebservice
     <<SistemaExterno>> HidroWebservice
+    class CemadenPED
+    <<SistemaExterno>> CemadenPED
     class OpenMeteoAPI
     <<SistemaExterno>> OpenMeteoAPI
     class CenarioJSON {
@@ -71,7 +100,18 @@ classDiagram
 - `FonteAna` guarda o token em memória até pouco antes de expirar, renova-o quando a ANA
   recusa a sessão (401/403), divide períodos longos conforme o limite da ANA e mantém em
   cache o inventário de cada UF já carregada. `carregar_na_inicializacao` é `False`: o
-  inventário só é pedido quando alguém consulta estações.
+  inventário só é pedido quando alguém consulta estações. Ao mapear o inventário, marca
+  `provedor_leituras = CEMADEN` nas estações operadas pelo Cemaden e guarda o
+  `Codigo_Adicional`; declara que só busca leituras do provedor `ANA`.
+- `FonteCemaden` (`fontes/cemaden.py`, decisão 12) só busca leituras: `listar_estacoes`
+  devolve lista vazia e `buscar_estacao`, `None`, porque o inventário continua vindo da
+  ANA. Ela acha o código do Cemaden a partir do `Codigo_Adicional` e do cadastro do PED
+  (baixado uma vez por dia), passa toda requisição por `LimiteDeRequisicoes` (janela
+  deslizante de 12 requisições em 61 s), lê os períodos recentes de uma consulta da UF
+  inteira guardada por 5 minutos e declara `janela_maxima_da_coleta` de 5 h para a coleta
+  caber nessa consulta. Só entra em `fontes_de_leituras()` (`api/dependencias.py`) com
+  `CEMADEN_EMAIL`/`CEMADEN_SENHA` e inventário real. A `FonteRoteada`, da camada de
+  aplicação, escolhe entre ela e a `FonteAna` pelo provedor da estação.
 - `FonteSimulada` lê de `dados/cenario-demo.json` (ou de `CENARIO_SIMULADO`) 20 estações
   fictícias (`900000xx`), os perfis das séries horárias determinísticas e as regras de
   alerta. É a única fonte que traz regras (`regras_iniciais()`); com a ANA, as regras vêm
@@ -178,6 +218,8 @@ classDiagram
       operando
       telemetrica
       atualizado_em
+      provedor_leituras
+      codigo_adicional
     }
     class MedicaoModelo {
       codigo_estacao PK, FK
@@ -292,7 +334,9 @@ preferências.
 
 O esquema é criado e atualizado por migrações Alembic
 (`infra/persistencia/migracoes/versions/`), aplicadas por `BancoDeDados.migrar()` na
-inicialização (`docs/decisoes.md`, decisão 4). `tests/infra/test_migracoes.py` falha se
+inicialização (`docs/decisoes.md`, decisão 4). A mais recente, `0006_provedor_de_leituras`,
+acrescenta `provedor_leituras` e `codigo_adicional` às estações e marca como `ANA` as
+telemétricas já gravadas. `tests/infra/test_migracoes.py` falha se
 os modelos e as migrações divergirem.
 
 ## Notificações e segurança

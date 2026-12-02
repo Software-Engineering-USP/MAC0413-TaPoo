@@ -12,11 +12,11 @@ em `$` é de classe/estático; `<<ValueObject>>` marca objetos de valor imutáve
 
 | Diagrama | Arquivo | Conteúdo |
 |---|---|---|
-| Casos de uso | [casos-de-uso.md](casos-de-uso.md) (fonte PlantUML: [casos-de-uso.puml](casos-de-uso.puml)) | Atores (cidadão, operador, sistemas externos) e o que cada um faz no sistema |
-| Classes — domínio | [classes-dominio.md](classes-dominio.md) | Entidades, objetos de valor, enums, regras de alerta (Strategy) e exceções |
-| Classes — aplicação | [classes-aplicacao.md](classes-aplicacao.md) | Portas (classes abstratas), casos de uso e erros de aplicação |
-| Classes — infraestrutura | [classes-infra.md](classes-infra.md) | Fontes (ANA, simulada, Open-Meteo, INMET), repositórios em memória e SQL, agendador |
-| Classes — API | [classes-api.md](classes-api.md) | Composition root (`Container`), rotas e esquemas de resposta |
+| Casos de uso | [casos-de-uso.md](casos-de-uso.md) (fonte PlantUML: [casos-de-uso.puml](casos-de-uso.puml)) | Atores (cidadão, operador, agendador e os sistemas externos ANA, Cemaden, Open-Meteo e SMTP), os casos de uso e o arquivo local de normais do INMET |
+| Classes — domínio | [classes-dominio.md](classes-dominio.md) | Entidades, objetos de valor, enums (inclusive `ProvedorLeituras`), regras de alerta (Strategy, com `RegraChuvaPeloClima`) e exceções |
+| Classes — aplicação | [classes-aplicacao.md](classes-aplicacao.md) | Portas (classes abstratas), composições sobre as portas (`FonteRoteada`, Composite; `RegrasComPadraoDeChuva`, Decorator), casos de uso e erros de aplicação |
+| Classes — infraestrutura | [classes-infra.md](classes-infra.md) | Fontes (ANA, Cemaden com `LimiteDeRequisicoes`, simulada, Open-Meteo, INMET), repositórios em memória e SQL, modelos ORM e migrações, notificações e segurança, agendador |
+| Classes — API | [classes-api.md](classes-api.md) | Composition root (`Container`, roteamento das leituras e regras genéricas), rotas e esquemas de resposta |
 
 Os documentos [`../diagramas-de-classe-ana.md`](../diagramas-de-classe-ana.md) e
 [`../class-diagrams.md`](../class-diagrams.md) são as **propostas** feitas antes da

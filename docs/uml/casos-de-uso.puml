@@ -10,7 +10,7 @@ actor "Operador\n(equipe / implantação)" as Operador
 actor "Agendador\n(tempo)" as Tempo
 actor "ANA\nHidro Webservice" as ANA <<sistema>>
 actor "Open-Meteo" as OpenMeteo <<sistema>>
-actor "INMET\n(normais 1991–2020)" as INMET <<sistema>>
+actor "Cemaden\nPED" as Cemaden <<sistema>>
 actor "Servidor SMTP" as SMTP <<sistema>>
 
 rectangle "TaPoo" {
@@ -38,6 +38,9 @@ rectangle "TaPoo" {
   usecase "UC23 Configurar fonte, banco\ne intervalo de coleta" as UC23
   usecase "UC24 Verificar saúde\nda API" as UC24
   usecase "UC25 Avisar donos de\nlocais afetados" as UC25
+
+  ' Dado interno: importado uma vez das planilhas do INMET, sem chamada de rede.
+  database "Normais INMET 1991–2020\n(JSON versionado)" as NORMAIS
 }
 
 Conta --|> Cidadao
@@ -72,7 +75,9 @@ UC25 .> UC22 : <<extend>>
 
 UC20 --> ANA
 UC21 --> ANA
+UC21 --> Cemaden
 UC22 --> OpenMeteo
-UC07 --> INMET
+UC07 ..> NORMAIS : lê
+UC22 ..> NORMAIS : lê
 UC25 --> SMTP
 @enduml

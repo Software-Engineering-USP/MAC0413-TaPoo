@@ -14,7 +14,9 @@ classDiagram
       <<Abstract>>
       +bool carregar_na_inicializacao
       +origem_dados() OrigemDados
+      +provedores_de_leituras() frozenset~ProvedorLeituras~
       +regras_iniciais() list~RegraAlerta~
+      +janela_maxima_da_coleta(codigo) timedelta?
       +listar_estacoes(filtro) list~Estacao~*
       +buscar_estacao(codigo) Estacao?*
       +buscar_medicoes(codigo, periodo, alteradas_desde) list~Medicao~*
@@ -59,6 +61,69 @@ classDiagram
     }
     FonteDadosHidrologicos --> OrigemDados
 ```
+
+`provedores_de_leituras` e `janela_maxima_da_coleta` têm implementação padrão: todos os
+provedores (fontes que inventam as próprias leituras, como a simulada) e nenhuma janela
+máxima. A `FonteAna` declara só `ANA`; a `FonteCemaden` declara `CEMADEN` e uma janela de
+5 h, que cabe na consulta da UF inteira (decisão 12).
+
+### Composições sobre as portas
+
+Duas classes da aplicação implementam uma porta embrulhando outras implementações da
+mesma porta. Assim, a coleta, o monitoramento e a consulta não mudaram quando o Cemaden e
+a regra genérica de chuva entraram.
+
+```mermaid
+classDiagram
+    direction LR
+    class FonteRoteada {
+      <<Composite>>
+      +provedores_de_leituras() frozenset~ProvedorLeituras~
+      +listar_estacoes(filtro) list~Estacao~
+      +buscar_estacao(codigo) Estacao?
+      +janela_maxima_da_coleta(codigo) timedelta?
+      +buscar_medicoes(codigo, periodo, alteradas_desde) list~Medicao~
+      +fonte_das_leituras(codigo) FonteDadosHidrologicos
+    }
+    class RegrasComPadraoDeChuva {
+      <<Decorator>>
+      +da_estacao(codigo) list~RegraAlerta~
+      +padrao_da_estacao(codigo) RegraChuvaPeloClima?
+    }
+    class FonteDadosHidrologicos
+    <<Abstract>> FonteDadosHidrologicos
+    class RegraRepositorio
+    <<Abstract>> RegraRepositorio
+    class EstacaoRepositorio
+    <<Abstract>> EstacaoRepositorio
+    class NormaisClimatologicas
+    <<Abstract>> NormaisClimatologicas
+    class RegraChuvaPeloClima
+    <<Dominio>> RegraChuvaPeloClima
+
+    FonteDadosHidrologicos <|.. FonteRoteada
+    FonteRoteada --> "1" FonteDadosHidrologicos : inventario
+    FonteRoteada --> "*" FonteDadosHidrologicos : leituras por ProvedorLeituras
+    FonteRoteada --> EstacaoRepositorio : lê provedor_leituras
+    RegraRepositorio <|.. RegrasComPadraoDeChuva
+    RegrasComPadraoDeChuva --> RegraRepositorio : regras cadastradas
+    RegrasComPadraoDeChuva --> EstacaoRepositorio
+    RegrasComPadraoDeChuva --> NormaisClimatologicas
+    RegrasComPadraoDeChuva ..> RegraChuvaPeloClima : cria e guarda por mês
+```
+
+- **`FonteRoteada`** (`aplicacao/fonte_roteada.py`, decisão 11): o inventário vai para a
+  fonte escolhida por `FONTE`; as leituras, para a fonte do `provedor_leituras` da
+  estação. Estação sem provedor segue para a fonte do inventário; provedor sem fonte
+  registrada lança `LeiturasNaoIntegradas` (409) sem consultar ninguém. Só
+  `ColetarMedicoes` a recebe (e, por ela, as rotas de medições e a chuva do mês); a
+  sincronização usa a fonte do inventário direto.
+- **`RegrasComPadraoDeChuva`** (`aplicacao/regras_padrao.py`, decisão 13): devolve as
+  regras cadastradas e, se a estação é telemétrica, mede chuva e não tem regra de chuva
+  acumulada ativa, acrescenta uma `RegraChuvaPeloClima` com a normal da estação do INMET
+  mais próxima. A regra gerada fica guardada por estação e mês. O container só a usa com
+  fonte real; com a fonte simulada, `MonitorarEstacoes` e `ConsultarDados` recebem o
+  repositório de regras sem decorar.
 
 ### Portas de contas e avisos
 
@@ -146,6 +211,7 @@ classDiagram
       +executar(codigo) int
       +executar_periodo(codigo, periodo) int
       +executar_todas() int
+      +leituras_integradas(estacao) bool
     }
     class MonitorarEstacoes {
       +executar(codigo) Alerta?
@@ -179,7 +245,7 @@ classDiagram
 
     SincronizarEstacoes --> FonteDadosHidrologicos
     SincronizarEstacoes --> EstacaoRepositorio
-    ColetarMedicoes --> FonteDadosHidrologicos
+    ColetarMedicoes --> FonteDadosHidrologicos : FonteRoteada
     ColetarMedicoes --> EstacaoRepositorio
     ColetarMedicoes --> MedicaoRepositorio
     ColetarMedicoes --> MonitorarEstacoes : reavalia após coletar
@@ -331,6 +397,7 @@ classDiagram
     ErroAplicacao <|-- LimiteDeLocaisAtingido
     ErroAplicacao <|-- Conflito
     Conflito <|-- EmailJaCadastrado
+    Conflito <|-- LeiturasNaoIntegradas
     ErroAplicacao <|-- NaoAutenticado
     NaoAutenticado <|-- CredenciaisInvalidas
     NaoAutenticado <|-- SessaoInvalida

@@ -63,10 +63,10 @@ corresponder às respostas reais da API.
 
 | Tipo | Exemplos no projeto | Ferramenta/observação |
 |---|---|---|
-| Domínio | `backend/tests/dominio/` | pytest; invariantes, cálculos, regras de alerta, usuário, sessão, local salvo, preferência e notificação, sem HTTP nem banco |
-| Aplicação | `backend/tests/aplicacao/` | pytest; casos de uso (coleta, sincronização, autenticação, locais salvos, avisos, descadastro, chuva mensal) com fontes e repositórios controlados (`fakes.py`) |
+| Domínio | `backend/tests/dominio/` | pytest; invariantes, cálculos, regras de alerta (inclusive a regra de chuva pelo clima local, `test_regra_chuva_clima.py`), usuário, sessão, local salvo, preferência e notificação, sem HTTP nem banco |
+| Aplicação | `backend/tests/aplicacao/` | pytest; casos de uso (coleta, sincronização, autenticação, locais salvos, avisos, descadastro, chuva mensal), a fonte roteada por provedor (`test_fonte_roteada.py`) e o Decorator da regra genérica de chuva (`test_regras_padrao.py`) com fontes e repositórios controlados (`fakes.py`) |
 | API | `backend/tests/api/` | `TestClient` do FastAPI; rotas públicas, `/auth`, `/me`, descadastro, `/interno/ciclo`, erros HTTP (`test_erros.py`), ciclo de coleta e CORS |
-| Infraestrutura | `backend/tests/infra/` | pytest; adaptadores ANA e Open-Meteo com respostas gravadas, fonte simulada, regras-piloto, canais de email e log, hash argon2, agendador, migrações Alembic (`test_migracoes.py`) e contrato dos repositórios em memória, SQLite e PostgreSQL |
+| Infraestrutura | `backend/tests/infra/` | pytest; adaptadores ANA, Cemaden (`test_fonte_cemaden.py`, com respostas do PED em `tests/fixtures/cemaden/` e o limite de requisições com relógio falso) e Open-Meteo com respostas gravadas, fonte simulada, regras-piloto, canais de email e log, hash argon2, agendador, migrações Alembic (`test_migracoes.py`) e contrato dos repositórios em memória, SQLite e PostgreSQL |
 | Configuração e contrato | `backend/tests/test_configuracao.py`, `backend/tests/test_contrato.py` | pytest; variáveis de ambiente e verificação de que `docs/contrato-api.md` e os mocks do frontend estão atualizados |
 | Frontend | `frontend/src/**/*.test.{js,jsx}` | Vitest + Testing Library (jsdom), #109; componentes (mapa, diálogos, cards, barra lateral), rotas, hooks (sessão, localização, situação dos locais, notificações do navegador) e o cliente da API com os mocks |
 
@@ -76,31 +76,31 @@ Vitest com limite de 80 % em linhas, funções, ramos e instruções
 (`frontend/vite.config.js`). São limites mínimos do CI, não a porcentagem de cada
 execução: a real é a que aparece no resumo de cada execução.
 
-Execução de referência no CI (`.github/workflows/ci-cd.yml`, `main` em `8cc98b6`,
-30/11/2026):
+Execução de referência no CI (`.github/workflows/ci-cd.yml`, `main` em `1e5c88a`,
+02/12/2026, já com a fonte do Cemaden, #251, e a regra genérica de chuva, #252):
 
 | Parte | Testes | Cobertura |
 |---|---|---|
-| Backend | **783 passaram, 1 pulado** | **98 %** do pacote `app` (3.960 instruções, 57 não executadas; 704 ramos, 45 parciais) |
-| Frontend | **145 testes** em 24 arquivos | **97 %** das linhas, 95 % das instruções, 94,5 % das funções e 88,3 % dos ramos |
+| Backend | **887 passaram, 1 pulado** | **97,86 %** do pacote `app` (4.506 instruções, 63 não executadas; 810 ramos, 49 parciais) |
+| Frontend | **199 testes** em 25 arquivos | **97,8 %** das linhas, 96 % das instruções, 96 % das funções e 89,5 % dos ramos |
 
-Evidência: execução [46489112152](https://github.com/Software-Engineering-USP/MAC0413-TaPoo/actions/runs/46489112152)
-do workflow CI/CD (sucesso, 30/11/2026). Trechos do log:
+Evidência: execução [46780539311](https://github.com/Software-Engineering-USP/MAC0413-TaPoo/actions/runs/46780539311)
+do workflow CI/CD (sucesso, 02/12/2026). Trechos do log:
 
 ```text
-backend   | TOTAL                       3960     57    704     45    98%
-backend   | Required test coverage of 80.0% reached. Total coverage: 97.77%
-backend   | ======================= 783 passed, 1 skipped in 24.44s ========================
-frontend  |  Test Files  24 passed (24)
-frontend  |       Tests  145 passed (145)
-frontend  | All files          |   94.97 |    88.31 |   94.54 |   97.01 |
+backend   | TOTAL                       4506     63    810     49    98%
+backend   | Required test coverage of 80.0% reached. Total coverage: 97.86%
+backend   | ======================= 887 passed, 1 skipped in 26.72s ========================
+frontend  |  Test Files  25 passed (25)
+frontend  |       Tests  199 passed (199)
+frontend  | All files          |   95.99 |    89.47 |   95.99 |    97.8 |
 ```
 
 Para reproduzir localmente: `uv run pytest --cov=app` em `backend/` e
 `npm run test:coverage` em `frontend/` (relatório HTML em `frontend/coverage/`).
 
 O teste pulado no CI só faz sentido em memória (`só o SQL grava em etapas que podem
-falhar separadamente`). Localmente, sem `TEST_DATABASE_URL`, também são pulados os 62
+falhar separadamente`). Localmente, sem `TEST_DATABASE_URL`, também são pulados os 64
 testes do contrato dos repositórios contra PostgreSQL; no CI a variável é definida e eles
 rodam contra um serviço `postgres:17-alpine`.
 
@@ -152,10 +152,22 @@ tem prazo de expiração, descrito no README. As URLs públicas da API
 (`https://tapoo-api.onrender.com`) e do frontend (`https://mac0413-tapoo.vercel.app/`)
 estão registradas no README.
 
-Com a ANA, só há regras de alerta para as estações de `REGRAS_ARQUIVO`. O repositório
-traz as cotas de oito estações-piloto do rio Mundaú (SGB/CPRM 2023,
-`regras-piloto-sgb-mundau.json`, #231); as demais estações reais aparecem como `NORMAL`.
-Os testes de alerta usam a fonte simulada ou regras montadas nos próprios testes.
+Com a ANA, há dois tipos de regra para estações reais, e eles não devem ser confundidos:
+
+- **Cotas fluviais**, só para as estações de `REGRAS_ARQUIVO`. O repositório traz as cotas
+  de oito estações-piloto do rio Mundaú (SGB/CPRM 2023, `regras-piloto-sgb-mundau.json`,
+  #231). Vêm de uma referência publicada, mas precisam ser conferidas com o SGB e as
+  Defesas Civis antes de qualquer uso operacional.
+- **Limites genéricos de chuva em 24 h** (`RegraChuvaPeloClima`, #252, decisão 13), que
+  `RegrasComPadraoDeChuva` dá a toda estação telemétrica que mede chuva e não tem regra
+  de chuva própria. Os limites saem da normal 1991–2020 da estação do INMET mais
+  próxima (20 %, 35 % e 50 % da base, com pisos de 30, 50 e 80 mm). **Não são oficiais**:
+  são uma heurística do projeto, e a página da estação os identifica como genéricos.
+
+Estações sem nenhuma das duas (por exemplo, fluviométricas não telemétricas, ou
+estações cujas leituras ainda não chegam) continuam `NORMAL`. Os testes de alerta usam a
+fonte simulada ou regras montadas nos próprios testes; os limites da regra genérica são
+conferidos com normais reais (Belém, Curitiba, Petrolina) em `test_regra_chuva_clima.py`.
 
 ## O que ficou fora do escopo
 

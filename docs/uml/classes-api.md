@@ -24,6 +24,7 @@ classDiagram
       +OrigemDados origem_dados
       +frozenset~int~ codigos_com_regra
       +set~int~ regras_sem_estacao
+      +set~int~ regras_sem_leituras
       +Lock trava_do_ciclo
     }
     class Repositorios {
@@ -42,6 +43,7 @@ classDiagram
     class dependencias {
       <<Module>>
       +criar_fonte(relogio) FonteDadosHidrologicos
+      +fontes_de_leituras(fonte, estacoes) dict
       +regras_configuradas(fonte) list~RegraAlerta~
       +criar_repositorios(tipo, url, regras) Repositorios
       +criar_canais(origem, config) list~CanalDeNotificacao~
@@ -55,6 +57,9 @@ classDiagram
     dependencias ..> Container : monta
     dependencias ..> Repositorios : monta
     dependencias ..> FonteDadosHidrologicos : escolhe por FONTE
+    dependencias ..> FonteRoteada : leituras por provedor
+    dependencias ..> FonteCemaden : com CEMADEN_EMAIL/SENHA
+    dependencias ..> RegrasComPadraoDeChuva : só com fonte real
     dependencias ..> CanalDeNotificacao : email (SMTP) ou log
     Container *-- ConsultarDados
     Container *-- SincronizarEstacoes
@@ -74,7 +79,12 @@ controlados. No `lifespan` o container é criado, a carga inicial é feita e o
 `montar_container` também liga o Observer: cria `AvisarLocaisAfetados` com os canais de
 `criar_canais` (email quando há `SMTP_HOST`, senão log) e o registra como observador de
 `MonitorarEstacoes`. Com uma fonte real, remove do banco as estações simuladas
-(`900000xx`). `usuario_atual` é a dependência das rotas autenticadas: lê o
+(`900000xx`). As leituras passam por uma `FonteRoteada` montada com
+`fontes_de_leituras()`: a fonte do inventário atende os provedores que declara e, com
+inventário real e `CEMADEN_EMAIL`/`CEMADEN_SENHA`, o provedor `CEMADEN` ganha a
+`FonteCemaden`. Também com fonte real, `MonitorarEstacoes` e `ConsultarDados` recebem as
+regras embrulhadas em `RegrasComPadraoDeChuva`, que acrescenta a regra genérica de chuva
+pelo clima local; com a fonte simulada, recebem as regras do cenário sem mudança. `usuario_atual` é a dependência das rotas autenticadas: lê o
 `Authorization: Bearer`, valida a sessão em `Autenticacao` e devolve o `Usuario`.
 
 ## Rotas
@@ -109,6 +119,8 @@ classDiagram
       +str? rio
       +bool operando
       +bool telemetrica
+      +ProvedorLeituras? provedor_leituras
+      +bool leituras_integradas
       +list~Grandeza~ grandezas
       +Severidade severidade
       +str severidade_rotulo
