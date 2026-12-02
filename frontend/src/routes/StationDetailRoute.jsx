@@ -527,6 +527,11 @@ export default function StationDetailRoute() {
 
       <article className="station-detail-card">
         <h3>Limites cadastrados</h3>
+        <p className="station-detail-muted">
+          A ANA fornece medições, não estas cotas. Os limites são regras
+          configuradas no TaPoo e podem ser ilustrativos; confira sua fonte
+          antes de usá-los para decisões de segurança.
+        </p>
         {grandeza ? (
           <LimitCards
             limites={limites}
