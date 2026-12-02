@@ -67,7 +67,8 @@ dia (por exemplo, "Chuva prevista de 58.0 mm em 24 h") e pode variar, mas a
    exemplo, 8,3 milhões de pessoas em áreas de risco, IBGE/Cemaden).
 2. **Mapa (1 min).** Abra `http://localhost:3000`. O mapa abre em SP com todas as
    estações da UF, agrupadas e coloridas por severidade, as áreas sob alerta (5 km) e a
-   legenda. Aponte o aviso de que o site não substitui a Defesa Civil.
+   legenda. Desmarque "Mostrar estações" na legenda para ver só as áreas sob alerta e
+   marque de novo. Aponte o aviso de que o site não substitui a Defesa Civil.
 3. **Cidade com chuva intensa (1 min).** Troque a UF para RJ e busque "Petrópolis" (a
    busca refina dentro da UF escolhida). O marcador está em `EMERGENCIA`. O painel de
    alertas ativos mostra só os alertas do RJ, e Petrópolis aparece primeiro (alertas são

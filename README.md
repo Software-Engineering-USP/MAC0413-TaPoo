@@ -60,8 +60,11 @@ para quem ligar.
   geraram.
 - Chuva do mês corrente comparada com a normal climatológica 1991–2020 da estação do
   INMET mais próxima.
-- Painel de alertas ativos, do mais grave para o menos grave, e áreas sob alerta de 5 km
-  no mapa.
+- Painel de alertas ativos da UF, do mais grave para o menos grave, e áreas sob alerta de
+  5 km no mapa, desenhadas para o país inteiro e atualizadas a cada 5 minutos,
+  independentemente da UF escolhida. A caixa "Mostrar estações" na legenda esconde os
+  marcadores para deixar só as áreas e os locais salvos; a escolha fica salva no
+  navegador, e uma busca volta a mostrar as estações.
 - Locais salvos com a pior situação das estações no raio escolhido para cada local
   (1, 2, 5, 10, 20 ou 50 km; 5 km por padrão na interface). Sem conta, ficam no
   navegador; com login, ficam na conta (`/me/locais`) e o app oferece importar os do
