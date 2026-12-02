@@ -52,7 +52,10 @@ describe("useSituacaoLocais", () => {
     await waitFor(() =>
       expect(result.current["-23.6,-46.7"]?.estado).toBe("erro"),
     );
-    expect(result.current["-23.5,-46.6"]).toEqual({ estado: "sem-estacoes" });
+    expect(result.current["-23.5,-46.6"]).toEqual({
+      estado: "sem-estacoes",
+      raioKm: 5,
+    });
   });
 
   it("remove situações obsoletas quando a lista de locais muda", async () => {
@@ -68,5 +71,28 @@ describe("useSituacaoLocais", () => {
     await waitFor(() => expect(Object.keys(result.current)).toHaveLength(2));
     rerender({ places: [second] });
     await waitFor(() => expect(Object.keys(result.current)).toEqual(["3,4"]));
+  });
+});
+
+describe("useSituacaoLocais com raio por local", () => {
+  it("consulta cada local com o raio dele", async () => {
+    listarEstacoesProximas.mockResolvedValue([]);
+    const places = [
+      { name: "Perto", center: [-23.5, -46.6], zoom: 14 },
+      { name: "Longe", center: [-23.5, -46.6], zoom: 11, raioKm: 20 },
+    ];
+    const { result } = renderHook(() => useSituacaoLocais(places));
+    await waitFor(() =>
+      expect(result.current["-23.5,-46.6@20"]).toEqual({
+        estado: "sem-estacoes",
+        raioKm: 20,
+      }),
+    );
+    expect(listarEstacoesProximas).toHaveBeenCalledWith(
+      expect.objectContaining({ lat: -23.5, lon: -46.6, raioKm: 20 }),
+    );
+    expect(listarEstacoesProximas).toHaveBeenCalledWith(
+      expect.objectContaining({ raioKm: RAIO_LOCAL_KM }),
+    );
   });
 });

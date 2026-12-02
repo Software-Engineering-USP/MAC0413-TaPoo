@@ -5,13 +5,13 @@ from io import BytesIO
 from pathlib import Path
 from threading import Barrier
 from typing import Self
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlparse
 
 import pytest
 
 from app.aplicacao.filtros import FiltroEstacoes
-from app.dominio.enums import Grandeza, NivelConsistencia, TipoEstacao
+from app.dominio.enums import Grandeza, NivelConsistencia, ProvedorLeituras, TipoEstacao
 from app.dominio.erros import DadoInvalido, FonteIndisponivel
 from app.dominio.municipio import Municipio
 from app.dominio.periodo import Periodo
@@ -55,8 +55,10 @@ def test_helpers_normalizam_respostas_e_intervalos() -> None:
     assert FonteAna._itens({"items": "inválido"}) == []
     assert FonteAna._range_api(1) == "HORA_24"
     assert FonteAna._range_api(2) == "DIAS_2"
-    assert FonteAna._range_api(8) == "DIAS_14"
-    assert FonteAna._range_api(31) == "DIAS_30"
+    assert FonteAna._range_api(7) == "DIAS_7"
+    # Consultas longas à ANA estouram o timeout; o máximo por consulta é 7 dias.
+    assert FonteAna._range_api(8) == "DIAS_7"
+    assert FonteAna._range_api(31) == "DIAS_7"
 
 
 def test_mapeia_estacao_pluviometrica_com_campos_opcionais() -> None:
@@ -77,6 +79,8 @@ def test_mapeia_estacao_pluviometrica_com_campos_opcionais() -> None:
     assert estacao.municipio.nome == "Não informado"
     assert estacao.uf == "SP"
     assert not estacao.telemetrica
+    assert estacao.provedor_leituras is None
+    assert estacao.codigo_adicional is None
     assert not estacao.operando
 
     with pytest.raises(DadoInvalido, match="tipo de estação desconhecido"):
@@ -140,6 +144,50 @@ def test_fixture_real_de_inventario_ana_e_mapeavel() -> None:
     assert estacao.codigo == 15400000
     assert estacao.uf == "RO"
     assert estacao.telemetrica
+    assert estacao.provedor_leituras is ProvedorLeituras.ANA
+
+
+def test_fixture_real_de_estacao_do_cemaden_tem_provedor_cemaden() -> None:
+    """Pluviômetros do Cemaden aparecem no inventário, mas sem série na API da ANA (#241)."""
+    resposta = carregar_fixture("inventario-cemaden.json")
+    (item,) = FonteAna._itens(resposta)
+
+    estacao = FonteAna._mapear_estacao(item)
+
+    assert item["Operadora_Sigla"] == "CEMADEN"
+    assert estacao.codigo == 2346728
+    assert estacao.tipo is TipoEstacao.PLUVIOMETRICA
+    assert estacao.telemetrica
+    assert estacao.provedor_leituras is ProvedorLeituras.CEMADEN
+    assert estacao.codigo_adicional == "355030853"
+
+
+def test_fonte_ana_so_busca_leituras_da_ana() -> None:
+    assert FonteAna("id", "senha").provedores_de_leituras == {ProvedorLeituras.ANA}
+
+
+@pytest.mark.parametrize(
+    ("operadora", "provedor"),
+    [
+        ("CEMADEN", ProvedorLeituras.CEMADEN),
+        (" cemaden ", ProvedorLeituras.CEMADEN),
+        ("SGB-CPRM", ProvedorLeituras.ANA),
+        (None, ProvedorLeituras.ANA),
+    ],
+)
+def test_provedor_de_leituras_sai_da_operadora(operadora, provedor) -> None:
+    estacao = FonteAna._mapear_estacao(
+        {
+            "codigoestacao": "1",
+            "Tipo_Estacao": "Pluviometrica",
+            "Latitude": "-23.5",
+            "Longitude": "-46.6",
+            "UF_Estacao": "SP",
+            "Data_Periodo_Telemetrica_Inicio": "2014-01-01 00:00:00.0",
+            "Operadora_Sigla": operadora,
+        }
+    )
+    assert estacao.provedor_leituras is provedor
 
 
 def test_fixture_real_de_medicoes_ana_mapeia_as_tres_grandezas() -> None:
@@ -292,7 +340,7 @@ def test_buscar_estacao_ignora_resposta_invalida_e_nao_encontrada(monkeypatch) -
     assert fonte.buscar_estacao(1) is None
 
 
-def test_busca_medicoes_com_periodo_maior_que_30_dias_faz_varias_consultas(monkeypatch) -> None:
+def test_busca_medicoes_de_um_mes_faz_consultas_de_ate_7_dias(monkeypatch) -> None:
     chamadas = []
 
     def abrir(requisicao, timeout):
@@ -305,7 +353,12 @@ def test_busca_medicoes_com_periodo_maior_que_30_dias_faz_varias_consultas(monke
     periodo = Periodo(datetime(2026, 1, 1, tzinfo=UTC), datetime(2026, 2, 1, tzinfo=UTC))
 
     assert FonteAna("id", "senha").buscar_medicoes(15400000, periodo) == []
-    assert sum(not chamada.full_url.endswith("/OAUth/v1") for chamada in chamadas) == 2
+    consultas = [chamada for chamada in chamadas if not chamada.full_url.endswith("/OAUth/v1")]
+    assert len(consultas) == 5
+    assert {
+        parse_qs(urlparse(chamada.full_url).query)["Range Intervalo de busca"][0]
+        for chamada in consultas
+    } == {"DIAS_7"}
 
 
 def test_busca_medicoes_em_30_dias_cobre_o_periodo_sem_lacunas(monkeypatch) -> None:
@@ -322,14 +375,74 @@ def test_busca_medicoes_em_30_dias_cobre_o_periodo_sem_lacunas(monkeypatch) -> N
 
     assert FonteAna("id", "senha").buscar_medicoes(15400000, periodo) == []
     consultas = [chamada for chamada in chamadas if not chamada.full_url.endswith("/OAUth/v1")]
-    assert len(consultas) == 2
+    assert len(consultas) == 5
     consultas_por_data = {
         parse_qs(urlparse(chamada.full_url).query)["Data de Busca (yyyy-MM-dd)"][0]: parse_qs(
             urlparse(chamada.full_url).query
         )["Range Intervalo de busca"][0]
         for chamada in consultas
     }
-    assert consultas_por_data == {"2026-01-30": "DIAS_30", "2025-12-31": "HORA_24"}
+    # 31/12 21h a 30/01 21h em Brasília, em janelas de 7 dias encostadas.
+    assert consultas_por_data == {
+        "2026-01-30": "DIAS_7",
+        "2026-01-23": "DIAS_7",
+        "2026-01-16": "DIAS_7",
+        "2026-01-09": "DIAS_7",
+        "2026-01-02": "DIAS_7",
+    }
+
+
+def test_busca_medicoes_junta_as_janelas_e_falha_se_uma_falhar(monkeypatch) -> None:
+    def abrir(requisicao, timeout):
+        if requisicao.full_url.endswith("/OAUth/v1"):
+            return RespostaFake({"status": "OK", "items": {"tokenautenticacao": "token"}})
+        data = parse_qs(urlparse(requisicao.full_url).query)["Data de Busca (yyyy-MM-dd)"][0]
+        if falhar and data == "2026-01-16":
+            raise HTTPError(requisicao.full_url, 503, "Unavailable", None, BytesIO())
+        item = {"Data_Hora_Medicao": f"{data} 10:00:00.0", "Chuva_Adotada": "1.5"}
+        return RespostaFake({"status": "OK", "items": [item]})
+
+    monkeypatch.setattr(ana, "urlopen", abrir)
+    periodo = Periodo(datetime(2026, 1, 1, tzinfo=UTC), datetime(2026, 1, 31, tzinfo=UTC))
+
+    falhar = False
+    medicoes = FonteAna("id", "senha").buscar_medicoes(15400000, periodo)
+    assert [m.data_hora_utc.day for m in medicoes] == [2, 9, 16, 23, 30]
+
+    falhar = True
+    with pytest.raises(ErroFonteAna, match="HTTP 503"):
+        FonteAna("id", "senha").buscar_medicoes(15400000, periodo)
+
+
+@pytest.mark.parametrize(
+    ("falha", "registro"),
+    [
+        ("http", "HTTP 502 Bad Gateway"),
+        ("status", "status 'ERRO': manutenção"),
+        ("rede", "falha de rede: recusada"),
+        ("conexao-lenta", "sem conexão em 20s"),
+    ],
+)
+def test_falha_da_consulta_registra_o_motivo_no_log(monkeypatch, caplog, falha, registro) -> None:
+    def abrir(requisicao, timeout):
+        if requisicao.full_url.endswith("/OAUth/v1"):
+            return RespostaFake({"status": "OK", "items": {"tokenautenticacao": "token"}})
+        if falha == "http":
+            raise HTTPError(requisicao.full_url, 502, "Bad Gateway", None, BytesIO())
+        if falha == "rede":
+            raise URLError("recusada")
+        if falha == "conexao-lenta":
+            raise URLError(TimeoutError("timed out"))
+        return RespostaFake({"status": "ERRO", "message": "manutenção"})
+
+    monkeypatch.setattr(ana, "urlopen", abrir)
+
+    with caplog.at_level("WARNING", logger=ana.__name__), pytest.raises(ErroFonteAna):
+        FonteAna("id", "senha").buscar_estacao(1)
+
+    assert "HidroInventarioEstacoes/v1" in caplog.text
+    assert registro in caplog.text
+    assert "senha" not in caplog.text
 
 
 @pytest.mark.parametrize("falha", ["timeout", "rede", "json", "utf8", "http", "status"])

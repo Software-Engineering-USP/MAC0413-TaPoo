@@ -33,6 +33,17 @@ class OrigemDado(StrEnum):
     SATELITE = "SATELITE"
 
 
+class ProvedorLeituras(StrEnum):
+    """Quem publica as leituras telemétricas de uma estação (#241).
+
+    O inventário vem sempre da ANA, mas parte das estações que ela lista como
+    telemétricas (os pluviômetros do Cemaden) não tem série na API da ANA.
+    """
+
+    ANA = "ANA"
+    CEMADEN = "CEMADEN"
+
+
 class OrigemDados(StrEnum):
     REAL = "real"
     SIMULADO = "simulado"

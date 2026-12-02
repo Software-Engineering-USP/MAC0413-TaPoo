@@ -74,8 +74,6 @@ describe("SavedPlacesCard", () => {
   it("rola a lista automaticamente ao adicionar um local no desktop e no mobile", () => {
     const scrollTo = vi.fn();
     HTMLElement.prototype.scrollTo = scrollTo;
-    vi.stubGlobal("matchMedia", () => ({ matches: false }));
-
     const { rerender } = render(
       <SavedPlacesCard
         places={places.slice(0, 1)}
@@ -93,7 +91,7 @@ describe("SavedPlacesCard", () => {
       />,
     );
     expect(scrollTo).toHaveBeenLastCalledWith({
-      top: expect.any(Number),
+      left: expect.any(Number),
       behavior: "smooth",
     });
 
@@ -144,5 +142,97 @@ describe("SavedPlacesCard", () => {
     expect(
       screen.queryByRole("button", { name: /Estações próximas de/ }),
     ).toBeNull();
+  });
+});
+
+describe("SavedPlacesCard com a conta", () => {
+  function estado(overrides = {}) {
+    return {
+      modo: "conta",
+      estado: "pronto",
+      erro: "",
+      limparErro: vi.fn(),
+      importacao: {
+        pendentes: 0,
+        importando: false,
+        importar: vi.fn(),
+        dispensar: vi.fn(),
+      },
+      ...overrides,
+    };
+  }
+
+  function renderCard(savedPlacesState, props = {}) {
+    return render(
+      <SavedPlacesCard
+        places={places}
+        onSelect={vi.fn()}
+        onRemove={vi.fn()}
+        onSave={vi.fn()}
+        savedPlacesState={savedPlacesState}
+        {...props}
+      />,
+    );
+  }
+
+  it("edita um local e indica que a lista é da conta", () => {
+    const onEdit = vi.fn();
+    renderCard(estado(), { onEdit });
+    expect(screen.getByText("Na sua conta")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Editar Trabalho" }));
+    expect(onEdit).toHaveBeenCalledWith(places[1]);
+  });
+
+  it("mostra o carregamento e o erro, que pode ser fechado", () => {
+    const limparErro = vi.fn();
+    renderCard(
+      estado({ estado: "carregando", erro: "Sem conexão", limparErro }),
+    );
+    expect(
+      screen.getByText("Carregando os locais da sua conta…"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Sem conexão");
+    fireEvent.click(screen.getByRole("button", { name: "Fechar aviso" }));
+    expect(limparErro).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    [1, "Você tem 1 local salvo só neste navegador."],
+    [3, "Você tem 3 locais salvos só neste navegador."],
+  ])("oferece importar %s local(is)", (pendentes, texto) => {
+    const importacao = {
+      pendentes,
+      importando: false,
+      importar: vi.fn().mockResolvedValue(pendentes),
+      dispensar: vi.fn(),
+    };
+    renderCard(estado({ importacao }));
+    expect(screen.getByText(new RegExp(texto))).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Importar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Agora não" }));
+    expect(importacao.importar).toHaveBeenCalledOnce();
+    expect(importacao.dispensar).toHaveBeenCalledOnce();
+  });
+
+  it("desabilita a oferta enquanto importa", () => {
+    renderCard(
+      estado({
+        importacao: {
+          pendentes: 2,
+          importando: true,
+          importar: vi.fn(),
+          dispensar: vi.fn(),
+        },
+      }),
+    );
+    expect(screen.getByRole("button", { name: "Importando…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Agora não" })).toBeDisabled();
+    expect(screen.getByText("Na sua conta")).toBeInTheDocument();
+  });
+
+  it("no navegador, sem estado da conta, não mostra avisos", () => {
+    renderCard(undefined);
+    expect(screen.queryByText("Na sua conta")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

@@ -11,8 +11,17 @@ import MobileNavigation from "./components/MobileNavigation";
 import Sidebar from "./components/Sidebar";
 import useNotificacoes from "./hooks/useNotificacoes";
 import useSituacaoLocais from "./hooks/useSituacaoLocais";
+import useLocaisSalvos from "./hooks/useLocaisSalvos";
 import useSessao from "./hooks/useSessao";
-import { loadSavedPlaces } from "./mapData";
+import { RAIO_LOCAL_KM, raioDoLocal } from "./situacaoLocal";
+
+function normalizePlaceName(value) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("pt-BR")
+    .trim();
+}
 
 function labelAcaoConta(account, sessionStatus) {
   if (account) return account.nome.split(" ")[0];
@@ -49,8 +58,16 @@ export default function App() {
   } = useSessao();
   const [isSaveDialogOpen, setSaveDialogOpen] = useState(false);
   const [placeName, setPlaceName] = useState("Novo local");
+  const [placeRadius, setPlaceRadius] = useState(RAIO_LOCAL_KM);
+  // Local em edição no diálogo; `null` quando o diálogo salva um local novo.
+  const [placeBeingEdited, setPlaceBeingEdited] = useState(null);
+  const [isSavingPlace, setSavingPlace] = useState(false);
+  // Antes de nomear um local novo, a pessoa aponta no mapa onde ele fica.
+  const [isPickingPlace, setPickingPlace] = useState(false);
+  const [pickedPlace, setPickedPlace] = useState(null);
   const [placeToRemove, setPlaceToRemove] = useState(null);
-  const [savedPlaces, setSavedPlaces] = useState(loadSavedPlaces);
+  const locais = useLocaisSalvos({ token: authToken, conta: account });
+  const savedPlaces = locais.places;
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedStation, setSelectedStation] = useState(null);
   // UF do mapa: as estações exibidas e os alertas da barra lateral seguem a mesma.
@@ -68,14 +85,6 @@ export default function App() {
   const isSheetOpen = isInfoSheetOpen || isLocationsOpen || isStationOpen;
   const accountActionLabel = labelAcaoConta(account, sessionStatus);
   const accountActionTitle = tituloAcaoConta(account, authToken);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem("aquaWatchSavedPlaces", JSON.stringify(savedPlaces));
-    } catch (error) {
-      console.error("Unable to save map locations.", error);
-    }
-  }, [savedPlaces]);
 
   const clearProgrammaticScrollTarget = useCallback(() => {
     programmaticScrollTargetRef.current = null;
@@ -187,49 +196,101 @@ export default function App() {
     navigate("/", { replace: true });
   };
 
-  const saveCurrentPlace = () => {
+  const startPickingPlace = () => {
+    setPlaceBeingEdited(null);
+    setPickedPlace(null);
+    setPickingPlace(true);
+    // No celular o painel cobre o mapa: volta para ele para apontar o local.
+    if (isSheetOpen && window.matchMedia("(max-width: 767px)").matches) {
+      closeInfoSheet();
+    }
+  };
+
+  const pickPlace = (latlng, zoom) => {
+    setPickingPlace(false);
+    setPickedPlace({ center: [latlng.lat, latlng.lng], zoom });
     setPlaceName("Novo local");
+    setPlaceRadius(RAIO_LOCAL_KM);
     setSaveDialogOpen(true);
   };
 
-  const confirmSavePlace = (event) => {
-    event.preventDefault();
-    const name = placeName.trim();
-    const map = mapRef.current;
-    if (!name || !map) return;
-
-    const center = map.getCenter();
-    setSavedPlaces((places) => [
-      ...places,
-      {
-        name: name.slice(0, 40),
-        center: [center.lat, center.lng],
-        zoom: map.getZoom(),
-      },
-    ]);
+  const closeSaveDialog = () => {
     setSaveDialogOpen(false);
+    setPickedPlace(null);
+    locais.limparErro();
   };
 
-  const confirmRemovePlace = () => {
+  const editPlace = (place) => {
+    // Editar no meio da escolha de um local novo encerra a escolha.
+    setPickingPlace(false);
+    setPickedPlace(null);
+    setPlaceBeingEdited(place);
+    setPlaceName(place.name);
+    setPlaceRadius(raioDoLocal(place));
+    setSaveDialogOpen(true);
+  };
+
+  const confirmSavePlace = async (event) => {
+    event.preventDefault();
+    const name = placeName.trim().slice(0, 40);
+    if (!name) return;
+
+    let salvo;
+    setSavingPlace(true);
+    if (placeBeingEdited) {
+      salvo = await locais.editar(placeBeingEdited, {
+        name,
+        raioKm: placeRadius,
+      });
+    } else {
+      if (!pickedPlace) {
+        setSavingPlace(false);
+        return;
+      }
+      salvo = await locais.adicionar({
+        name,
+        center: pickedPlace.center,
+        zoom: pickedPlace.zoom,
+        raioKm: placeRadius,
+      });
+    }
+    setSavingPlace(false);
+    // Em caso de erro o diálogo fica aberto, com a mensagem, para tentar de novo.
+    if (salvo) {
+      setSaveDialogOpen(false);
+      setPickedPlace(null);
+    }
+  };
+
+  const confirmRemovePlace = async () => {
     if (placeToRemove === null) return;
-    setSavedPlaces((places) =>
-      places.filter((_, index) => index !== placeToRemove),
-    );
+    const place = savedPlaces[placeToRemove];
     setPlaceToRemove(null);
+    if (place) await locais.remover(place);
   };
 
   const searchSavedPlaces = (event) => {
     event.preventDefault();
     const input = searchInputRef.current;
-    const query = searchQuery.trim().toLocaleLowerCase("pt-BR");
+    const query = normalizePlaceName(searchQuery);
     if (!input || !query) return;
 
-    const place = savedPlaces.find((item) =>
-      item.name.toLocaleLowerCase("pt-BR").includes(query),
+    const matches = savedPlaces.filter((item) =>
+      normalizePlaceName(item.name).includes(query),
     );
+    const exactMatches = matches.filter(
+      (item) => normalizePlaceName(item.name) === query,
+    );
+    const place =
+      (exactMatches.length === 1 && exactMatches[0]) ||
+      (exactMatches.length === 0 && matches.length === 1 ? matches[0] : null);
 
     if (!place) {
-      input.setCustomValidity("Local salvo não encontrado.");
+      input.setCustomValidity(
+        matches.length > 1
+          ? "Há mais de um local salvo com esse trecho. Digite o nome completo ou escolha um na lista."
+          : "Local salvo não encontrado.",
+      );
       input.reportValidity();
       return;
     }
@@ -278,12 +339,14 @@ export default function App() {
         accountActionTitle={accountActionTitle}
         savedPlaces={savedPlaces}
         situacoes={situacoes}
-        onSavePlace={saveCurrentPlace}
+        onSavePlace={startPickingPlace}
         onSelectPlace={(place) =>
           mapRef.current?.flyTo(place.center, place.zoom)
         }
         onRequestRemovePlace={setPlaceToRemove}
         onShowNearbyPlace={showNearbyStations}
+        onEditPlace={editPlace}
+        savedPlacesState={locais}
         onSearchSlot={setSearchSlot}
         notificacoes={notificacoes}
       >
@@ -293,9 +356,11 @@ export default function App() {
             onOpenStation: (codigo) => navigate(`/estacoes/${codigo}`),
             savedPlaces,
             situacoes,
-            onSavePlace: saveCurrentPlace,
+            onSavePlace: startPickingPlace,
             onSelectSavedPlace: selectSavedPlace,
             onRequestRemovePlace: setPlaceToRemove,
+            onEditSavedPlace: editPlace,
+            savedPlacesState: locais,
             selectedStation,
             selectedUf,
             onShowNearbyPlace: showNearbyStations,
@@ -317,6 +382,10 @@ export default function App() {
         selectedUf={selectedUf}
         onUfChange={setSelectedUf}
         nearbyRequest={nearbyRequest}
+        isPickingPlace={isPickingPlace}
+        onPickPlace={pickPlace}
+        onCancelPickPlace={() => setPickingPlace(false)}
+        pickedPlace={pickedPlace?.center ?? null}
       />
       <MobileNavigation
         isInfoSheetOpen={isInfoSheetOpen}
@@ -329,10 +398,16 @@ export default function App() {
       />
       <SavePlaceDialog
         open={isSaveDialogOpen}
+        mode={placeBeingEdited ? "editar" : "novo"}
         name={placeName}
         onNameChange={setPlaceName}
+        radiusKm={placeRadius}
+        onRadiusChange={setPlaceRadius}
+        isSaving={isSavingPlace}
+        error={isSaveDialogOpen ? locais.erro : ""}
+        destination={locais.modo}
         onSubmit={confirmSavePlace}
-        onClose={() => setSaveDialogOpen(false)}
+        onClose={closeSaveDialog}
       />
       <ConfirmDialog
         open={placeToRemove !== null}

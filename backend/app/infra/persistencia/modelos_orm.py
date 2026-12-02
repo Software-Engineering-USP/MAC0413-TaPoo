@@ -30,6 +30,7 @@ from app.dominio.enums import (
     Grandeza,
     NivelConsistencia,
     OrigemDado,
+    ProvedorLeituras,
     Severidade,
     StatusAlerta,
     StatusUsuario,
@@ -91,6 +92,8 @@ class EstacaoModelo(Base):
     rio: Mapped[str | None] = mapped_column(String(200))
     operando: Mapped[bool] = mapped_column(Boolean)
     telemetrica: Mapped[bool] = mapped_column(Boolean)
+    provedor_leituras: Mapped[ProvedorLeituras | None] = mapped_column(_enum(ProvedorLeituras))
+    codigo_adicional: Mapped[str | None] = mapped_column(String(50))
     atualizado_em: Mapped[datetime] = mapped_column(DataHoraUtc())
 
 

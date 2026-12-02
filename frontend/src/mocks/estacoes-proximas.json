@@ -10,6 +10,8 @@
     "rio": "Rio Tietê",
     "operando": true,
     "telemetrica": true,
+    "provedor_leituras": "ANA",
+    "leituras_integradas": true,
     "grandezas": [
       "CHUVA",
       "NIVEL",
@@ -47,6 +49,8 @@
     "rio": "Rio Pinheiros",
     "operando": true,
     "telemetrica": true,
+    "provedor_leituras": "ANA",
+    "leituras_integradas": true,
     "grandezas": [
       "CHUVA",
       "NIVEL",
@@ -84,6 +88,8 @@
     "rio": "Ribeirão Jaguaré",
     "operando": true,
     "telemetrica": true,
+    "provedor_leituras": "ANA",
+    "leituras_integradas": true,
     "grandezas": [
       "CHUVA",
       "NIVEL",
@@ -121,6 +127,8 @@
     "rio": null,
     "operando": true,
     "telemetrica": true,
+    "provedor_leituras": "ANA",
+    "leituras_integradas": true,
     "grandezas": [
       "CHUVA"
     ],
@@ -156,6 +164,8 @@
     "rio": null,
     "operando": true,
     "telemetrica": true,
+    "provedor_leituras": "ANA",
+    "leituras_integradas": true,
     "grandezas": [
       "CHUVA"
     ],
@@ -175,6 +185,8 @@
     "rio": "Rio Paraíba do Sul",
     "operando": true,
     "telemetrica": true,
+    "provedor_leituras": "ANA",
+    "leituras_integradas": true,
     "grandezas": [
       "CHUVA",
       "NIVEL",

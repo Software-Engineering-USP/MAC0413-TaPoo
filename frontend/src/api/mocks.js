@@ -580,3 +580,129 @@ export function mockSaveNotificationPreference(
     return preference;
   });
 }
+
+// Locais da conta simulada: ficam neste navegador, como a própria conta simulada.
+const CHAVE_LOCAIS_MOCK = "aquaWatchMockLocais";
+const LIMITE_LOCAIS_MOCK = 20;
+const RAIO_MAXIMO_MOCK_KM = 50;
+
+function exigirSessaoMock(token) {
+  let tokenAtual;
+  try {
+    tokenAtual = localStorage.getItem(CHAVE_TOKEN_MOCK);
+  } catch {
+    tokenAtual = null;
+  }
+  if (!token || token !== tokenAtual) {
+    throw new ApiError(erroNaoAutenticado.detail, 401);
+  }
+}
+
+function lerLocaisMock() {
+  try {
+    const locais = JSON.parse(localStorage.getItem(CHAVE_LOCAIS_MOCK));
+    return Array.isArray(locais) ? locais : [];
+  } catch {
+    return [];
+  }
+}
+
+function salvarLocaisMock(locais) {
+  try {
+    localStorage.setItem(CHAVE_LOCAIS_MOCK, JSON.stringify(locais));
+  } catch {
+    throw new ApiError(
+      "Não foi possível salvar o local simulado neste navegador.",
+      500,
+    );
+  }
+}
+
+function validarLocalMock({ rotulo, latitude, longitude, raio_km }) {
+  if (rotulo !== undefined && !String(rotulo).trim()) {
+    throw validationError("O nome do local não pode ficar vazio.");
+  }
+  if (
+    (latitude !== undefined && !Number.isFinite(latitude)) ||
+    (longitude !== undefined && !Number.isFinite(longitude))
+  ) {
+    throw validationError("Coordenadas inválidas.");
+  }
+  if (
+    raio_km !== undefined &&
+    !(raio_km > 0 && raio_km <= RAIO_MAXIMO_MOCK_KM)
+  ) {
+    throw validationError(
+      `raio do local precisa estar entre 0 e ${RAIO_MAXIMO_MOCK_KM} km`,
+    );
+  }
+}
+
+function buscarLocalMock(locais, id) {
+  const local = locais.find((item) => item.id === id);
+  if (!local) throw notFound("local salvo não encontrado");
+  return local;
+}
+
+/** GET /me/locais simulado. */
+export function mockListarLocais(token) {
+  return mockResult(undefined, () => {
+    exigirSessaoMock(token);
+    return lerLocaisMock();
+  });
+}
+
+/** POST /me/locais simulado, com o mesmo limite por conta da API. */
+export function mockCriarLocal(token, local) {
+  return mockResult(undefined, () => {
+    exigirSessaoMock(token);
+    validarLocalMock(local);
+    const locais = lerLocaisMock();
+    if (locais.length >= LIMITE_LOCAIS_MOCK) {
+      throw validationError(
+        `cada conta pode ter no máximo ${LIMITE_LOCAIS_MOCK} locais salvos`,
+      );
+    }
+    const novo = {
+      id: globalThis.crypto?.randomUUID?.() ?? `local-${Date.now()}`,
+      rotulo: String(local.rotulo).trim(),
+      latitude: local.latitude,
+      longitude: local.longitude,
+      nome_local: local.nome_local ?? null,
+      raio_km: local.raio_km ?? 10,
+      criado_em: new Date().toISOString(),
+    };
+    salvarLocaisMock([...locais, novo]);
+    return novo;
+  });
+}
+
+/** PATCH /me/locais/{id} simulado. */
+export function mockAtualizarLocal(token, id, alteracoes) {
+  return mockResult(undefined, () => {
+    exigirSessaoMock(token);
+    validarLocalMock(alteracoes);
+    const locais = lerLocaisMock();
+    const atualizado = { ...buscarLocalMock(locais, id) };
+    if (alteracoes.rotulo !== undefined) {
+      atualizado.rotulo = String(alteracoes.rotulo).trim();
+    }
+    if (alteracoes.raio_km !== undefined)
+      atualizado.raio_km = alteracoes.raio_km;
+    salvarLocaisMock(
+      locais.map((item) => (item.id === id ? atualizado : item)),
+    );
+    return atualizado;
+  });
+}
+
+/** DELETE /me/locais/{id} simulado. */
+export function mockRemoverLocal(token, id) {
+  return mockResult(undefined, () => {
+    exigirSessaoMock(token);
+    const locais = lerLocaisMock();
+    buscarLocalMock(locais, id);
+    salvarLocaisMock(locais.filter((item) => item.id !== id));
+    return null;
+  });
+}

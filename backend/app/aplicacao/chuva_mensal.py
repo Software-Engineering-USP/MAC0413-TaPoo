@@ -9,7 +9,7 @@ from app.aplicacao.portas import EstacaoRepositorio, MedicaoRepositorio, Normais
 from app.dominio.enums import Grandeza
 from app.dominio.erros import FonteIndisponivel
 from app.dominio.geografia import Coordenada
-from app.dominio.normal_climatologica import ChuvaMensal, NormalClimatologica
+from app.dominio.normal_climatologica import ChuvaMensal, NormalClimatologica, mais_proxima
 from app.dominio.periodo import Periodo
 from app.dominio.tempo import agora_utc
 
@@ -73,14 +73,10 @@ class CompararChuvaComNormal:
 
     def referencia(self, coordenada: Coordenada, mes: int) -> tuple[NormalClimatologica, float]:
         """Estação do INMET mais próxima que tem normal para o mês, com a distância."""
-        candidatas = [
-            (normal, coordenada.distancia_km(normal.coordenada))
-            for normal in self._normais.todas()
-            if normal.chuva_do_mes(mes) is not None
-        ]
-        if not candidatas:
+        encontrada = mais_proxima(self._normais.todas(), coordenada, mes)
+        if encontrada is None:
             raise NormalNaoEncontrada(mes)
-        return min(candidatas, key=lambda par: par[1])
+        return encontrada
 
 
 def periodo_do_mes(agora: datetime) -> Periodo:

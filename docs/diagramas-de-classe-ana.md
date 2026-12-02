@@ -96,6 +96,8 @@ classDiagram
       +float area_drenagem_km2
       +bool operando
       +bool telemetrica
+      +ProvedorLeituras provedor_leituras
+      +str codigo_adicional
       +datetime atualizado_em
       +mede(grandeza: Grandeza) bool
     }
@@ -137,9 +139,15 @@ classDiagram
       FLUVIOMETRICA
       PLUVIOMETRICA
     }
+    class ProvedorLeituras {
+      <<enumeração>>
+      ANA
+      CEMADEN
+    }
 
     Estacao *-- Coordenada
     Estacao --> TipoEstacao
+    Estacao --> "0..1" ProvedorLeituras : leituras publicadas por
     Estacao "*" --> "1" Municipio : localizada em
     Municipio "*" --> "1" UnidadeFederativa
     Estacao "*" --> "1" SubBacia
@@ -471,10 +479,26 @@ classDiagram
       <<interface>>
       +listar_estacoes(filtro: FiltroEstacoes) list~Estacao~
       +buscar_medicoes(codigo: int, periodo: Periodo, alteradas_desde: datetime) list~Medicao~
+      +provedores_de_leituras frozenset~ProvedorLeituras~
+      +janela_maxima_da_coleta(codigo: int) timedelta
+    }
+    class FonteRoteada {
+      +listar_estacoes(filtro) list~Estacao~
+      +buscar_medicoes(codigo, periodo, alteradas_desde) list~Medicao~
+      +fonte_das_leituras(codigo: int) FonteDadosHidrologicos
+      +janela_maxima_da_coleta(codigo: int) timedelta
     }
     class FonteAna {
       +listar_estacoes(filtro) list~Estacao~
       +buscar_medicoes(codigo, periodo, alteradas_desde) list~Medicao~
+    }
+    class FonteCemaden {
+      +buscar_medicoes(codigo, periodo, alteradas_desde) list~MedicaoChuva~
+      +codigo_cemaden(estacao: Estacao) str
+      +janela_maxima_da_coleta(codigo: int) timedelta
+    }
+    class LimiteDeRequisicoes {
+      +aguardar()
     }
     class EstacaoRepositorio {
       <<interface>>
@@ -584,6 +608,12 @@ classDiagram
     }
 
     FonteDadosHidrologicos <|.. FonteAna
+    FonteDadosHidrologicos <|.. FonteRoteada
+    FonteDadosHidrologicos <|.. FonteCemaden
+    FonteCemaden --> EstacaoRepositorio : código adicional da ANA
+    FonteCemaden --> LimiteDeRequisicoes : 12 por minuto
+    FonteRoteada o-- "1..*" FonteDadosHidrologicos : inventário e leituras por provedor
+    FonteRoteada --> EstacaoRepositorio : provedor da estação
     FonteAna --> InventarioAna
     FonteAna --> SerieTelemetricaAna
     FonteAna --> SerieConvencionalAna
@@ -598,7 +628,7 @@ classDiagram
     Autenticacao --> HasherDeSenha
     SincronizarEstacoes --> FonteDadosHidrologicos
     SincronizarEstacoes --> EstacaoRepositorio
-    ColetarMedicoes --> FonteDadosHidrologicos
+    ColetarMedicoes --> FonteDadosHidrologicos : FonteRoteada
     ColetarMedicoes --> MedicaoRepositorio
     ColetarMedicoes --> EstacaoRepositorio
     ColetarMedicoes --> MonitorarEstacoes : após coletar

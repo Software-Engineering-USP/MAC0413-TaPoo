@@ -11,6 +11,8 @@ import {
 } from "../api/cliente";
 import { rivers } from "../mapData";
 import useMinhaLocalizacao from "../hooks/useMinhaLocalizacao";
+import useMapFullscreen from "../hooks/useMapFullscreen";
+import usePickPlace from "../hooks/usePickPlace";
 import { descreverUf, stateOptions } from "../ufs";
 import {
   INTERVALO_ATUALIZACAO_MS,
@@ -184,15 +186,42 @@ function countStations(count, singular, plural) {
 }
 
 function stationSearchSummary(total, shown, uf) {
-  if (total === 0) return "Nenhuma estação encontrada.";
+  const area = uf ? `em ${uf}` : "no Brasil";
+  if (total === 0) return `Nenhuma estação encontrada ${area}.`;
   if (shown === 0) {
-    return `${countStations(total, "estação encontrada", "estações encontradas")}, mas nenhuma tem coordenadas válidas para exibir.`;
+    return `${countStations(total, "estação encontrada", "estações encontradas")} ${area}, mas nenhuma tem coordenadas válidas para exibir.`;
   }
   const withoutCoordinates = total - shown;
   if (withoutCoordinates > 0) {
-    return `${countStations(shown, "estação exibida", "estações exibidas")} em ${uf}; ${numberFormat.format(withoutCoordinates)} sem coordenadas válidas.`;
+    return `${countStations(shown, "estação exibida", "estações exibidas")} ${area}; ${numberFormat.format(withoutCoordinates)} sem coordenadas válidas.`;
   }
-  return `${countStations(shown, "estação encontrada", "estações encontradas")} em ${uf}. Selecione um marcador para ver os detalhes.`;
+  return `${countStations(shown, "estação encontrada", "estações encontradas")} ${area}. Selecione um marcador para ver os detalhes.`;
+}
+
+function normalizeSearchText(value) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("pt-BR")
+    .trim();
+}
+
+function findSavedPlaceMatch(query, savedPlaces) {
+  const normalizedQuery = normalizeSearchText(query);
+  const matches = savedPlaces.filter((place) =>
+    normalizeSearchText(place.name).includes(normalizedQuery),
+  );
+  const exactMatches = matches.filter(
+    (place) => normalizeSearchText(place.name) === normalizedQuery,
+  );
+
+  if (exactMatches.length === 1) {
+    return { place: exactMatches[0], ambiguous: false };
+  }
+  if (exactMatches.length > 1 || matches.length > 1) {
+    return { place: null, ambiguous: true };
+  }
+  return { place: matches[0] || null, ambiguous: false };
 }
 
 function nearbySearchMessage(stationCount, radiusKm, label) {
@@ -226,6 +255,258 @@ function escapeHtml(value) {
   });
 }
 
+function MapSearchControls({
+  isSidebar,
+  selectedUf,
+  onUfChange,
+  radiusKm,
+  onRadiusChange,
+  usaApi,
+  searchIndicator,
+  searchStatus,
+  searchInputRef,
+  searchQuery,
+  onSearchChange,
+  onSearch,
+  onNearbySearch,
+  isLocating,
+  ufSuggestion,
+  onChangeUf,
+  children,
+}) {
+  return (
+    <div
+      className={`map-search-controls ${isSidebar ? "map-search-controls-sidebar" : ""}`}
+    >
+      <div className="map-state-filter mb-2 flex flex-wrap items-center gap-2 rounded-2xl bg-white px-3 py-2 text-xs shadow-lg">
+        <label
+          htmlFor="stateInput"
+          className="shrink-0 font-semibold text-slate-600"
+        >
+          Estado das estações
+        </label>
+        <select
+          id="stateInput"
+          value={selectedUf}
+          onChange={onUfChange}
+          className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100"
+        >
+          {stateOptions.map(([uf, name]) => (
+            <option key={uf} value={uf}>
+              {name} ({uf})
+            </option>
+          ))}
+        </select>
+
+        {!usaApi && (
+          <span
+            className="demo-data-badge"
+            title="Dados de demonstração: não representam alertas reais."
+            aria-label="Dados de demonstração"
+          >
+            DEMO
+          </span>
+        )}
+        <div className="map-radius-filter flex w-full items-center gap-2">
+          <label
+            htmlFor="radiusInput"
+            className="shrink-0 font-semibold text-slate-600"
+            title="Raio da busca por estações próximas"
+          >
+            Raio
+          </label>
+          <select
+            id="radiusInput"
+            value={radiusKm}
+            onChange={onRadiusChange}
+            aria-label="Raio da busca por estações próximas"
+            className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100"
+          >
+            {RAIOS_BUSCA_PROXIMA_KM.map((radius) => (
+              <option key={radius} value={radius}>
+                {radius} km
+              </option>
+            ))}
+          </select>
+          <span className="text-slate-500">
+            para “perto de mim” e locais salvos
+          </span>
+        </div>
+      </div>
+      <form
+        role="search"
+        className="map-search-form relative flex items-center"
+        onSubmit={onSearch}
+      >
+        <i
+          className={`fa-solid ${searchIndicator?.icon || "fa-magnifying-glass text-slate-400"} absolute left-3.5 text-sm`}
+          title={searchIndicator ? searchStatus.message : undefined}
+          aria-hidden="true"
+        />
+        <input
+          ref={searchInputRef}
+          type="text"
+          value={searchQuery}
+          onChange={(event) => onSearchChange(event.target.value)}
+          aria-label="Buscar local salvo, estação por cidade, nome ou rio"
+          placeholder="Local salvo, município, estação ou rio..."
+          maxLength={100}
+          className="w-full rounded-2xl border border-slate-200 bg-white py-3 pl-10 pr-28 text-sm shadow-lg transition placeholder:text-slate-400 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100"
+        />
+        <button
+          type="button"
+          onClick={onNearbySearch}
+          disabled={isLocating}
+          className="absolute right-20 rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-sky-700 disabled:cursor-wait disabled:opacity-60"
+          title="Encontrar estações perto de mim"
+          aria-label="Encontrar estações perto de mim"
+        >
+          <i
+            className={`fa-solid ${isLocating ? "fa-spinner fa-spin" : "fa-location-arrow"} text-xs`}
+            aria-hidden="true"
+          />
+        </button>
+        <button
+          type="submit"
+          className="absolute right-2 rounded-xl bg-sky-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-800"
+        >
+          Buscar
+        </button>
+      </form>
+      {(isSidebar ||
+        ["loading", "error", "empty", "success"].includes(
+          searchStatus.state,
+        )) &&
+        searchStatus.message && (
+          <output
+            className={`map-search-feedback map-search-feedback-${searchStatus.state}`}
+            aria-live={searchStatus.state === "error" ? "assertive" : "polite"}
+          >
+            <i
+              className={`fa-solid ${searchIndicator?.icon || "fa-circle-info"}`}
+              aria-hidden="true"
+            />
+            {searchStatus.message}
+          </output>
+        )}
+      {ufSuggestion && (
+        <div className="map-uf-suggestion">
+          <span>
+            As estações perto de você são de {descreverUf(ufSuggestion)}.
+          </span>
+          <button type="button" onClick={() => onChangeUf(ufSuggestion)}>
+            Ver {ufSuggestion} no mapa e nos alertas
+          </button>
+        </div>
+      )}
+      {children}
+    </div>
+  );
+}
+
+function MapOverlays({
+  isFullscreen,
+  onToggleFullscreen,
+  localizacao,
+  isLocating,
+  userCenter,
+  locationControlLabel,
+  onLocationControl,
+}) {
+  return (
+    <>
+      <button
+        type="button"
+        className="map-fullscreen-toggle"
+        onClick={onToggleFullscreen}
+        aria-pressed={isFullscreen}
+        aria-label={
+          isFullscreen ? "Sair da tela cheia do mapa" : "Expandir mapa"
+        }
+        title={isFullscreen ? "Sair da tela cheia" : "Ver mapa em tela cheia"}
+      >
+        <i
+          className={`fa-solid ${isFullscreen ? "fa-compress" : "fa-expand"}`}
+          aria-hidden="true"
+        />
+        <span>{isFullscreen ? "Sair" : "Tela cheia"}</span>
+      </button>
+      <div
+        className="alert-area-legend"
+        aria-label="Legenda das áreas sob alerta"
+      >
+        <span className="alert-area-legend-title">
+          Áreas sob alerta ({RAIO_LOCAL_KM} km)
+        </span>
+        {alertAreaLegend.map(([severity, label]) => (
+          <span key={severity} className="alert-area-legend-item">
+            <span
+              className="alert-area-legend-swatch"
+              style={{ background: alertAreaColors[severity] }}
+              aria-hidden="true"
+            />
+            {label}
+          </span>
+        ))}
+      </div>
+      {localizacao.suportada && (
+        <div className="map-location-control">
+          {localizacao.erro && !isLocating && (
+            <p className="map-location-error" role="alert">
+              {localizacao.erro}
+            </p>
+          )}
+          <div className="map-location-buttons">
+            <button
+              type="button"
+              onClick={onLocationControl}
+              aria-pressed={localizacao.ativa}
+              title={locationControlLabel}
+              aria-label={locationControlLabel}
+              className={localizacao.ativa ? "is-active" : ""}
+            >
+              <i
+                className={`fa-solid ${localizacao.ativa && !userCenter ? "fa-spinner fa-spin" : "fa-location-crosshairs"}`}
+                aria-hidden="true"
+              />
+            </button>
+            {localizacao.ativa && (
+              <button
+                type="button"
+                onClick={localizacao.desativar}
+                title="Desligar minha localização"
+                aria-label="Desligar minha localização"
+              >
+                <i className="fa-solid fa-xmark" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function PickPlaceBanner({ onCancel, inline = false }) {
+  // Com a busca sobre o mapa (celular, tela cheia), o aviso entra logo abaixo dela,
+  // no mesmo bloco, e não a cobre. Com a busca na barra lateral, fica sobre o mapa.
+  return (
+    <output
+      className={`map-pick-place-banner ${inline ? "map-pick-place-banner-inline" : ""}`}
+    >
+      <i className="fa-solid fa-location-dot" aria-hidden="true" />
+      <span>Clique no mapa onde fica o local que você quer salvar.</span>
+      <button type="button" onClick={onCancel}>
+        Cancelar
+      </button>
+    </output>
+  );
+}
+
+function SearchControlsPlacement({ isSidebar, searchSlot, children }) {
+  return isSidebar ? createPortal(children, searchSlot) : children;
+}
+
 export default function MapView({
   mapRef,
   mapViewRef,
@@ -241,6 +522,10 @@ export default function MapView({
   selectedUf,
   onUfChange,
   nearbyRequest,
+  isPickingPlace = false,
+  onPickPlace,
+  onCancelPickPlace,
+  pickedPlace = null,
 }) {
   const mapContainerRef = useRef(null);
   const stationLayerRef = useRef(null);
@@ -252,7 +537,8 @@ export default function MapView({
   const centerOnFixRef = useRef(false);
   const alertAreaLayerRef = useRef(null);
   const isDesktop = useIsDesktop();
-  const searchInSidebar = isDesktop && Boolean(searchSlot);
+  const [isMapFullscreen, setIsMapFullscreen] = useMapFullscreen(mapRef);
+  const searchInSidebar = isDesktop && Boolean(searchSlot) && !isMapFullscreen;
   const stationRequestRef = useRef(null);
   const [searchStatus, setSearchStatus] = useState({
     message: "",
@@ -414,16 +700,15 @@ export default function MapView({
 
     const query = searchQuery.trim();
     onSelectStation?.(null);
-    const normalizedQuery = query.toLocaleLowerCase("pt-BR");
-    const matchingPlaces =
+    const savedPlaceMatch =
       query.length >= 2
-        ? savedPlaces.filter((place) =>
-            place.name.toLocaleLowerCase("pt-BR").includes(normalizedQuery),
-          )
-        : [];
+        ? findSavedPlaceMatch(query, savedPlaces)
+        : { place: null, ambiguous: false };
 
-    if (matchingPlaces.length === 1) {
-      const place = matchingPlaces[0];
+    if (savedPlaceMatch.place) {
+      const place = savedPlaceMatch.place;
+      stationLayerRef.current?.clearLayers();
+      nearbyLayerRef.current?.clearLayers();
       onSearch(event);
       setSearchStatus({
         message: `Mapa centralizado em “${place.name}”.`,
@@ -431,6 +716,20 @@ export default function MapView({
       });
       return;
     }
+
+    if (savedPlaceMatch.ambiguous) {
+      stationLayerRef.current?.clearLayers();
+      nearbyLayerRef.current?.clearLayers();
+      setSearchStatus({
+        message:
+          "Há mais de um local salvo com esse trecho. Escolha um na lista de locais salvos ou digite o nome completo.",
+        state: "error",
+      });
+      return;
+    }
+
+    stationLayerRef.current?.clearLayers();
+    nearbyLayerRef.current?.clearLayers();
 
     if (query.length === 0) {
       await loadStations(selectedUf, "");
@@ -766,199 +1065,58 @@ export default function MapView({
     };
   }, [mapRef, savedPlaces, situacoes]);
 
-  const searchControls = (
-    <div
-      className={`map-search-controls ${
-        searchInSidebar ? "map-search-controls-sidebar" : ""
-      }`}
-    >
-      <div className="map-state-filter mb-2 flex flex-wrap items-center gap-2 rounded-2xl bg-white px-3 py-2 text-xs shadow-lg">
-        <label
-          htmlFor="stateInput"
-          className="shrink-0 font-semibold text-slate-600"
-        >
-          Estado das estações
-        </label>
-        <select
-          id="stateInput"
-          value={selectedUf}
-          onChange={handleUfChange}
-          className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100"
-        >
-          {stateOptions.map(([uf, name]) => (
-            <option key={uf} value={uf}>
-              {name} ({uf})
-            </option>
-          ))}
-        </select>
-
-        {!usaApiReal && (
-          <span
-            className="demo-data-badge"
-            title="Dados de demonstração: não representam alertas reais."
-            aria-label="Dados de demonstração"
-          >
-            DEMO
-          </span>
-        )}
-        <div className="map-radius-filter flex w-full items-center gap-2">
-          <label
-            htmlFor="radiusInput"
-            className="shrink-0 font-semibold text-slate-600"
-            title="Raio da busca por estações próximas"
-          >
-            Raio
-          </label>
-          <select
-            id="radiusInput"
-            value={radiusKm}
-            onChange={handleRadiusChange}
-            aria-label="Raio da busca por estações próximas"
-            className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100"
-          >
-            {RAIOS_BUSCA_PROXIMA_KM.map((radius) => (
-              <option key={radius} value={radius}>
-                {radius} km
-              </option>
-            ))}
-          </select>
-          <span className="text-slate-500">
-            para “perto de mim” e locais salvos
-          </span>
-        </div>
-      </div>
-      <form
-        role="search"
-        className="map-search-form relative flex items-center"
-        onSubmit={handleSearch}
-      >
-        <i
-          className={`fa-solid ${searchIndicator?.icon || "fa-magnifying-glass text-slate-400"} absolute left-3.5 text-sm`}
-          title={searchIndicator ? searchStatus.message : undefined}
-          aria-hidden="true"
-        />
-        <input
-          ref={searchInputRef}
-          type="text"
-          value={searchQuery}
-          onChange={(event) => onSearchChange(event.target.value)}
-          aria-label="Buscar local salvo, estação por cidade, nome ou rio"
-          placeholder="Local salvo, município, estação ou rio..."
-          maxLength={100}
-          className="w-full rounded-2xl border border-slate-200 bg-white py-3 pl-10 pr-28 text-sm shadow-lg transition placeholder:text-slate-400 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100"
-        />
-        <button
-          type="button"
-          onClick={handleNearbySearch}
-          disabled={isLocating}
-          className="absolute right-20 rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-sky-700 disabled:cursor-wait disabled:opacity-60"
-          title="Encontrar estações perto de mim"
-          aria-label="Encontrar estações perto de mim"
-        >
-          <i
-            className={`fa-solid ${
-              isLocating ? "fa-spinner fa-spin" : "fa-location-arrow"
-            } text-xs`}
-            aria-hidden="true"
-          />
-        </button>
-        <button
-          type="submit"
-          className="absolute right-2 rounded-xl bg-sky-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-800"
-        >
-          Buscar
-        </button>
-      </form>
-      {(searchInSidebar ||
-        ["loading", "error", "empty"].includes(searchStatus.state)) &&
-        searchStatus.message && (
-          <output
-            className={`map-search-feedback map-search-feedback-${searchStatus.state}`}
-            aria-live={searchStatus.state === "error" ? "assertive" : "polite"}
-          >
-            <i
-              className={`fa-solid ${searchIndicator?.icon || "fa-circle-info"}`}
-              aria-hidden="true"
-            />
-            {searchStatus.message}
-          </output>
-        )}
-      {ufSuggestion && (
-        <div className="map-uf-suggestion">
-          <span>
-            As estações perto de você são de {descreverUf(ufSuggestion)}.
-          </span>
-          <button type="button" onClick={() => changeUf(ufSuggestion)}>
-            Ver {ufSuggestion} no mapa e nos alertas
-          </button>
-        </div>
-      )}
-    </div>
-  );
+  usePickPlace(mapRef, {
+    isPickingPlace,
+    pickedPlace,
+    onPickPlace,
+    onCancelPickPlace,
+  });
 
   return (
     <main
       ref={mapViewRef}
-      className="app-main mobile-map-view flex-1 h-full relative z-0 bg-[#eaf4f8]"
+      className={`app-main mobile-map-view flex-1 h-full relative z-0 bg-[#eaf4f8] ${isMapFullscreen ? "map-fullscreen" : ""} ${isPickingPlace ? "picking-place" : ""}`}
     >
-      {searchInSidebar
-        ? createPortal(searchControls, searchSlot)
-        : searchControls}
-      <div
-        className="alert-area-legend"
-        aria-label="Legenda das áreas sob alerta"
+      <SearchControlsPlacement
+        isSidebar={searchInSidebar}
+        searchSlot={searchSlot}
       >
-        <span className="alert-area-legend-title">
-          Áreas sob alerta ({RAIO_LOCAL_KM} km)
-        </span>
-        {alertAreaLegend.map(([severity, label]) => (
-          <span key={severity} className="alert-area-legend-item">
-            <span
-              className="alert-area-legend-swatch"
-              style={{ background: alertAreaColors[severity] }}
-              aria-hidden="true"
-            />
-            {label}
-          </span>
-        ))}
-      </div>
-      {localizacao.suportada && (
-        <div className="map-location-control">
-          {localizacao.erro && !isLocating && (
-            <p className="map-location-error" role="alert">
-              {localizacao.erro}
-            </p>
+        <MapSearchControls
+          isSidebar={searchInSidebar}
+          selectedUf={selectedUf}
+          onUfChange={handleUfChange}
+          radiusKm={radiusKm}
+          onRadiusChange={handleRadiusChange}
+          usaApi={usaApiReal}
+          searchIndicator={searchIndicator}
+          searchStatus={searchStatus}
+          searchInputRef={searchInputRef}
+          searchQuery={searchQuery}
+          onSearchChange={onSearchChange}
+          onSearch={handleSearch}
+          onNearbySearch={handleNearbySearch}
+          isLocating={isLocating}
+          ufSuggestion={ufSuggestion}
+          onChangeUf={changeUf}
+        >
+          {isPickingPlace && !searchInSidebar && (
+            <PickPlaceBanner onCancel={onCancelPickPlace} inline />
           )}
-          <div className="map-location-buttons">
-            <button
-              type="button"
-              onClick={handleLocationControl}
-              aria-pressed={localizacao.ativa}
-              title={locationControlLabel}
-              aria-label={locationControlLabel}
-              className={localizacao.ativa ? "is-active" : ""}
-            >
-              <i
-                className={`fa-solid ${
-                  localizacao.ativa && !userCenter
-                    ? "fa-spinner fa-spin"
-                    : "fa-location-crosshairs"
-                }`}
-                aria-hidden="true"
-              />
-            </button>
-            {localizacao.ativa && (
-              <button
-                type="button"
-                onClick={localizacao.desativar}
-                title="Desligar minha localização"
-                aria-label="Desligar minha localização"
-              >
-                <i className="fa-solid fa-xmark" aria-hidden="true" />
-              </button>
-            )}
-          </div>
-        </div>
+        </MapSearchControls>
+      </SearchControlsPlacement>
+      <MapOverlays
+        isFullscreen={isMapFullscreen}
+        onToggleFullscreen={() =>
+          setIsMapFullscreen((fullscreen) => !fullscreen)
+        }
+        localizacao={localizacao}
+        isLocating={isLocating}
+        userCenter={userCenter}
+        locationControlLabel={locationControlLabel}
+        onLocationControl={handleLocationControl}
+      />
+      {isPickingPlace && searchInSidebar && (
+        <PickPlaceBanner onCancel={onCancelPickPlace} />
       )}
       <div
         ref={mapContainerRef}

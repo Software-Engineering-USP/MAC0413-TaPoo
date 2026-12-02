@@ -21,6 +21,7 @@ from app.dominio.enums import (
     Grandeza,
     NivelConsistencia,
     OrigemDado,
+    ProvedorLeituras,
     Severidade,
     StatusAlerta,
     StatusUsuario,
@@ -94,6 +95,18 @@ class EstacaoOut(BaseModel):
     rio: str | None
     operando: bool
     telemetrica: bool
+    provedor_leituras: ProvedorLeituras | None = Field(
+        description=(
+            "Quem publica as leituras da estação. `null` para estação não telemétrica, "
+            "que não tem leituras a buscar."
+        )
+    )
+    leituras_integradas: bool = Field(
+        description=(
+            "Falso quando o app ainda não busca as leituras do provedor da estação. "
+            "Nesse caso `/medicoes` e `/chuva-mensal` respondem 409."
+        )
+    )
     grandezas: list[Grandeza]
     severidade: Severidade
     severidade_rotulo: str
@@ -113,6 +126,8 @@ class EstacaoOut(BaseModel):
             rio=estacao.rio,
             operando=estacao.operando,
             telemetrica=estacao.telemetrica,
+            provedor_leituras=estacao.provedor_leituras,
+            leituras_integradas=situacao.leituras_integradas,
             grandezas=[g for g in Grandeza if estacao.mede(g)],
             severidade=situacao.severidade,
             severidade_rotulo=situacao.severidade.rotulo,

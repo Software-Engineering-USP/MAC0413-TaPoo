@@ -37,6 +37,9 @@ const {
     removeLayer: vi.fn(),
     setView: vi.fn(),
     getZoom: vi.fn(() => 10),
+    on: vi.fn(),
+    off: vi.fn(),
+    closePopup: vi.fn(),
   };
   const chainable = () => ({
     addTo: vi.fn(() => chainable()),
@@ -152,7 +155,7 @@ function setup(props = {}) {
 }
 
 // No desktop o resumo da busca aparece na barra lateral, inclusive o de sucesso.
-function setupDesktop() {
+function setupDesktop(props = {}) {
   vi.stubGlobal("matchMedia", () => ({
     matches: true,
     addEventListener: vi.fn(),
@@ -160,7 +163,7 @@ function setupDesktop() {
   }));
   const searchSlot = document.createElement("div");
   document.body.appendChild(searchSlot);
-  return setup({ searchSlot });
+  return { ...setup({ ...props, searchSlot }), searchSlot };
 }
 
 describe("MapView", () => {
@@ -199,6 +202,92 @@ describe("MapView", () => {
     ).toBeInTheDocument();
   });
 
+  it("abre a tela cheia, move a busca para o mapa e fecha com Escape", async () => {
+    const { searchSlot } = setupDesktop();
+    const main = screen.getByRole("main");
+
+    expect(searchSlot.querySelector(".map-search-controls")).not.toBeNull();
+    map.invalidateSize.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Expandir mapa" }));
+
+    expect(main).toHaveClass("map-fullscreen");
+    expect(main.querySelector(".map-search-controls")).not.toBeNull();
+    expect(searchSlot.querySelector(".map-search-controls")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Sair da tela cheia do mapa" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(map.invalidateSize).toHaveBeenCalledTimes(1));
+
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(main).toHaveClass("map-fullscreen");
+
+    map.invalidateSize.mockClear();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(main).not.toHaveClass("map-fullscreen");
+    expect(searchSlot.querySelector(".map-search-controls")).not.toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Expandir mapa" }),
+    ).toHaveAttribute("aria-pressed", "false");
+    await waitFor(() => expect(map.invalidateSize).toHaveBeenCalledTimes(1));
+
+    map.invalidateSize.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Expandir mapa" }));
+    await waitFor(() => expect(map.invalidateSize).toHaveBeenCalledTimes(1));
+    map.invalidateSize.mockClear();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Sair da tela cheia do mapa" }),
+    );
+    expect(main).not.toHaveClass("map-fullscreen");
+    await waitFor(() => expect(map.invalidateSize).toHaveBeenCalledTimes(1));
+  });
+
+  it("encontra locais salvos sem diferenciar acentos", async () => {
+    listarEstacoes.mockResolvedValue([]);
+    const { props } = setupDesktop({
+      searchQuery: "Sao",
+      savedPlaces: [{ name: "São Paulo", center: [-23.5, -46.6], zoom: 12 }],
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+
+    expect(props.onSearch).toHaveBeenCalledOnce();
+    expect(
+      await screen.findByText("Mapa centralizado em “São Paulo”."),
+    ).toBeInTheDocument();
+  });
+
+  it("avisa quando o trecho corresponde a vários locais salvos", async () => {
+    const { props } = setupDesktop({
+      searchQuery: "Casa",
+      savedPlaces: [
+        { name: "Casa de campo", center: [-23.5, -46.6] },
+        { name: "Casa da praia", center: [-22.9, -43.2] },
+      ],
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+
+    expect(
+      await screen.findByText(/Há mais de um local salvo com esse trecho/),
+    ).toBeInTheDocument();
+    expect(props.onSearch).not.toHaveBeenCalled();
+  });
+
+  it("mantém o resultado de sucesso visível quando a busca sai da barra lateral", async () => {
+    const { searchSlot } = setupDesktop({
+      searchQuery: "Casa",
+      savedPlaces: [{ name: "Casa", center: [-23.5, -46.6], zoom: 12 }],
+    });
+    expect(searchSlot.querySelector(".map-search-controls")).not.toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Expandir mapa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+
+    expect(
+      await screen.findByText("Mapa centralizado em “Casa”."),
+    ).toBeInTheDocument();
+  });
+
   it("consulta estações por texto/UF e trata lista vazia e falha da API", async () => {
     const { props, rerender } = setup({ searchQuery: "Tietê" });
     listarEstacoes.mockResolvedValueOnce([]);
@@ -209,7 +298,7 @@ describe("MapView", () => {
       ),
     );
     expect(
-      await screen.findByText("Nenhuma estação encontrada."),
+      await screen.findByText("Nenhuma estação encontrada em SP."),
     ).toBeInTheDocument();
 
     listarEstacoes.mockRejectedValueOnce(new Error("serviço fora do ar"));
@@ -257,6 +346,92 @@ describe("MapView", () => {
       target: { value: "RJ" },
     });
     expect(layer.clearLayers).toHaveBeenCalled();
+  });
+
+  describe("apontar no mapa um local novo", () => {
+    it("usa o ponto clicado, sai com Cancelar ou Escape e remove o listener", () => {
+      const onPickPlace = vi.fn();
+      const onCancelPickPlace = vi.fn();
+      const { rerender, props, container } = setup({
+        isPickingPlace: true,
+        onPickPlace,
+        onCancelPickPlace,
+      });
+
+      expect(
+        screen.getByText(/Clique no mapa onde fica o local/),
+      ).toBeInTheDocument();
+      expect(container.querySelector("main")).toHaveClass("picking-place");
+
+      const [, handleClick] = map.on.mock.calls.find(
+        ([event]) => event === "click",
+      );
+      handleClick({ latlng: { lat: -23.1, lng: -46.2 } });
+      expect(map.closePopup).toHaveBeenCalled();
+      expect(onPickPlace).toHaveBeenCalledWith({ lat: -23.1, lng: -46.2 }, 10);
+
+      fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(onCancelPickPlace).toHaveBeenCalledTimes(2);
+
+      rerender(<MapView {...props} isPickingPlace={false} />);
+      expect(map.off).toHaveBeenCalledWith("click", handleClick);
+      expect(screen.queryByText(/Clique no mapa onde fica/)).toBeNull();
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(onCancelPickPlace).toHaveBeenCalledTimes(2);
+    });
+
+    it("Esc em tela cheia sai só da escolha, sem fechar a tela cheia", () => {
+      const onCancelPickPlace = vi.fn();
+      setupDesktop({ isPickingPlace: true, onCancelPickPlace });
+      const main = screen.getByRole("main");
+      fireEvent.click(screen.getByRole("button", { name: "Expandir mapa" }));
+
+      fireEvent.keyDown(document, { key: "Escape" });
+
+      expect(onCancelPickPlace).toHaveBeenCalledTimes(1);
+      expect(main).toHaveClass("map-fullscreen");
+    });
+
+    it("põe o aviso embaixo da busca quando ela está sobre o mapa", () => {
+      // Celular: a busca fica sobre o mapa, e o aviso entra no mesmo bloco.
+      const { unmount } = setup({ isPickingPlace: true });
+      const noCelular = screen
+        .getByText(/Clique no mapa onde fica/)
+        .closest("output");
+      expect(noCelular).toHaveClass("map-pick-place-banner-inline");
+      expect(noCelular.closest(".map-search-controls")).not.toBeNull();
+      unmount();
+
+      // Desktop: a busca vai para a barra lateral, e o aviso fica sobre o mapa.
+      const { searchSlot } = setupDesktop({ isPickingPlace: true });
+      const aviso = () =>
+        screen.getByText(/Clique no mapa onde fica/).closest("output");
+      expect(aviso()).not.toHaveClass("map-pick-place-banner-inline");
+      expect(aviso().parentElement).toBe(screen.getByRole("main"));
+      expect(searchSlot.querySelector(".map-pick-place-banner")).toBeNull();
+
+      // Em tela cheia a busca volta para o mapa, e o aviso vai junto com ela.
+      fireEvent.click(screen.getByRole("button", { name: "Expandir mapa" }));
+      expect(aviso()).toHaveClass("map-pick-place-banner-inline");
+      expect(aviso().closest(".map-search-controls")).not.toBeNull();
+    });
+
+    it("marca o ponto escolhido até o diálogo fechar", () => {
+      const { rerender, props } = setup({ pickedPlace: [-23.1, -46.2] });
+      expect(marker).toHaveBeenCalledWith(
+        [-23.1, -46.2],
+        expect.objectContaining({
+          icon: expect.objectContaining({
+            className: expect.stringContaining("picked-place-marker"),
+          }),
+        }),
+      );
+
+      map.removeLayer.mockClear();
+      rerender(<MapView {...props} pickedPlace={null} />);
+      expect(map.removeLayer).toHaveBeenCalled();
+    });
   });
 
   it("renderiza rótulos escapados para locais salvos", () => {
@@ -341,14 +516,14 @@ describe("MapView", () => {
     ],
     [
       [{ codigo: 2, latitude: 0, longitude: 0 }],
-      "1 estação encontrada, mas nenhuma tem coordenadas válidas para exibir.",
+      "1 estação encontrada em SP, mas nenhuma tem coordenadas válidas para exibir.",
     ],
     [
       [
         { codigo: 2, latitude: 0, longitude: 0 },
         { codigo: 3, latitude: 200, longitude: 0 },
       ],
-      "2 estações encontradas, mas nenhuma tem coordenadas válidas para exibir.",
+      "2 estações encontradas em SP, mas nenhuma tem coordenadas válidas para exibir.",
     ],
   ])("resume a carga das estações da UF %#", async (stations, message) => {
     listarEstacoes.mockResolvedValue(stations);
@@ -604,7 +779,7 @@ describe("MapView", () => {
       localizacao.current = estadoLocalizacao({ ativa: true, posicao });
       rerender(<MapView {...props} />);
       expect(
-        await screen.findByText("Nenhuma estação encontrada."),
+        await screen.findByText("Nenhuma estação encontrada em SP."),
       ).toBeInTheDocument();
       expect(listarEstacoesProximas).not.toHaveBeenCalled();
     });

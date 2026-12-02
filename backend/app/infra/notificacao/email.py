@@ -24,7 +24,7 @@ from app.aplicacao.portas import CanalDeNotificacao, TokensDeDescadastro
 from app.dominio.enums import CanalNotificacao, TipoMudancaAlerta
 from app.dominio.notificacao import Aviso
 
-NOME_DO_APP = "AquaWatch"
+NOME_DO_APP = "HyBRo"
 FUSO_DO_BRASIL = ZoneInfo("America/Sao_Paulo")
 AVISO_DEFESA_CIVIL = (
     "Este aviso é informativo e não substitui os alertas oficiais da Defesa Civil. "

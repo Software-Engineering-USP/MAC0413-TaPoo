@@ -8,6 +8,8 @@ export default function SavedPlacesRoute() {
     onSavePlace,
     onSelectSavedPlace,
     onRequestRemovePlace,
+    onEditSavedPlace,
+    savedPlacesState,
     onCloseInfoSheet,
     onShowNearbyPlace,
   } = useOutletContext();
@@ -36,6 +38,8 @@ export default function SavedPlacesRoute() {
         onSelect={onSelectSavedPlace}
         onRemove={onRequestRemovePlace}
         onShowNearby={onShowNearbyPlace}
+        onEdit={onEditSavedPlace}
+        savedPlacesState={savedPlacesState}
       />
       {savedPlaces.length === 0 && (
         <p className="saved-places-empty">

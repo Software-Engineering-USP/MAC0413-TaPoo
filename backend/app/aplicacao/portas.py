@@ -7,12 +7,12 @@ adicionados sem alterar os serviços.
 
 from abc import ABC, abstractmethod
 from collections.abc import Iterable
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from app.aplicacao.filtros import FiltroEstacoes
 from app.dominio.alerta import Alerta, RegraAlerta
-from app.dominio.enums import CanalNotificacao, Grandeza, OrigemDados
+from app.dominio.enums import CanalNotificacao, Grandeza, OrigemDados, ProvedorLeituras
 from app.dominio.estacao import Estacao
 from app.dominio.geografia import Coordenada
 from app.dominio.local_salvo import LocalSalvo
@@ -36,6 +36,24 @@ class FonteDadosHidrologicos(ABC):
     def regras_iniciais(self) -> list[RegraAlerta]:
         """Regras de alerta que acompanham a fonte; fontes reais não trazem nenhuma."""
         return []
+
+    @property
+    def provedores_de_leituras(self) -> frozenset[ProvedorLeituras]:
+        """Provedores cujas leituras esta fonte sabe buscar (#242).
+
+        O padrão, todos, serve às fontes que inventam ou guardam as próprias leituras
+        (fake, simulada). Uma fonte real declara só o provedor que ela consulta.
+        """
+        return frozenset(ProvedorLeituras)
+
+    def janela_maxima_da_coleta(self, codigo: int) -> timedelta | None:
+        """Até quanto tempo para trás a coleta periódica deve pedir as leituras da estação.
+
+        `None` (o padrão) deixa a coleta decidir: a janela inicial na primeira vez e,
+        depois, desde a última leitura. Uma fonte com limite de requisições pode pedir
+        uma janela menor, que caiba na consulta mais barata dela (#245).
+        """
+        return None
 
     @abstractmethod
     def listar_estacoes(self, filtro: FiltroEstacoes) -> list[Estacao]: ...

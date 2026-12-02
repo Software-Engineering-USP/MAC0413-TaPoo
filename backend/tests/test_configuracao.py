@@ -44,6 +44,20 @@ def test_credenciais_ana_ausentes_parciais_e_completas(monkeypatch, tmp_path) ->
     assert configuracao.credenciais_ana() == ("usuario", "senha")
 
 
+def test_credenciais_cemaden_ausentes_parciais_e_completas(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(configuracao, "_ARQUIVO_ENV", tmp_path / "ausente")
+    monkeypatch.delenv("CEMADEN_EMAIL", raising=False)
+    monkeypatch.delenv("CEMADEN_SENHA", raising=False)
+    assert configuracao.credenciais_cemaden() is None
+
+    monkeypatch.setenv("CEMADEN_EMAIL", " grupo@example.com ")
+    with pytest.raises(RuntimeError, match="Preencha CEMADEN_EMAIL"):
+        configuracao.credenciais_cemaden()
+
+    monkeypatch.setenv("CEMADEN_SENHA", "senha")
+    assert configuracao.credenciais_cemaden() == ("grupo@example.com", "senha")
+
+
 def test_base_url_ana_usa_padrao_e_normaliza_configuracao(monkeypatch, tmp_path) -> None:
     monkeypatch.setattr(configuracao, "_ARQUIVO_ENV", tmp_path / "ausente")
     monkeypatch.delenv("ANA_BASE_URL", raising=False)
@@ -223,7 +237,7 @@ def ambiente_email(monkeypatch, tmp_path):
     def completo(**extra: str) -> None:
         valores = {
             "SMTP_HOST": "smtp.test",
-            "SMTP_REMETENTE": "avisos@aquawatch.test",
+            "SMTP_REMETENTE": "avisos@hybro.test",
             "APP_URL": "https://app.test",
             "API_URL_PUBLICA": "https://api.test",
             "DESCADASTRO_SEGREDO": "s" * 32,

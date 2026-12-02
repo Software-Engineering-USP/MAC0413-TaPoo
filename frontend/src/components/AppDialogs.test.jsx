@@ -130,3 +130,65 @@ describe("diálogos da aplicação", () => {
     await Promise.resolve();
   });
 });
+
+describe("SavePlaceDialog com raio e edição", () => {
+  it("escolhe o raio, mostra o destino e o estado de envio", () => {
+    const onRadiusChange = vi.fn();
+    const { rerender } = render(
+      <SavePlaceDialog
+        open
+        name="Casa"
+        onNameChange={vi.fn()}
+        radiusKm={5}
+        onRadiusChange={onRadiusChange}
+        onSubmit={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByLabelText(/Raio de acompanhamento/)).toHaveValue("5");
+    fireEvent.change(screen.getByLabelText(/Raio de acompanhamento/), {
+      target: { value: "20" },
+    });
+    expect(onRadiusChange).toHaveBeenCalledWith(20);
+    expect(screen.getByText(/Fica salvo neste navegador/)).toBeInTheDocument();
+
+    rerender(
+      <SavePlaceDialog
+        open
+        mode="editar"
+        name="Casa"
+        onNameChange={vi.fn()}
+        radiusKm={20}
+        onRadiusChange={onRadiusChange}
+        isSaving
+        error="Sem conexão com o servidor"
+        destination="conta"
+        onSubmit={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(
+      screen.getByRole("heading", { name: "Editar local salvo" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Salvando…" })).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Sem conexão");
+    expect(screen.getByText(/Fica salvo na sua conta/)).toBeInTheDocument();
+  });
+
+  it("no modo de edição o botão diz que salva as alterações", () => {
+    render(
+      <SavePlaceDialog
+        open
+        mode="editar"
+        name="Casa"
+        onNameChange={vi.fn()}
+        onRadiusChange={vi.fn()}
+        onSubmit={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: "Salvar alterações" }),
+    ).toBeEnabled();
+  });
+});

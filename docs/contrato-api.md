@@ -89,6 +89,8 @@ Exemplo: `GET /estacoes`. Todas as estações, com a situação de cada uma. Res
     "rio": "Rio Tietê",
     "operando": true,
     "telemetrica": true,
+    "provedor_leituras": "ANA",
+    "leituras_integradas": true,
     "grandezas": [
       "CHUVA",
       "NIVEL",
@@ -132,6 +134,8 @@ Exemplo: `GET /estacoes?q=tiete`. Busca por nome, município ou rio. Resposta co
     "rio": "Rio Tietê",
     "operando": true,
     "telemetrica": true,
+    "provedor_leituras": "ANA",
+    "leituras_integradas": true,
     "grandezas": [
       "CHUVA",
       "NIVEL",
@@ -185,6 +189,8 @@ Exemplo: `GET /estacoes/proximas?lat=-23.55&lon=-46.63&raio_km=100`. Estações 
     "rio": "Rio Tietê",
     "operando": true,
     "telemetrica": true,
+    "provedor_leituras": "ANA",
+    "leituras_integradas": true,
     "grandezas": [
       "CHUVA",
       "NIVEL",
@@ -236,6 +242,8 @@ Exemplo: `GET /estacoes/90000001`. Detalhe de uma estação em alerta. Resposta 
   "rio": "Rio Tietê",
   "operando": true,
   "telemetrica": true,
+  "provedor_leituras": "ANA",
+  "leituras_integradas": true,
   "grandezas": [
     "CHUVA",
     "NIVEL",
@@ -516,6 +524,8 @@ Exemplo: `GET /municipios/RJ/Petr%C3%B3polis/situacao`. Situação de um municí
       "rio": null,
       "operando": true,
       "telemetrica": true,
+      "provedor_leituras": "ANA",
+      "leituras_integradas": true,
       "grandezas": [
         "CHUVA"
       ],
@@ -676,6 +686,8 @@ Exemplo: `GET /me/locais`. Locais da conta, cada um com a sua situação. Respos
           "rio": "Rio Tietê",
           "operando": true,
           "telemetrica": true,
+          "provedor_leituras": "ANA",
+          "leituras_integradas": true,
           "grandezas": [
             "CHUVA",
             "NIVEL",
@@ -757,6 +769,8 @@ Salva um local e devolve a situação das estações no raio. Resposta completa 
         "rio": "Rio Tietê",
         "operando": true,
         "telemetrica": true,
+        "provedor_leituras": "ANA",
+        "leituras_integradas": true,
         "grandezas": [
           "CHUVA",
           "NIVEL",
@@ -848,6 +862,8 @@ Renomeia o local e diminui o raio; o resto fica como estava. Resposta completa e
         "rio": "Rio Tietê",
         "operando": true,
         "telemetrica": true,
+        "provedor_leituras": "ANA",
+        "leituras_integradas": true,
         "grandezas": [
           "CHUVA",
           "NIVEL",
@@ -1094,6 +1110,8 @@ Valores: `SEM_DADOS`, `ABAIXO`, `NORMAL`, `ACIMA`.
 | `rio` | `string` \| `null` | sim |
 | `operando` | `boolean` | sim |
 | `telemetrica` | `boolean` | sim |
+| `provedor_leituras` | [`ProvedorLeituras`](#provedorleituras) \| `null` | sim |
+| `leituras_integradas` | `boolean` | sim |
 | `grandezas` | lista de [`Grandeza`](#grandeza) | sim |
 | `severidade` | [`Severidade`](#severidade) | sim |
 | `severidade_rotulo` | `string` | sim |
@@ -1115,6 +1133,8 @@ Valores: `SEM_DADOS`, `ABAIXO`, `NORMAL`, `ACIMA`.
 | `rio` | `string` \| `null` | sim |
 | `operando` | `boolean` | sim |
 | `telemetrica` | `boolean` | sim |
+| `provedor_leituras` | [`ProvedorLeituras`](#provedorleituras) \| `null` | sim |
+| `leituras_integradas` | `boolean` | sim |
 | `grandezas` | lista de [`Grandeza`](#grandeza) | sim |
 | `severidade` | [`Severidade`](#severidade) | sim |
 | `severidade_rotulo` | `string` | sim |
@@ -1258,6 +1278,12 @@ Valores: `TELEMETRICA`, `CONVENCIONAL`, `SATELITE`.
 | `ativa` | `boolean` | sim |
 | `severidade_minima` | [`Severidade`](#severidade) | sim |
 | `severidade_minima_rotulo` | `string` | sim |
+
+<a id="provedorleituras"></a>
+
+### `ProvedorLeituras`
+
+Valores: `ANA`, `CEMADEN`.
 
 <a id="serieout"></a>
 

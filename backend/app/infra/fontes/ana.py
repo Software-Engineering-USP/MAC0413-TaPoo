@@ -3,18 +3,19 @@
 from __future__ import annotations
 
 import json
+import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from threading import Lock
 from typing import Any
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
 from app.aplicacao.filtros import FiltroEstacoes
 from app.aplicacao.portas import FonteDadosHidrologicos
-from app.dominio.enums import NivelConsistencia, TipoEstacao
+from app.dominio.enums import NivelConsistencia, ProvedorLeituras, TipoEstacao
 from app.dominio.erros import DadoInvalido, FonteIndisponivel
 from app.dominio.estacao import Estacao
 from app.dominio.geografia import Coordenada
@@ -22,6 +23,8 @@ from app.dominio.medicao import Medicao, MedicaoChuva, MedicaoNivel, MedicaoVaza
 from app.dominio.municipio import Municipio
 from app.dominio.periodo import Periodo
 from app.dominio.tempo import exigir_utc
+
+logger = logging.getLogger(__name__)
 
 _BASE_URL_PADRAO = "https://www.ana.gov.br/hidrowebservice/EstacoesTelemetricas"
 _UFS = (
@@ -61,6 +64,15 @@ _FORMATOS_DATA_ANA = (
     "%Y-%m-%d",
 )
 _FUSO_ANA = ZoneInfo("America/Sao_Paulo")
+# Janela máxima de uma consulta de série e quantas janelas consultar ao mesmo tempo.
+_RANGES_DIAS = (1, 2, 7)
+_MAX_CONSULTAS_SIMULTANEAS = 5
+
+
+def _provedor_leituras(item: dict[str, Any]) -> ProvedorLeituras:
+    """Estações operadas pelo Cemaden não têm série na API telemétrica da ANA (#241)."""
+    operadora = str(item.get("Operadora_Sigla") or "").strip().casefold()
+    return ProvedorLeituras.CEMADEN if operadora == "cemaden" else ProvedorLeituras.ANA
 
 
 class ErroFonteAna(FonteIndisponivel):
@@ -75,6 +87,8 @@ class FonteAna(FonteDadosHidrologicos):
     """
 
     carregar_na_inicializacao = False
+    # Estações do Cemaden estão no inventário, mas sem série nesta API (#241).
+    provedores_de_leituras = frozenset({ProvedorLeituras.ANA})
 
     def __init__(
         self,
@@ -177,32 +191,28 @@ class FonteAna(FonteDadosHidrologicos):
     def buscar_medicoes(
         self, codigo: int, periodo: Periodo, alteradas_desde: datetime | None = None
     ) -> list[Medicao]:
+        """Busca o período em janelas de até 7 dias, consultadas em paralelo.
+
+        Uma consulta de 30 dias à ANA leva perto de 20 s e estourava o timeout; janelas
+        curtas respondem rápido. Se alguma janela falhar, a busca inteira falha: devolver
+        só parte do mês subestimaria a chuva acumulada sem aviso.
+        """
         del alteradas_desde  # A consulta da ANA é delimitada pelo período de leitura.
         periodo = Periodo(exigir_utc(periodo.inicio), exigir_utc(periodo.fim))
+        janelas = self._janelas_de_busca(periodo)
+        if len(janelas) == 1:
+            respostas = [self._consultar_janela(codigo, *janelas[0])]
+        else:
+            # Autentica antes da concorrência para que todas as janelas usem o mesmo token.
+            self._obter_token()
+            workers = min(len(janelas), _MAX_CONSULTAS_SIMULTANEAS)
+            with ThreadPoolExecutor(max_workers=workers) as executor:
+                respostas = list(
+                    executor.map(lambda janela: self._consultar_janela(codigo, *janela), janelas)
+                )
+
         medicoes: dict[tuple[int, str, datetime], Medicao] = {}
-        cursor = periodo.fim
-        while cursor >= periodo.inicio:
-            data_fim_ana = cursor.astimezone(_FUSO_ANA).date()
-            data_inicio_periodo = periodo.inicio.astimezone(_FUSO_ANA).date()
-            dias_necessarios = max(1, (data_fim_ana - data_inicio_periodo).days + 1)
-            range_busca = self._range_api(dias_necessarios)
-            dias_cobertos = self._dias_cobertos_range(range_busca)
-            data_inicio_janela = data_fim_ana - timedelta(days=dias_cobertos - 1)
-            inicio_janela = max(
-                periodo.inicio,
-                datetime.combine(
-                    data_inicio_janela, datetime.min.time(), tzinfo=_FUSO_ANA
-                ).astimezone(UTC),
-            )
-            resposta = self._get(
-                "HidroinfoanaSerieTelemetricaAdotada/v1",
-                {
-                    "Código da Estação": codigo,
-                    "Tipo Filtro Data": "DATA_LEITURA",
-                    "Data de Busca (yyyy-MM-dd)": data_fim_ana.isoformat(),
-                    "Range Intervalo de busca": range_busca,
-                },
-            )
+        for resposta in respostas:
             for item in self._itens(resposta):
                 try:
                     medicoes_item = self._mapear_medicoes(codigo, item)
@@ -212,10 +222,43 @@ class FonteAna(FonteDadosHidrologicos):
                     if periodo.contem(medicao.data_hora_utc):
                         chave = (codigo, medicao.grandeza().value, medicao.data_hora_utc)
                         medicoes[chave] = medicao
+        return sorted(medicoes.values(), key=lambda medicao: medicao.data_hora_utc)
+
+    def _consultar_janela(self, codigo: int, data_fim: date, range_busca: str) -> Any:
+        return self._get(
+            "HidroinfoanaSerieTelemetricaAdotada/v1",
+            {
+                "Código da Estação": codigo,
+                "Tipo Filtro Data": "DATA_LEITURA",
+                "Data de Busca (yyyy-MM-dd)": data_fim.isoformat(),
+                "Range Intervalo de busca": range_busca,
+            },
+        )
+
+    @classmethod
+    def _janelas_de_busca(cls, periodo: Periodo) -> list[tuple[date, str]]:
+        """(data final na hora de Brasília, range da API) de cada consulta, do fim ao início."""
+        janelas: list[tuple[date, str]] = []
+        data_inicio_periodo = periodo.inicio.astimezone(_FUSO_ANA).date()
+        cursor = periodo.fim
+        while cursor >= periodo.inicio:
+            data_fim_ana = cursor.astimezone(_FUSO_ANA).date()
+            dias_necessarios = max(1, (data_fim_ana - data_inicio_periodo).days + 1)
+            range_busca = cls._range_api(dias_necessarios)
+            janelas.append((data_fim_ana, range_busca))
+            data_inicio_janela = data_fim_ana - timedelta(
+                days=cls._dias_cobertos_range(range_busca) - 1
+            )
+            inicio_janela = max(
+                periodo.inicio,
+                datetime.combine(
+                    data_inicio_janela, datetime.min.time(), tzinfo=_FUSO_ANA
+                ).astimezone(UTC),
+            )
             if inicio_janela <= periodo.inicio:
                 break
             cursor = inicio_janela - timedelta(seconds=1)
-        return sorted(medicoes.values(), key=lambda medicao: medicao.data_hora_utc)
+        return janelas
 
     def _get(self, rota: str, parametros: dict[str, Any] | None = None) -> Any:
         url = self._url_da_rota(rota, parametros)
@@ -224,15 +267,25 @@ class FonteAna(FonteDadosHidrologicos):
             try:
                 dados = self._solicitar_json(url, token)
             except HTTPError as erro:
-                self._tratar_erro_http(erro, token, tentativa)
+                self._tratar_erro_http(erro, token, tentativa, rota)
                 continue
             except TimeoutError as erro:
+                logger.warning("ANA %s: sem resposta em %gs", rota, self._timeout)
                 raise ErroFonteAna(
                     f"A ANA não respondeu à consulta em {self._timeout:g} segundos."
                 ) from erro
+            except URLError as erro:
+                if isinstance(erro.reason, TimeoutError):
+                    logger.warning("ANA %s: sem conexão em %gs", rota, self._timeout)
+                    raise ErroFonteAna(
+                        f"A ANA não respondeu à consulta em {self._timeout:g} segundos."
+                    ) from erro
+                logger.warning("ANA %s: falha de rede: %s", rota, erro.reason)
+                raise ErroFonteAna("A consulta à API da ANA falhou (rede).") from erro
             except (OSError, UnicodeDecodeError, json.JSONDecodeError) as erro:
+                logger.warning("ANA %s: resposta ilegível: %s", rota, type(erro).__name__)
                 raise ErroFonteAna("A consulta à API da ANA falhou.") from erro
-            return self._validar_resposta(dados)
+            return self._validar_resposta(dados, rota)
         raise ErroFonteAna("A consulta à API da ANA falhou após renovar a sessão.")
 
     def _url_da_rota(self, rota: str, parametros: dict[str, Any] | None) -> str:
@@ -244,19 +297,26 @@ class FonteAna(FonteDadosHidrologicos):
         with urlopen(requisicao, timeout=self._timeout) as resposta:
             return json.loads(resposta.read().decode("utf-8"))
 
-    def _tratar_erro_http(self, erro: HTTPError, token: str, tentativa: int) -> None:
+    def _tratar_erro_http(self, erro: HTTPError, token: str, tentativa: int, rota: str) -> None:
         sessao_recusada = erro.code in (401, 403)
         if sessao_recusada and tentativa == 0:
             erro.close()
             self._invalidar_token(token)
             return
+        logger.warning("ANA %s: HTTP %s %s", rota, erro.code, erro.reason)
         if sessao_recusada:
             raise ErroFonteAna("A sessão da API da ANA foi recusada.") from erro
-        raise ErroFonteAna("A consulta à API da ANA falhou.") from erro
+        raise ErroFonteAna(f"A consulta à API da ANA falhou (HTTP {erro.code}).") from erro
 
     @staticmethod
-    def _validar_resposta(dados: Any) -> Any:
+    def _validar_resposta(dados: Any, rota: str = "") -> Any:
         if isinstance(dados, dict) and dados.get("status") not in (None, "OK"):
+            logger.warning(
+                "ANA %s: status %r: %s",
+                rota,
+                dados.get("status"),
+                str(dados.get("message") or dados.get("mensagem") or "")[:200],
+            )
             raise ErroFonteAna("A ANA retornou uma resposta de erro.")
         return dados
 
@@ -332,6 +392,7 @@ class FonteAna(FonteDadosHidrologicos):
         latitude, longitude = float(item["Latitude"]), float(item["Longitude"])
         inicio_telemetria = item.get("Data_Periodo_Telemetrica_Inicio")
         telemetrica = inicio_telemetria not in (None, "", "0")
+        codigo_adicional = str(item.get("Codigo_Adicional") or "").strip() or None
         return Estacao(
             codigo=codigo,
             nome=str(item.get("Estacao_Nome") or f"Estação {codigo}").strip(),
@@ -344,6 +405,8 @@ class FonteAna(FonteDadosHidrologicos):
             rio=item.get("Rio_Nome") or item.get("Rio"),
             operando=str(item.get("Operando", "1")) == "1",
             telemetrica=telemetrica,
+            provedor_leituras=_provedor_leituras(item),
+            codigo_adicional=codigo_adicional,
         )
 
     @classmethod
@@ -414,8 +477,7 @@ class FonteAna(FonteDadosHidrologicos):
 
     @staticmethod
     def _range_api(dias: int) -> str:
-        opcoes = (1, 2, 7, 14, 21, 30)
-        dias_escolhidos = next((opcao for opcao in opcoes if opcao >= dias), 30)
+        dias_escolhidos = next((opcao for opcao in _RANGES_DIAS if opcao >= dias), _RANGES_DIAS[-1])
         return "HORA_24" if dias_escolhidos == 1 else f"DIAS_{dias_escolhidos}"
 
     @staticmethod

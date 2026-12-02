@@ -9,6 +9,10 @@ import {
   mockGetStationLimits,
   mockHealth,
   mockCadastrar,
+  mockAtualizarLocal,
+  mockCriarLocal,
+  mockListarLocais,
+  mockRemoverLocal,
   mockEncerrarSessao,
   mockEntrar,
   mockListActiveAlerts,
@@ -335,5 +339,100 @@ describe("preferências de notificação simuladas", () => {
       }),
     ).rejects.toBeInstanceOf(ApiError);
     setItem.mockRestore();
+  });
+});
+
+describe("locais da conta simulada", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  async function sessao() {
+    const { token } = await mockCadastrar({
+      nome: "Ana",
+      email: "ana@exemplo.com",
+      senha: "senha-segura",
+    });
+    return token;
+  }
+
+  const CASA = {
+    rotulo: " Casa ",
+    latitude: -23.5,
+    longitude: -46.6,
+    raio_km: 5,
+  };
+
+  it("cria, lista, edita e remove locais", async () => {
+    const token = await sessao();
+    const criado = await mockCriarLocal(token, CASA);
+    expect(criado).toMatchObject({
+      rotulo: "Casa",
+      raio_km: 5,
+      nome_local: null,
+    });
+    await expect(mockListarLocais(token)).resolves.toEqual([criado]);
+
+    const editado = await mockAtualizarLocal(token, criado.id, {
+      rotulo: "Lar",
+      raio_km: 20,
+    });
+    expect(editado).toMatchObject({
+      id: criado.id,
+      rotulo: "Lar",
+      raio_km: 20,
+    });
+
+    await expect(mockRemoverLocal(token, criado.id)).resolves.toBeNull();
+    await expect(mockListarLocais(token)).resolves.toEqual([]);
+    await expect(mockRemoverLocal(token, criado.id)).rejects.toMatchObject({
+      status: 404,
+    });
+  });
+
+  it("usa o raio padrão da API e respeita o limite por conta", async () => {
+    const token = await sessao();
+    const { raio_km } = await mockCriarLocal(token, {
+      ...CASA,
+      raio_km: undefined,
+    });
+    expect(raio_km).toBe(10);
+    for (let indice = 1; indice < 20; indice += 1) {
+      await mockCriarLocal(token, CASA);
+    }
+    await expect(mockCriarLocal(token, CASA)).rejects.toMatchObject({
+      status: 422,
+      message: "cada conta pode ter no máximo 20 locais salvos",
+    });
+  });
+
+  it.each([
+    [{ ...CASA, rotulo: "  " }, /nome do local/],
+    [{ ...CASA, latitude: Number.NaN }, /Coordenadas/],
+    [{ ...CASA, raio_km: 0 }, /raio do local/],
+    [{ ...CASA, raio_km: 51 }, /raio do local/],
+  ])("valida os dados do local %#", async (local, mensagem) => {
+    const token = await sessao();
+    await expect(mockCriarLocal(token, local)).rejects.toMatchObject({
+      status: 422,
+      message: expect.stringMatching(mensagem),
+    });
+  });
+
+  it("exige a sessão simulada e tolera armazenamento corrompido", async () => {
+    await expect(mockListarLocais("outro")).rejects.toMatchObject({
+      status: 401,
+    });
+    const token = await sessao();
+    localStorage.setItem("aquaWatchMockLocais", "{");
+    await expect(mockListarLocais(token)).resolves.toEqual([]);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("cheio");
+    });
+    await expect(mockCriarLocal(token, CASA)).rejects.toMatchObject({
+      status: 500,
+    });
+    vi.restoreAllMocks();
   });
 });

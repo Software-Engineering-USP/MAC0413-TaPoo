@@ -9,9 +9,10 @@ as alternativas avaliadas e não adotadas estão no fim.
 | Necessidade | Fonte escolhida | Implementação | Situação |
 |---|---|---|---|
 | Inventário de estações e dados fluviais (nível, vazão) | ANA — Hidro Webservice, séries telemétricas adotadas | `infra/fontes/ana.py` (`FonteAna`) | Em uso quando há credenciais |
-| Chuva observada | ANA — mesmas séries telemétricas (campo de chuva) | `FonteAna` | Em uso |
+| Chuva observada (estações da ANA) | ANA — mesmas séries telemétricas (campo de chuva) | `FonteAna` | Em uso |
+| Chuva observada (estações operadas pelo Cemaden) | Cemaden — Plataforma de Entrega de Dados (PED) | `infra/fontes/cemaden.py` (`FonteCemaden`) | Em uso com `CEMADEN_EMAIL`/`CEMADEN_SENHA` e inventário real |
 | Previsão de chuva | Open-Meteo — Forecast API, precipitação horária, 7 dias | `infra/fontes/openmeteo.py` (`FonteOpenMeteo`) | Em uso pela regra `RegraChuvaPrevisao` |
-| Referência climatológica de chuva | INMET — Normais Climatológicas 1991–2020 | `infra/normais/inmet.py` + JSON versionado | Em uso pela rota `/chuva-mensal` |
+| Referência climatológica de chuva | INMET — Normais Climatológicas 1991–2020 | `infra/normais/inmet.py` + JSON versionado | Em uso pela rota `/chuva-mensal` e pela regra genérica de chuva (`RegraChuvaPeloClima`) |
 | Dados de demonstração e execução offline | Fonte simulada própria (`cenario-demo.json`) | `infra/fontes/simulada.py` (`FonteSimulada`; alias `FonteFake` em `fake.py`) | Em uso sem credenciais ou com `FONTE=simulada` |
 | Mapa base | OpenStreetMap (tiles) | `frontend/src/components/MapView.jsx` | Em uso no frontend |
 
@@ -22,6 +23,15 @@ A fonte hidrológica é escolhida por `FONTE` em `criar_fonte()` (`backend/app/a
 
 Como todas implementam a mesma porta (`FonteDadosHidrologicos` em `backend/app/aplicacao/portas.py`),
 trocar de fonte não muda domínio nem casos de uso.
+
+O inventário vem sempre da fonte escolhida acima. As **leituras** passam por
+`FonteRoteada` (`backend/app/aplicacao/fonte_roteada.py`, decisão 11 de
+[`decisoes.md`](decisoes.md)), que implementa a mesma porta e delega cada busca à fonte
+do provedor da estação (`Estacao.provedor_leituras`: `ANA` ou `CEMADEN`, decisão 10).
+`fontes_de_leituras()` monta esse roteamento: a fonte do inventário atende os provedores
+que declara (a ANA só `ANA`; a simulada, todos), e o Cemaden ganha a `FonteCemaden` quando
+há credenciais e o inventário é real. Estação de um provedor sem fonte registrada
+responde "leituras ainda não integradas" (HTTP 409), em vez de uma série vazia.
 
 ## ANA — Hidro Webservice
 
@@ -44,8 +54,9 @@ trocar de fonte não muda domínio nem casos de uso.
   fluviométricas quanto pluviométricas, o que permite medir rio e chuva com um único
   adaptador.
 - **Limitações conhecidas:** a ANA **não fornece cotas de alerta** nem severidade; os
-  limiares são configurados no TaPoo via `REGRAS_ARQUIVO` (sem esse arquivo, a ANA sobe
-  com zero regras para nunca associar limites fictícios a estações reais). A resposta pode
+  cotas fluviais são configuradas no TaPoo via `REGRAS_ARQUIVO` (sem esse arquivo, a ANA
+  sobe sem regras de cota, para nunca associar limites fictícios a estações reais). A
+  chuva tem a regra genérica pelo clima local, descrita na seção do INMET. A resposta pode
   ser lenta e há períodos de indisponibilidade, convertidos em `FonteIndisponivel` ou
   `ErroFonteAna` (HTTP 503 com `Retry-After`).
 - **Piloto com estações reais:** `backend/app/infra/fontes/dados/regras-piloto-sgb-mundau.json`
@@ -57,6 +68,82 @@ trocar de fonte não muda domínio nem casos de uso.
   `inventario-real.json` e `medicoes-adotadas-reais.json` são capturas reais do
   HidroWebService (estação 15400000, 2026-11-29); os demais arquivos são exemplos
   sintéticos para casos de borda (detalhes no `README.md` da pasta).
+
+## Cemaden (leituras das estações do Cemaden)
+
+As estações operadas pelo Cemaden aparecem no inventário da ANA, mas a série
+telemétrica da ANA não traz as leituras delas (decisão 10). `FonteCemaden`
+(`backend/app/infra/fontes/cemaden.py`, #245) busca a chuva delas na Plataforma de
+Entrega de Dados (PED) do Cemaden. O inventário continua vindo só da ANA.
+
+**Configuração.** `CEMADEN_EMAIL` e `CEMADEN_SENHA`, o login do PED. A conta é criada
+pelo Cemaden, a pedido (o manual do PED, v1.3, diz que nesta versão não há cadastro
+pelo site). Com o login e o inventário da ANA, a fonte entra em `fontes_de_leituras`.
+Sem ele, as estações do Cemaden continuam como "leituras ainda não integradas". Não
+configure o token: ele vale 4 h e o app o renova sozinho.
+
+**API, conferida em 2026-12-01** (o Swagger fica em `https://sws.cemaden.gov.br/PED/api/ui/`):
+
+- Token: `POST https://sgaa.cemaden.gov.br/SGAA/rest/controle-token/tokens` com
+  `{"email", "password"}` devolve `{"token", "timeToExp"}`. O token vai no header
+  `token` das outras chamadas.
+- Cadastro: `GET /pcds-cadastro/dados-cadastrais` sem filtros devolve as cerca de 5.700
+  estações do país em JSON (3 MB). Respondeu em 1,6 s e, em outro momento, em 62 s.
+- Leituras de uma estação: `GET /pcds/dados_pcd?rede=11&codigo=355030853A&sensor=10&inicio=aaaaMMddHHmm&fim=…`.
+- Leituras de uma UF: `GET /pcds/dados_rede?rede=11&uf=SP&sensor=10&inicio=…&fim=…`.
+- As duas de leituras respondem texto separado por `;`, não JSON (`formato=JSON` é
+  ignorado), depois de um aviso de que o horário é UTC. O sensor 10 é a chuva, em mm
+  acumulados desde a leitura anterior: de hora em hora sem chuva, com mais frequência
+  quando chove. O sensor 240, intensidade da precipitação, é ignorado.
+- Período máximo de 31 dias por consulta.
+
+| Resposta | Significado | Tratamento |
+|---|---|---|
+| 401 "Token não encontrado" | token expirado ou inválido | renova o token e repete uma vez |
+| 400 "O parâmetro token não pode ser vazio" | token em branco | renova o token e repete uma vez |
+| 400 "…até 31 dia(s)" | período longo demais | erro (as janelas da fonte evitam) |
+| 202 "Nenhum resultado…" | sem leituras no período | lista vazia |
+| 500 "Erro" | falha passageira do servidor | repete uma vez |
+
+O manual manda renovar o token em qualquer 400, mas o 400 de período longo não tem a ver
+com o token. Por isso a fonte só renova quando a mensagem fala do token.
+
+**Limite de 12 requisições por minuto.** A fonte cabe nele de três formas:
+
+1. Toda requisição, inclusive o login, passa por `LimiteDeRequisicoes`, uma janela
+   deslizante de 12 requisições em 61 s. Quem passaria do limite espera a vez.
+2. Períodos que começam nas últimas 6 h, como os da coleta periódica, saem de uma consulta
+   `dados_rede` da UF inteira, guardada por 5 minutos. Um ciclo gasta uma requisição por
+   UF, não uma por estação. SP inteiro, 3,5 h de chuva: 556 estações, 200 kB, 2 a 10 s.
+   Para isso valer sempre, a fonte declara `janela_maxima_da_coleta` de 5 h. A coleta
+   nunca pede mais que isso para trás, nem na primeira vez de uma estação (que seriam
+   2 dias) nem depois de uma estação ficar horas sem transmitir. Sem esse limite, um
+   banco com centenas de estações do Cemaden faria um primeiro ciclo de centenas de
+   requisições, perto de uma hora no limite de 12 por minuto. O que for mais antigo
+   continua disponível sob demanda, na página da estação e na chuva do mês.
+3. Períodos mais antigos, como a chuva do mês, usam `dados_pcd` em janelas de 31 dias,
+   então um mês custa uma requisição. O cadastro é baixado uma vez por dia. Se o
+   download falhar, a fonte segue com o cadastro anterior ou espera 5 minutos antes
+   de tentar de novo.
+
+O limite vale por processo. Com mais de um processo do backend, cada um teria o seu.
+
+**Código da estação.** O `Codigo_Adicional` da ANA é o código do Cemaden sem a letra
+final (`355030853` → `355030853A`, Pinheiros). Como o mesmo prefixo pode ter mais de
+uma letra, a fonte procura no cadastro, nesta ordem:
+- prefixo único;
+- a única pluviométrica (`A` contra `H` hidrológica e `G` geotécnica);
+- o nome igual ao da ANA sem o município (`SÃO PAULO_Cidade Líder` → `355030806B`).
+
+Nas 799 estações do Cemaden que a ANA lista em SP, AL e PE:
+- 672 têm prefixo único;
+- 48 se resolvem pelo tipo;
+- 10 se resolvem pelo nome;
+- cerca de 78 (≈10%) não têm correspondente no Cemaden, nem pelo nome nem pela
+  proximidade. Parecem desativadas, ficam sem leituras e geram um aviso no log, uma vez.
+
+**Termos de uso.** O manual não traz termos de uso nem exigência de atribuição. Isso
+precisa ser confirmado com o Cemaden.
 
 ## Open-Meteo — previsão de chuva
 
@@ -78,6 +165,12 @@ trocar de fonte não muda domínio nem casos de uso.
 - **Uso no TaPoo:** `CompararChuvaComNormal` compara a chuva acumulada no mês corrente
   em uma estação ANA com a normal mensal da estação INMET mais próxima e classifica o
   resultado (`SEM_DADOS`, `ABAIXO` < 80 %, `NORMAL` 80–120 %, `ACIMA` > 120 %).
+- **Regra genérica de chuva (decisão 13):** com fonte real, `RegrasComPadraoDeChuva`
+  dá a toda estação telemétrica que mede chuva, sem regra de chuva acumulada própria,
+  uma `RegraChuvaPeloClima` de 24 h. Os limites são 20 %, 35 % e 50 % do maior valor
+  entre a normal do mês e a média mensal do ano, da estação INMET mais próxima, com
+  pisos de 30, 50 e 80 mm. É uma **heurística do TaPoo, não um critério oficial**; a
+  página da estação diz que os limites são genéricos e de qual normal vieram.
 - **Por que um arquivo e não uma API:** as normais mudam a cada 30 anos. Os dados de
   221 estações foram convertidos uma vez para
   `backend/app/infra/normais/dados/inmet-1991-2020-precipitacao.json` por
@@ -105,7 +198,7 @@ real do serviço.
 
 | Fonte | Por que não foi integrada |
 |---|---|
-| CEMADEN | Monitora riscos de desastres e publica dados de pluviômetros, mas o projeto não validou um acesso programático estável e documentado aos dados; os alertas do CEMADEN são enviados às defesas civis, e o TaPoo não os redistribui. A ANA já cobre chuva observada e nível de rio. |
+| CEMADEN (alertas de risco) | As **leituras** dos pluviômetros do Cemaden são integradas (seção acima), mas os **alertas** que o Cemaden emite às defesas civis não são: não há API pública para eles, e o TaPoo não os redistribui. Os alertas do TaPoo vêm das regras próprias. |
 | INMET (estações automáticas em tempo real) | Só as normais climatológicas são usadas. A chuva observada vem das estações da ANA, para que nível e chuva da mesma estação venham de uma única fonte. |
 | IBGE (API de localidades) | O município de cada estação vem do inventário da ANA. O código de município da base Hidro não é o do IBGE, e a busca por município é feita pelo nome normalizado (`Municipio.corresponde`), sem precisar do código IBGE. |
 
