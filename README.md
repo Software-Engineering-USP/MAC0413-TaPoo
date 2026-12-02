@@ -286,8 +286,10 @@ de Preview. `CORS_ORIGENS` aceita origens exatas separadas por vírgula.
 
 ## Arquitetura do backend
 
-O backend segue uma arquitetura em camadas; os diagramas de classes de cada camada estão
-em [docs/uml/](docs/uml/README.md). Os conceitos de orientação a objetos, a decisão de
+O backend segue uma arquitetura em camadas, no estilo portas e adaptadores. A visão geral,
+com o frontend, as camadas, as portas e os sistemas externos num diagrama só, está em
+[docs/uml/arquitetura.md](docs/uml/arquitetura.md); os diagramas de classes de cada camada
+estão em [docs/uml/](docs/uml/README.md). Os conceitos de orientação a objetos, a decisão de
 modelagem das estações e os padrões de projeto usados estão no
 [relatório de POO](docs/relatorio-poo.md). Os testes, exemplos de refatoração e um
 roteiro de validação manual estão no [relatório de testes](docs/relatorio-testes.md).
