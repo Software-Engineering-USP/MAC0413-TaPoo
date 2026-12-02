@@ -30,6 +30,24 @@ import {
 } from "../situacaoLocal";
 
 const RAIOS_BUSCA_PROXIMA_KM = [5, 10, 25, 50];
+const CHAVE_ESTACOES_OCULTAS = "aquaWatchEstacoesOcultas";
+
+function lerEstacoesVisiveis() {
+  try {
+    return localStorage.getItem(CHAVE_ESTACOES_OCULTAS) !== "true";
+  } catch {
+    return true;
+  }
+}
+
+function gravarEstacoesVisiveis(visiveis) {
+  try {
+    if (visiveis) localStorage.removeItem(CHAVE_ESTACOES_OCULTAS);
+    else localStorage.setItem(CHAVE_ESTACOES_OCULTAS, "true");
+  } catch {
+    // Sem armazenamento local, a preferência vale só nesta visita.
+  }
+}
 const ZOOM_MINHA_LOCALIZACAO = 13;
 
 // Cores das áreas sob alerta; as mesmas dos marcadores de estação.
@@ -243,6 +261,8 @@ function MapOverlays({
   userCenter,
   locationControlLabel,
   onLocationControl,
+  showStations,
+  onToggleStations,
 }) {
   return (
     <>
@@ -279,6 +299,14 @@ function MapOverlays({
             {label}
           </span>
         ))}
+        <label className="station-visibility-toggle">
+          <input
+            type="checkbox"
+            checked={showStations}
+            onChange={onToggleStations}
+          />
+          <span>Mostrar estações</span>
+        </label>
       </div>
       {localizacao.suportada && (
         <div className="map-location-control">
@@ -379,6 +407,8 @@ export default function MapView({
   const [radiusKm, setRadiusKm] = useState(RAIOS_BUSCA_PROXIMA_KM[0]);
   const [isLocating, setIsLocating] = useState(false);
   const [ufSuggestion, setUfSuggestion] = useState(null);
+  // Esconder as estações deixa só as áreas sob alerta e os locais salvos.
+  const [showStations, setShowStations] = useState(lerEstacoesVisiveis);
   const searchIndicator =
     searchStatus.message &&
     {
@@ -442,6 +472,15 @@ export default function MapView({
       mapInstance.remove();
     };
   }, [mapRef]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const layer = stationLayerRef.current;
+    if (!map || !layer) return;
+    if (showStations) layer.addTo(map);
+    else layer.remove();
+    gravarEstacoesVisiveis(showStations);
+  }, [mapRef, showStations]);
 
   const loadStations = async (uf, query, ambiguousSavedPlace = false) => {
     stationRequestRef.current?.abort();
@@ -561,6 +600,8 @@ export default function MapView({
 
     stationLayerRef.current?.clearLayers();
     nearbyLayerRef.current?.clearLayers();
+    // Buscar uma estação com elas escondidas não mostraria nada.
+    setShowStations(true);
     await loadStations(selectedUf, query, savedPlaceMatch.ambiguous);
   };
 
@@ -577,6 +618,7 @@ export default function MapView({
     stationRequestRef.current = request;
     lastNearbyRef.current = { center, label, isUser };
     onSelectStation?.(null);
+    setShowStations(true);
     setUfSuggestion(null);
     stationLayerRef.current?.clearLayers();
     nearbyLayerRef.current?.clearLayers();
@@ -931,6 +973,8 @@ export default function MapView({
         userCenter={userCenter}
         locationControlLabel={locationControlLabel}
         onLocationControl={handleLocationControl}
+        showStations={showStations}
+        onToggleStations={() => setShowStations((visible) => !visible)}
       />
       {isPickingPlace && searchInSidebar && (
         <PickPlaceBanner onCancel={onCancelPickPlace} />

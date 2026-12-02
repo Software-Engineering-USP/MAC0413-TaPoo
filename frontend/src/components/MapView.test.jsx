@@ -16,6 +16,7 @@ const {
   const layer = {
     layers: [],
     addTo: vi.fn(() => layer),
+    remove: vi.fn(() => layer),
     addLayer: vi.fn((item) => layer.layers.push(item)),
     addLayers: vi.fn((items) => layer.layers.push(...items)),
     clearLayers: vi.fn(() => {
@@ -423,6 +424,37 @@ describe("MapView", () => {
     expect(
       await screen.findByText("Mapa centralizado em “Casa”."),
     ).toBeInTheDocument();
+  });
+
+  it("esconde e mostra as estações, lembrando a escolha", () => {
+    localStorage.removeItem("aquaWatchEstacoesOcultas");
+    const { unmount } = setup();
+    const toggle = screen.getByRole("checkbox", { name: "Mostrar estações" });
+    expect(toggle).toBeChecked();
+
+    fireEvent.click(toggle);
+    expect(toggle).not.toBeChecked();
+    expect(layer.remove).toHaveBeenCalledOnce();
+    expect(localStorage.getItem("aquaWatchEstacoesOcultas")).toBe("true");
+    unmount();
+
+    setup();
+    expect(
+      screen.getByRole("checkbox", { name: "Mostrar estações" }),
+    ).not.toBeChecked();
+    localStorage.removeItem("aquaWatchEstacoesOcultas");
+  });
+
+  it("volta a mostrar as estações ao buscar por texto", async () => {
+    localStorage.setItem("aquaWatchEstacoesOcultas", "true");
+    listarEstacoes.mockResolvedValue([]);
+    setup({ searchQuery: "Tietê" });
+    const toggle = screen.getByRole("checkbox", { name: "Mostrar estações" });
+    expect(toggle).not.toBeChecked();
+
+    fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+    await waitFor(() => expect(toggle).toBeChecked());
+    expect(localStorage.getItem("aquaWatchEstacoesOcultas")).toBeNull();
   });
 
   it("consulta estações por texto/UF e trata lista vazia e falha da API", async () => {
