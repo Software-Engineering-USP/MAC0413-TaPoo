@@ -9,12 +9,18 @@ from app.api.dependencias import (
     criar_fonte,
     criar_repositorios,
     executar_ciclo,
+    fontes_de_leituras,
     montar_container,
 )
 from app.aplicacao.filtros import FiltroEstacoes
-from app.dominio.enums import OrigemDados
+from app.dominio.enums import OrigemDados, ProvedorLeituras, TipoEstacao
 from app.dominio.erros import FonteIndisponivel
+from app.dominio.estacao import Estacao
+from app.dominio.geografia import Coordenada
+from app.dominio.municipio import Municipio
+from app.dominio.regra_chuva_clima import RegraChuvaPeloClima
 from app.infra.fontes.ana import FonteAna
+from app.infra.fontes.cemaden import FonteCemaden
 from app.infra.fontes.simulada import FonteSimulada
 
 
@@ -203,3 +209,92 @@ def test_ciclo_segue_quando_a_fonte_esta_fora_do_ar(monkeypatch, tmp_path, caplo
     with caplog.at_level(logging.WARNING):
         assert executar_ciclo(container) == 0
     assert "não foi possível conferir as estações das regras" in caplog.text
+
+
+class FonteRealSoComAna(FonteRealStub):
+    """Fonte "real" que conhece uma estação do Cemaden, mas só busca leituras da ANA."""
+
+    provedores_de_leituras = frozenset({ProvedorLeituras.ANA})
+
+    def buscar_estacao(self, codigo: int):
+        if codigo != 2346728:
+            return super().buscar_estacao(codigo)
+        self.buscas.append(codigo)
+        return Estacao(
+            codigo,
+            "SÃO PAULO_Pinheiros",
+            TipoEstacao.PLUVIOMETRICA,
+            Coordenada(-23.56, -46.70),
+            Municipio("São Paulo", "SP"),
+            provedor_leituras=ProvedorLeituras.CEMADEN,
+        )
+
+
+def test_ciclo_avisa_uma_vez_regra_de_estacao_sem_fonte_de_leituras(
+    monkeypatch, tmp_path, caplog
+) -> None:
+    monkeypatch.setenv("REGRAS_ARQUIVO", str(_arquivo_regras(tmp_path, 90000001, 2346728)))
+    monkeypatch.setenv("REPO", "memoria")
+    container = montar_container(FonteRealSoComAna(), relogio=lambda: AGORA)
+
+    with caplog.at_level(logging.WARNING):
+        executar_ciclo(container)
+        executar_ciclo(container)
+
+    avisos = [r.getMessage() for r in caplog.records if "2346728" in r.getMessage()]
+    esperado = (
+        "há regra de alerta para a estação 2346728, mas as leituras dela vêm do CEMADEN, "
+        "que ainda não está integrado"
+    )
+    assert avisos == [esperado]
+    # A estação fica conhecida (aparece no mapa), mas nada é coletado para ela.
+    assert container.consulta.situacao_estacao(2346728).leituras_integradas is False
+    assert not any("90000001" in aviso for aviso in (r.getMessage() for r in caplog.records))
+
+
+def test_regra_generica_de_chuva_so_com_dados_reais(monkeypatch) -> None:
+    """A fluviométrica telemétrica mede chuva: com dados reais, ganha a regra genérica.
+
+    O cenário de demonstração já traz as regras dele e continua igual.
+    """
+    monkeypatch.delenv("REGRAS_ARQUIVO", raising=False)
+    monkeypatch.setenv("REPO", "memoria")
+
+    real = montar_container(FonteRealStub(), relogio=lambda: AGORA)
+    real.sincronizar.garantir(90000001)
+    cota, regra = real.consulta.regras_estacao(90000001)
+    assert type(cota).__name__ == "RegraCotaReferencia"
+    assert isinstance(regra, RegraChuvaPeloClima)
+    assert regra.mes == 1  # janeiro, pelo relógio do container
+    assert "normal de janeiro do INMET" in regra.limites().descricao
+
+    simulado = montar_container(FonteSimulada(AGORA), relogio=lambda: AGORA)
+    simulado.sincronizar.garantir(90000001)
+    tipos = [type(r).__name__ for r in simulado.consulta.regras_estacao(90000001)]
+    assert tipos == ["RegraCotaReferencia"]
+
+
+def test_cemaden_ganha_fonte_com_credenciais_e_inventario_real(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    estacoes = criar_repositorios().estacoes
+    real, simulada = FonteRealSoComAna(), FonteSimulada(AGORA)
+
+    monkeypatch.setenv("CEMADEN_EMAIL", "")
+    monkeypatch.setenv("CEMADEN_SENHA", "")
+    assert set(fontes_de_leituras(real, estacoes)) == {ProvedorLeituras.ANA}
+
+    monkeypatch.setenv("CEMADEN_EMAIL", "grupo@example.com")
+    monkeypatch.setenv("CEMADEN_SENHA", "senha")
+    fontes = fontes_de_leituras(real, estacoes)
+    assert fontes[ProvedorLeituras.ANA] is real
+    assert isinstance(fontes[ProvedorLeituras.CEMADEN], FonteCemaden)
+    # A fonte simulada inventa as próprias leituras, inclusive as do Cemaden.
+    assert fontes_de_leituras(simulada, estacoes) == dict.fromkeys(ProvedorLeituras, simulada)
+
+
+def test_container_com_cemaden_integra_as_leituras_dele(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CEMADEN_EMAIL", "grupo@example.com")
+    monkeypatch.setenv("CEMADEN_SENHA", "senha")
+    container = montar_container(FonteRealSoComAna(), relogio=lambda: AGORA)
+    assert container.coletar._fonte.provedores_de_leituras == set(ProvedorLeituras)

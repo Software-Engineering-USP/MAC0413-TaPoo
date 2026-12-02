@@ -43,6 +43,7 @@ from app.aplicacao.portas import (
     UsuarioRepositorio,
 )
 from app.aplicacao.preferencias import Descadastrar, GerenciarPreferencias
+from app.aplicacao.regras_padrao import RegrasComPadraoDeChuva
 from app.aplicacao.sincronizacao import SincronizarEstacoes
 from app.configuracao import (
     ConfigEmail,
@@ -51,6 +52,7 @@ from app.configuracao import (
     base_url_ana,
     configuracao_email,
     credenciais_ana,
+    credenciais_cemaden,
     duracao_sessao,
     intervalo_entre_avisos,
     limite_de_locais,
@@ -67,6 +69,7 @@ from app.dominio.tempo import agora_utc
 from app.dominio.usuario import Usuario
 from app.infra.agendador import AgendadorColeta
 from app.infra.fontes.ana import FonteAna
+from app.infra.fontes.cemaden import FonteCemaden
 from app.infra.fontes.openmeteo import FonteOpenMeteo
 from app.infra.fontes.simulada import (
     ARQUIVO_CENARIO,
@@ -126,6 +129,8 @@ class Container:
     codigos_com_regra: frozenset[int] = frozenset()
     # Códigos de regra que a fonte não conhece: avisados uma vez, sem nova consulta.
     regras_sem_estacao: set[int] = field(default_factory=set)
+    # Estações com regra cujas leituras nenhuma fonte busca: avisadas uma vez (#243).
+    regras_sem_leituras: set[int] = field(default_factory=set)
     # O agendador e `POST /interno/ciclo` podem pedir um ciclo ao mesmo tempo.
     trava_do_ciclo: threading.Lock = field(default_factory=threading.Lock)
 
@@ -166,15 +171,25 @@ def criar_fonte(relogio: Callable[[], datetime] = agora_utc) -> FonteDadosHidrol
 
 
 def fontes_de_leituras(
-    fonte: FonteDadosHidrologicos,
+    fonte: FonteDadosHidrologicos, estacoes: EstacaoRepositorio
 ) -> dict[ProvedorLeituras, FonteDadosHidrologicos]:
     """Que fonte busca as leituras de cada provedor (#242).
 
-    A fonte do inventário atende os provedores que ela declara. Um provedor novo (como
-    o Cemaden, #245) entra aqui como mais uma entrada; provedor sem entrada fica como
-    "leituras não integradas".
+    A fonte do inventário atende os provedores que ela declara. Com inventário real e
+    `CEMADEN_EMAIL`/`CEMADEN_SENHA`, o Cemaden ganha a sua fonte (#245). Provedor sem
+    entrada fica como "leituras não integradas".
     """
-    return dict.fromkeys(fonte.provedores_de_leituras, fonte)
+    fontes: dict[ProvedorLeituras, FonteDadosHidrologicos] = dict.fromkeys(
+        fonte.provedores_de_leituras, fonte
+    )
+    credencial = credenciais_cemaden()
+    if (
+        credencial is not None
+        and fonte.origem_dados is OrigemDados.REAL
+        and ProvedorLeituras.CEMADEN not in fontes
+    ):
+        fontes[ProvedorLeituras.CEMADEN] = FonteCemaden(*credencial, estacoes)
+    return fontes
 
 
 def regras_do_arquivo() -> list[RegraAlerta] | None:
@@ -297,7 +312,17 @@ def montar_container(
     if fonte.origem_dados is OrigemDados.REAL:
         repositorios.estacoes.remover_varias(CODIGOS_ESTACOES_SIMULADAS)
     # O inventário segue direto da fonte; as leituras passam pelo provedor da estação.
-    leituras = FonteRoteada(fonte, fontes_de_leituras(fonte), repositorios.estacoes)
+    leituras = FonteRoteada(
+        fonte, fontes_de_leituras(fonte, repositorios.estacoes), repositorios.estacoes
+    )
+    normais = normais or NormaisInmet()
+    # Com dados reais, estação sem regra de chuva ganha a genérica pelo clima local. O
+    # cenário de demonstração já traz as regras dele.
+    regras_avaliadas: RegraRepositorio = (
+        RegrasComPadraoDeChuva(repositorios.regras, repositorios.estacoes, normais, relogio=relogio)
+        if fonte.origem_dados is OrigemDados.REAL
+        else repositorios.regras
+    )
     avisar = AvisarLocaisAfetados(
         repositorios.estacoes,
         repositorios.locais,
@@ -310,7 +335,7 @@ def montar_container(
     )
     monitorar = MonitorarEstacoes(
         repositorios.medicoes,
-        repositorios.regras,
+        regras_avaliadas,
         repositorios.alertas,
         fonte_previsao=fonte_previsao,
         relogio=relogio,
@@ -327,7 +352,7 @@ def montar_container(
         repositorios.estacoes,
         repositorios.medicoes,
         repositorios.alertas,
-        repositorios.regras,
+        regras_avaliadas,
         provedores_integrados=leituras.provedores_de_leituras,
     )
     return Container(
@@ -337,7 +362,7 @@ def montar_container(
         chuva_mensal=CompararChuvaComNormal(
             repositorios.estacoes,
             repositorios.medicoes,
-            normais or NormaisInmet(),
+            normais,
             coletar,
             relogio=relogio,
         ),
@@ -381,7 +406,7 @@ def carga_inicial(container: Container) -> None:
 
 
 def conferir_estacoes_das_regras(container: Container) -> None:
-    """Traz da fonte as estações que têm regra e avisa no log as que ela não conhece.
+    """Traz da fonte as estações que têm regra; avisa as desconhecidas e as sem leituras.
 
     Com a ANA, as estações das regras (por exemplo, as estações-piloto de
     `REGRAS_ARQUIVO`) passam a ser coletadas mesmo sem ninguém abrir o estado delas no
@@ -399,6 +424,18 @@ def conferir_estacoes_das_regras(container: Container) -> None:
             container.regras_sem_estacao.add(codigo)
             logger.warning(
                 "há regra de alerta para a estação %s, mas a fonte não a conhece", codigo
+            )
+        elif (
+            codigo not in container.regras_sem_leituras
+            and not container.coletar.leituras_integradas(estacao)
+        ):
+            # A regra nunca seria avaliada: avisar, em vez de deixá-la calada.
+            container.regras_sem_leituras.add(codigo)
+            logger.warning(
+                "há regra de alerta para a estação %s, mas as leituras dela vêm do %s, "
+                "que ainda não está integrado",
+                codigo,
+                estacao.provedor_leituras,
             )
 
 

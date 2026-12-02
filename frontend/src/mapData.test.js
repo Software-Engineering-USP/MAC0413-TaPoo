@@ -1,10 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  defaultSavedPlaces,
-  isValidPlace,
-  loadSavedPlaces,
-  rivers,
-} from "./mapData";
+import { defaultSavedPlaces, isValidPlace, loadSavedPlaces } from "./mapData";
 
 describe("dados do mapa e locais salvos", () => {
   beforeEach(() => {
@@ -48,10 +43,5 @@ describe("dados do mapa e locais salvos", () => {
 
     localStorage.setItem("aquaWatchSavedPlaces", JSON.stringify([{}]));
     expect(loadSavedPlaces()).toBe(defaultSavedPlaces);
-  });
-
-  it("expõe rios com coordenadas para desenhar no mapa", () => {
-    expect(rivers.length).toBeGreaterThan(0);
-    expect(rivers.every((river) => river.coordinates.length > 1)).toBe(true);
   });
 });

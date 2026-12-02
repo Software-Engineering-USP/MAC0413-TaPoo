@@ -211,3 +211,70 @@ Uma revisão nova sai de `uv run alembic revision --autogenerate -m "..."`, roda
 **Consequências.**
 - (+) Integrar o Cemaden é escrever a `FonteCemaden` e acrescentar uma entrada em `fontes_de_leituras`.
 - (−) Cada busca de leituras lê a estação no repositório mais uma vez.
+
+## 12. Leituras do Cemaden pela API do PED, dentro do limite de requisições
+
+**Contexto.** As estações do Cemaden ficavam sem leituras (decisões 10 e 11). O PED do Cemaden tem as leituras, mas com regras próprias:
+- login com token de 4 h;
+- até 31 dias por consulta;
+- respostas em texto, não JSON;
+- limite de 12 requisições por minuto.
+
+Além disso, o código da estação no Cemaden não é o da ANA.
+
+**Decisão.** `FonteCemaden` (`backend/app/infra/fontes/cemaden.py`, #245) implementa a porta `FonteDadosHidrologicos` só para as leituras e entra em `fontes_de_leituras` quando há `CEMADEN_EMAIL` e `CEMADEN_SENHA` e o inventário é real.
+- O código do Cemaden sai do `Codigo_Adicional` da ANA e do cadastro do Cemaden, desempatando pelo tipo e depois pelo nome (detalhes em `apis.md`). Estação sem correspondente devolve lista vazia.
+- `LimiteDeRequisicoes` (janela deslizante) faz quem passaria do limite esperar.
+- Períodos recentes saem de uma consulta da UF inteira, guardada por 5 minutos. Os mais antigos vão em janelas de 31 dias.
+- A porta ganha `janela_maxima_da_coleta(codigo)`, que por padrão é `None`. A `FonteRoteada` repassa a pergunta à fonte das leituras da estação, e a `FonteCemaden` responde 5 h. `ColetarMedicoes` nunca pede mais que isso para trás, então toda coleta de uma estação do Cemaden, inclusive a primeira, cabe na consulta da UF.
+- A chuva vem como `MedicaoChuva` em UTC, `BRUTO`, com a qualificação do Cemaden em `status_fonte`.
+
+**Por quê.**
+- **Consulta por UF na coleta:** o ciclo visita as estações monitoradas uma a uma. Com uma consulta por estação, 12 estações do Cemaden já gastariam o minuto inteiro. Por UF, o ciclo custa uma requisição por estado. A janela máxima da coleta garante isso também na primeira coleta e depois de uma falha longa da estação. Ela fica na fonte, e não na coleta, porque o limite é do Cemaden: a ANA continua com os 2 dias de antes.
+- **Esperar, e não falhar:** a API responde ao excesso com erro, e uma leitura atrasada alguns segundos é melhor que uma leitura perdida.
+- **Mapear na fonte, e não na sincronização:** o cadastro do Cemaden só interessa a quem busca as leituras. O inventário e o banco continuam iguais, sem migração.
+- **Sem guardar a origem em cada `Medicao`:** a estação já diz de onde vêm as leituras dela (`provedor_leituras`), e uma estação não muda de provedor entre uma leitura e outra.
+
+**Consequências.**
+- (+) As estações do Cemaden passam a ter chuva recente, alertas e chuva do mês, sem mudança no front.
+- (−) O limite vale por processo. Mais de um processo do backend passaria do limite.
+- (−) O tempo de resposta do Cemaden varia muito (de 2 s a 80 s pela mesma consulta), então a chuva do mês de uma estação do Cemaden pode demorar.
+- (−) Cerca de 10% das estações do Cemaden listadas pela ANA não têm correspondente e continuam sem leituras.
+
+## 13. Regra genérica de chuva pelo clima local
+
+**Contexto.** Só as estações com regra cadastrada geram alerta, e só as 8 estações-piloto do SGB têm regras (de cota). As pluviométricas, entre elas todas as do Cemaden, nunca geravam alerta de chuva forte, por mais que chovesse. Um limite fixo para o país inteiro não serve: 50 mm em 24 h é muito no Semiárido e comum em Belém.
+
+**Decisão.** `RegraChuvaPeloClima` (`backend/app/dominio/regra_chuva_clima.py`) é uma `RegraChuvaAcumulada` de 24 h cujos limites saem da normal 1991–2020 da estação do INMET mais próxima:
+- **base:** o maior valor entre a normal do mês e a média mensal do ano (normal anual / 12);
+- **limites:** atenção, alerta e emergência em 20%, 35% e 50% da base, com pisos de 30, 50 e 80 mm.
+
+`RegrasComPadraoDeChuva` (`backend/app/aplicacao/regras_padrao.py`) é um Decorator sobre `RegraRepositorio`. Ele devolve as regras cadastradas e acrescenta a genérica:
+- só para estação telemétrica que mede chuva, incluindo as fluviométricas telemétricas da ANA, que têm pluviômetro;
+- não quando a estação já tem uma regra de chuva acumulada ativa, que prevalece;
+- com a regra de cada estação guardada até o mês virar, porque procurar a normal mais próxima percorre as 221 estações do INMET.
+
+Ela entra no monitoramento e na consulta só quando a fonte é real; o cenário de demonstração já traz as regras dele. A descrição dos limites diz que são genéricos e de qual normal vieram.
+
+Exemplos com normais reais, em mm de chuva em 24 h (atenção / alerta / emergência):
+
+| Lugar | Mês | Limites |
+|---|---|---|
+| Belém | março | 101 / 177 / 253 |
+| São Paulo | dezembro | 46 / 81 / 116 |
+| Curitiba | janeiro | 45 / 79 / 113 |
+| Petrolina | qualquer mês | 30 / 50 / 80 (os pisos) |
+
+**Por quê.**
+- **Pelo clima, e não fixo:** o mesmo volume de chuva tem riscos diferentes em climas diferentes, e as normais do INMET já estavam no projeto (decisão da chuva do mês, #166). Não custa requisição nenhuma, ao contrário de um limiar pelo histórico de cada estação, que exigiria baixar anos de série dentro do limite de 12 requisições por minuto do Cemaden.
+- **Média mensal do ano como base mínima:** num mês seco, uma fração da normal do mês daria limites de poucos milímetros num lugar que chove bem no resto do ano.
+- **Pisos:** seguram os limites em lugares e meses secos (Semiárido, inverno do Sul), onde a fração da base ficaria abaixo do que costuma causar problema.
+- **Decorator no repositório:** o monitoramento, a consulta e a API não mudam. Para eles, a estação tem mais uma regra, e uma regra cadastrada continua prevalecendo.
+- **Sem leitura recente, sem alerta:** o avaliador já trata série vazia como "sem dados" sem abrir alerta, então estações paradas não mudam de situação por causa da regra genérica.
+
+**Consequências.**
+- (+) Toda estação telemétrica com pluviômetro passa a gerar alerta de chuva forte, inclusive as do Cemaden, cujas leituras chegam pela `FonteCemaden` (decisão 12).
+- (+) Os limites aparecem na página da estação com a origem ("Limites genéricos de chuva em 24 h, pelo clima local…").
+- (−) Os percentuais e os pisos são uma heurística do TaPoo, não um critério oficial. Estão em constantes (`PERCENTUAIS_CHUVA_PELO_CLIMA`, `PISOS_CHUVA_PELO_CLIMA_MM`) para serem ajustados.
+- (−) Alertas novos disparam avisos por email a quem tem local salvo perto da estação. Com a regra genérica, isso passa a acontecer em chuvas fortes de qualquer lugar com pluviômetro telemétrico.
+- (−) A normal vem da estação do INMET mais próxima, que na Amazônia pode estar a centenas de quilômetros.

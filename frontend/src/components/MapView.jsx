@@ -9,7 +9,6 @@ import {
   obterEstacao,
   usaApiReal,
 } from "../api/cliente";
-import { rivers } from "../mapData";
 import {
   MENSAGEM_SEM_LEITURAS,
   leiturasIntegradas,
@@ -615,7 +614,6 @@ export default function MapView({
         '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(mapInstance);
 
-    const riverLayer = L.layerGroup().addTo(mapInstance);
     alertAreaLayerRef.current = L.layerGroup().addTo(mapInstance);
     stationLayerRef.current = L.markerClusterGroup({
       chunkedLoading: true,
@@ -627,25 +625,6 @@ export default function MapView({
     }).addTo(mapInstance);
     nearbyLayerRef.current = L.layerGroup().addTo(mapInstance);
     userLocationLayerRef.current = L.layerGroup().addTo(mapInstance);
-
-    rivers.forEach((river) => {
-      L.polyline(river.coordinates, {
-        color: "#0284c7",
-        weight: 3,
-        opacity: 0.9,
-        lineCap: "round",
-      })
-        .addTo(riverLayer)
-        .bindTooltip(river.name, {
-          permanent: true,
-          sticky: true,
-          direction: "center",
-          className: "river-label",
-        })
-        .bindPopup(
-          `<strong>${river.name}</strong><br><a href="https://www.openstreetmap.org/${river.osmId}" target="_blank" rel="noopener noreferrer">OpenStreetMap waterway</a>`,
-        );
-    });
 
     mapInstance.whenReady(() => mapInstance.invalidateSize());
 

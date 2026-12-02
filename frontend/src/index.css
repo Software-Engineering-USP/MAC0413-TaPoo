@@ -1215,22 +1215,6 @@ body {
   display: none;
 }
 
-.leaflet-tooltip.river-label {
-  background: rgba(255, 255, 255, 0.9);
-  border: 0;
-  border-radius: 6px;
-  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.2);
-  color: #0369a1;
-  font:
-    600 10px Inter,
-    sans-serif;
-  padding: 3px 6px;
-}
-
-.leaflet-tooltip.river-label::before {
-  display: none;
-}
-
 .leaflet-marker-icon.saved-place-marker {
   background: #0284c7;
   box-sizing: border-box;
