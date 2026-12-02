@@ -6,7 +6,7 @@ gravado na sincronização (#241).
 """
 
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from app.aplicacao.erros import EstacaoNaoEncontrada, LeiturasNaoIntegradas
 from app.aplicacao.filtros import FiltroEstacoes
@@ -58,6 +58,13 @@ class FonteRoteada(FonteDadosHidrologicos):
 
     def buscar_estacao(self, codigo: int) -> Estacao | None:
         return self._inventario.buscar_estacao(codigo)
+
+    def janela_maxima_da_coleta(self, codigo: int) -> timedelta | None:
+        """A janela que a fonte das leituras da estação pede; sem fonte, nenhuma."""
+        try:
+            return self.fonte_das_leituras(codigo).janela_maxima_da_coleta(codigo)
+        except (EstacaoNaoEncontrada, LeiturasNaoIntegradas):
+            return None
 
     def buscar_medicoes(
         self, codigo: int, periodo: Periodo, alteradas_desde: datetime | None = None

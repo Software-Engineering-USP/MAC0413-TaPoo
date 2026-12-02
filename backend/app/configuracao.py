@@ -35,6 +35,16 @@ def credenciais_ana() -> tuple[str, str] | None:
     return (identificador, senha) if identificador and senha else None
 
 
+def credenciais_cemaden() -> tuple[str, str] | None:
+    """E-mail e senha do PED do Cemaden (#245); sem elas, o Cemaden fica sem leituras."""
+    _carregar_env_local()
+    email = os.getenv("CEMADEN_EMAIL", "").strip()
+    senha = os.getenv("CEMADEN_SENHA", "")
+    if bool(email) != bool(senha):
+        raise RuntimeError("Preencha CEMADEN_EMAIL e CEMADEN_SENHA juntos no arquivo .env.")
+    return (email, senha) if email and senha else None
+
+
 def base_url_ana() -> str:
     _carregar_env_local()
     return (

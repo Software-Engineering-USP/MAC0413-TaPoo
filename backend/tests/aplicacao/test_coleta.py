@@ -146,3 +146,49 @@ def test_executar_todas_nem_tenta_estacao_sem_fonte_de_leituras() -> None:
         4, "S", TipoEstacao.PLUVIOMETRICA, Coordenada(0, 0), Municipio("X", "SP"), telemetrica=False
     )
     assert coletar.leituras_integradas(sem_provedor)
+
+
+class FonteComJanela(FonteStub):
+    """Fonte que pede à coleta no máximo 5 h para trás e anota os períodos pedidos."""
+
+    def __init__(self, janela: timedelta | None = timedelta(hours=5)) -> None:
+        super().__init__()
+        self._janela = janela
+        self.periodos: list[Periodo] = []
+
+    def janela_maxima_da_coleta(self, codigo: int) -> timedelta | None:
+        return self._janela
+
+    def buscar_medicoes(self, codigo, periodo, alteradas_desde=None):
+        self.periodos.append(periodo)
+        return []
+
+
+def _com_ultima_leitura(quando: datetime) -> MedicaoRepositorioMemoria:
+    medicoes = MedicaoRepositorioMemoria()
+    medicoes.salvar_varias([MedicaoChuva(1, quando, 1.0)])
+    return medicoes
+
+
+@pytest.mark.parametrize(
+    ("janela", "ultima_leitura", "inicio_esperado"),
+    [
+        # Primeira coleta: a fonte encurta os 2 dias da janela inicial.
+        (timedelta(hours=5), None, T0 - timedelta(hours=5)),
+        # Estação que ficou um dia sem transmitir: também não passa da janela da fonte.
+        (timedelta(hours=5), T0 - timedelta(days=1), T0 - timedelta(hours=5)),
+        # Coleta em dia: segue desde a última leitura.
+        (timedelta(hours=5), T0 - timedelta(hours=1), T0 - timedelta(hours=1)),
+        # Fonte sem janela: como antes, 2 dias na primeira coleta.
+        (None, None, T0 - timedelta(days=2)),
+    ],
+)
+def test_coleta_respeita_a_janela_maxima_da_fonte(
+    janela: timedelta | None, ultima_leitura: datetime | None, inicio_esperado: datetime
+) -> None:
+    fonte = FonteComJanela(janela)
+    medicoes = _com_ultima_leitura(ultima_leitura) if ultima_leitura else None
+    _coletar(fonte, medicoes=medicoes).executar(1)
+
+    assert [p.inicio for p in fonte.periodos] == [inicio_esperado]
+    assert fonte.periodos[0].fim == T0

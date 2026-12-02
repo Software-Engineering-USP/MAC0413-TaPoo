@@ -13,6 +13,11 @@ services:
         sync: false
       - key: ANA_SENHA
         sync: false
+      # Leituras das estações do Cemaden (#245). Sem elas, ficam "sem leituras".
+      - key: CEMADEN_EMAIL
+        sync: false
+      - key: CEMADEN_SENHA
+        sync: false
       - key: CORS_ORIGENS
         sync: false
       # Segredo do cron que mantém o ciclo de coleta e avisos rodando (#209).

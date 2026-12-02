@@ -45,6 +45,10 @@ class ColetarMedicoes:
         salvas = 0
         if desde is None or desde < agora:
             inicio = desde if desde is not None else agora - self._janela_inicial
+            # Uma fonte com limite de requisições pode pedir uma janela menor (#245).
+            limite = self._fonte.janela_maxima_da_coleta(codigo)
+            if limite is not None:
+                inicio = max(inicio, agora - limite)
             try:
                 novas = self._fonte.buscar_medicoes(codigo, Periodo(inicio, agora), desde)
             except FonteIndisponivel as erro:
