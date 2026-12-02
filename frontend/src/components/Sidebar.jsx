@@ -91,14 +91,13 @@ export default function Sidebar({
         onEdit={onEditPlace}
         savedPlacesState={savedPlacesState}
       />
-      <div
+      <section
         id="dashboardSheet"
         className="dashboard-sheet min-h-0 flex-1 overflow-y-auto p-5"
-        role="region"
         aria-label="Informações e alertas"
       >
         {children}
-      </div>
+      </section>
     </aside>
   );
 }

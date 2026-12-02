@@ -1340,17 +1340,13 @@ body {
   color: #e0f2fe;
 }
 
-.app-header .notification-toggle[data-notification-state="inactive"]:hover {
-  background: rgb(255 255 255 / 0.14);
-  color: white;
-}
-
 .app-header .notification-toggle[data-notification-state="denied"] {
   color: #cbd5e1;
 }
 
+.app-header .notification-toggle[data-notification-state="inactive"]:hover,
 .app-header .notification-toggle[data-notification-state="denied"]:hover {
-  background: rgb(255 255 255 / 0.14);
+  background: var(--aqua-deep);
   color: white;
 }
 
