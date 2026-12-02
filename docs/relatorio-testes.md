@@ -76,25 +76,26 @@ Vitest com limite de 80 % em linhas, funções, ramos e instruções
 (`frontend/vite.config.js`). São limites mínimos do CI, não a porcentagem de cada
 execução: a real é a que aparece no resumo de cada execução.
 
-Execução de referência no CI (`.github/workflows/ci-cd.yml`, `main` em `ccee920`,
-02/12/2026, já com a fonte do Cemaden, #251, a regra genérica de chuva, #252, e a
-distinção de estações sem leituras integradas no frontend, #249):
+Execução de referência no CI (`.github/workflows/ci-cd.yml`, `main` em `698d1ce`,
+02/12/2026, já com a fonte do Cemaden, #251, a regra genérica de chuva, #252, a
+distinção de estações sem leituras integradas no frontend, #249, e a opção de esconder
+as estações no mapa, #255):
 
 | Parte | Testes | Cobertura |
 |---|---|---|
 | Backend | **887 passaram, 1 pulado** | **97,86 %** do pacote `app` (4.506 instruções, 63 não executadas; 810 ramos, 49 parciais) |
-| Frontend | **211 testes** em 26 arquivos | **97,7 %** das linhas, 95,9 % das instruções, 96 % das funções e 89,9 % dos ramos |
+| Frontend | **213 testes** em 26 arquivos | **97,7 %** das linhas, 95,9 % das instruções, 96,1 % das funções e 89,9 % dos ramos |
 
-Evidência: execução [46890946829](https://github.com/Software-Engineering-USP/MAC0413-TaPoo/actions/runs/46890946829)
+Evidência: execução [46895525999](https://github.com/Software-Engineering-USP/MAC0413-TaPoo/actions/runs/46895525999)
 do workflow CI/CD (sucesso, 02/12/2026). Trechos do log:
 
 ```text
 backend   | TOTAL                       4506     63    810     49    98%
 backend   | Required test coverage of 80.0% reached. Total coverage: 97.86%
-backend   | ======================= 887 passed, 1 skipped in 26.21s ========================
+backend   | ======================= 887 passed, 1 skipped in 25.74s ========================
 frontend  |  Test Files  26 passed (26)
-frontend  |       Tests  211 passed (211)
-frontend  | All files          |    95.9 |    89.92 |   96.04 |   97.72 |
+frontend  |       Tests  213 passed (213)
+frontend  | All files          |   95.85 |     89.9 |   96.08 |   97.69 |
 ```
 
 Para reproduzir localmente: `uv run pytest --cov=app` em `backend/` e
