@@ -337,6 +337,26 @@ function MeasurementResult({ loading, error, serie, limite }) {
   return <MeasurementChart serie={serie} limite={limite} />;
 }
 
+function describeLastUpdate(integradas, latest) {
+  if (!integradas) return MENSAGEM_SEM_LEITURAS.toLocaleLowerCase("pt-BR");
+  const lastUpdated = latest?.atualizado_na_fonte_em || latest?.data_hora_utc;
+  return lastUpdated ? formatDate(lastUpdated) : "sem leitura disponível";
+}
+
+function describeSeverityBadge(station, integradas) {
+  if (!integradas) {
+    return {
+      className: "station-detail-severity-unknown",
+      label: "Sem leituras",
+    };
+  }
+  const severity = station.severidade || "NORMAL";
+  return {
+    className: severityClasses[severity] || severityClasses.NORMAL,
+    label: station.severidade_rotulo || "Normal",
+  };
+}
+
 export default function StationDetailRoute() {
   const { codigo } = useParams();
   const { onCloseInfoSheet } = useOutletContext();
@@ -397,16 +417,12 @@ export default function StationDetailRoute() {
   if (!station) return null;
 
   const latest = serie?.medicoes?.at(-1);
-  const lastUpdated = latest?.atualizado_na_fonte_em || latest?.data_hora_utc;
-  const severity = station.severidade || "NORMAL";
   const typeLabel = stationTypeLabel(station);
   const sourceLabel = dataOriginLabel(metadados);
   const integradas = leiturasIntegradas(station);
   const provedor = nomeProvedor(station);
-  let lastUpdatedLabel = "sem leitura disponível";
-  if (!integradas)
-    lastUpdatedLabel = MENSAGEM_SEM_LEITURAS.toLocaleLowerCase("pt-BR");
-  else if (lastUpdated) lastUpdatedLabel = formatDate(lastUpdated);
+  const lastUpdatedLabel = describeLastUpdate(integradas, latest);
+  const severityBadge = describeSeverityBadge(station, integradas);
 
   return (
     <section className="station-detail">
@@ -440,14 +456,8 @@ export default function StationDetailRoute() {
             {lastUpdatedLabel}
           </p>
         </div>
-        <span
-          className={`station-detail-severity ${
-            integradas
-              ? severityClasses[severity] || severityClasses.NORMAL
-              : "station-detail-severity-unknown"
-          }`}
-        >
-          {integradas ? station.severidade_rotulo || "Normal" : "Sem leituras"}
+        <span className={`station-detail-severity ${severityBadge.className}`}>
+          {severityBadge.label}
         </span>
       </header>
 

@@ -146,15 +146,20 @@ function stationCoordinates(station) {
   return invalidCoordinates ? null : [latitude, longitude];
 }
 
+function stationSeverityLabel(station, integradas) {
+  if (integradas) return station.severidade_rotulo || "Normal";
+  const provedor = nomeProvedor(station);
+  return provedor
+    ? `${MENSAGEM_SEM_LEITURAS} (${provedor})`
+    : MENSAGEM_SEM_LEITURAS;
+}
+
 function stationMarker(station, onOpenStation, onSelectStation) {
   const coordinates = stationCoordinates(station);
   if (!coordinates) return null;
 
   const integradas = leiturasIntegradas(station);
-  const provedor = nomeProvedor(station);
-  const severity = integradas
-    ? station.severidade_rotulo || "Normal"
-    : `${MENSAGEM_SEM_LEITURAS}${provedor ? ` (${provedor})` : ""}`;
+  const severity = stationSeverityLabel(station, integradas);
   const name = station.nome || `Estação ${station.codigo}`;
   const popup = document.createElement("div");
   const title = document.createElement("strong");
