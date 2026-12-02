@@ -240,3 +240,41 @@ Além disso, o código da estação no Cemaden não é o da ANA.
 - (−) O limite vale por processo. Mais de um processo do backend passaria do limite.
 - (−) O tempo de resposta do Cemaden varia muito (de 2 s a 80 s pela mesma consulta), então a chuva do mês de uma estação do Cemaden pode demorar.
 - (−) Cerca de 10% das estações do Cemaden listadas pela ANA não têm correspondente e continuam sem leituras.
+
+## 13. Regra genérica de chuva pelo clima local
+
+**Contexto.** Só as estações com regra cadastrada geram alerta, e só as 8 estações-piloto do SGB têm regras (de cota). As pluviométricas, entre elas todas as do Cemaden, nunca geravam alerta de chuva forte, por mais que chovesse. Um limite fixo para o país inteiro não serve: 50 mm em 24 h é muito no Semiárido e comum em Belém.
+
+**Decisão.** `RegraChuvaPeloClima` (`backend/app/dominio/regra_chuva_clima.py`) é uma `RegraChuvaAcumulada` de 24 h cujos limites saem da normal 1991–2020 da estação do INMET mais próxima:
+- **base:** o maior valor entre a normal do mês e a média mensal do ano (normal anual / 12);
+- **limites:** atenção, alerta e emergência em 20%, 35% e 50% da base, com pisos de 30, 50 e 80 mm.
+
+`RegrasComPadraoDeChuva` (`backend/app/aplicacao/regras_padrao.py`) é um Decorator sobre `RegraRepositorio`. Ele devolve as regras cadastradas e acrescenta a genérica:
+- só para estação telemétrica que mede chuva, incluindo as fluviométricas telemétricas da ANA, que têm pluviômetro;
+- não quando a estação já tem uma regra de chuva acumulada ativa, que prevalece;
+- com a regra de cada estação guardada até o mês virar, porque procurar a normal mais próxima percorre as 221 estações do INMET.
+
+Ela entra no monitoramento e na consulta só quando a fonte é real; o cenário de demonstração já traz as regras dele. A descrição dos limites diz que são genéricos e de qual normal vieram.
+
+Exemplos com normais reais, em mm de chuva em 24 h (atenção / alerta / emergência):
+
+| Lugar | Mês | Limites |
+|---|---|---|
+| Belém | março | 101 / 177 / 253 |
+| São Paulo | dezembro | 46 / 81 / 116 |
+| Curitiba | janeiro | 45 / 79 / 113 |
+| Petrolina | qualquer mês | 30 / 50 / 80 (os pisos) |
+
+**Por quê.**
+- **Pelo clima, e não fixo:** o mesmo volume de chuva tem riscos diferentes em climas diferentes, e as normais do INMET já estavam no projeto (decisão da chuva do mês, #166). Não custa requisição nenhuma, ao contrário de um limiar pelo histórico de cada estação, que exigiria baixar anos de série dentro do limite de 12 requisições por minuto do Cemaden.
+- **Média mensal do ano como base mínima:** num mês seco, uma fração da normal do mês daria limites de poucos milímetros num lugar que chove bem no resto do ano.
+- **Pisos:** seguram os limites em lugares e meses secos (Semiárido, inverno do Sul), onde a fração da base ficaria abaixo do que costuma causar problema.
+- **Decorator no repositório:** o monitoramento, a consulta e a API não mudam. Para eles, a estação tem mais uma regra, e uma regra cadastrada continua prevalecendo.
+- **Sem leitura recente, sem alerta:** o avaliador já trata série vazia como "sem dados" sem abrir alerta, então estações paradas não mudam de situação por causa da regra genérica.
+
+**Consequências.**
+- (+) Toda estação telemétrica com pluviômetro passa a gerar alerta de chuva forte, inclusive as do Cemaden, cujas leituras chegam pela `FonteCemaden` (decisão 12).
+- (+) Os limites aparecem na página da estação com a origem ("Limites genéricos de chuva em 24 h, pelo clima local…").
+- (−) Os percentuais e os pisos são uma heurística do TaPoo, não um critério oficial. Estão em constantes (`PERCENTUAIS_CHUVA_PELO_CLIMA`, `PISOS_CHUVA_PELO_CLIMA_MM`) para serem ajustados.
+- (−) Alertas novos disparam avisos por email a quem tem local salvo perto da estação. Com a regra genérica, isso passa a acontecer em chuvas fortes de qualquer lugar com pluviômetro telemétrico.
+- (−) A normal vem da estação do INMET mais próxima, que na Amazônia pode estar a centenas de quilômetros.

@@ -18,6 +18,7 @@ from app.dominio.erros import FonteIndisponivel
 from app.dominio.estacao import Estacao
 from app.dominio.geografia import Coordenada
 from app.dominio.municipio import Municipio
+from app.dominio.regra_chuva_clima import RegraChuvaPeloClima
 from app.infra.fontes.ana import FonteAna
 from app.infra.fontes.cemaden import FonteCemaden
 from app.infra.fontes.simulada import FonteSimulada
@@ -249,6 +250,28 @@ def test_ciclo_avisa_uma_vez_regra_de_estacao_sem_fonte_de_leituras(
     # A estação fica conhecida (aparece no mapa), mas nada é coletado para ela.
     assert container.consulta.situacao_estacao(2346728).leituras_integradas is False
     assert not any("90000001" in aviso for aviso in (r.getMessage() for r in caplog.records))
+
+
+def test_regra_generica_de_chuva_so_com_dados_reais(monkeypatch) -> None:
+    """A fluviométrica telemétrica mede chuva: com dados reais, ganha a regra genérica.
+
+    O cenário de demonstração já traz as regras dele e continua igual.
+    """
+    monkeypatch.delenv("REGRAS_ARQUIVO", raising=False)
+    monkeypatch.setenv("REPO", "memoria")
+
+    real = montar_container(FonteRealStub(), relogio=lambda: AGORA)
+    real.sincronizar.garantir(90000001)
+    cota, regra = real.consulta.regras_estacao(90000001)
+    assert type(cota).__name__ == "RegraCotaReferencia"
+    assert isinstance(regra, RegraChuvaPeloClima)
+    assert regra.mes == 1  # janeiro, pelo relógio do container
+    assert "normal de janeiro do INMET" in regra.limites().descricao
+
+    simulado = montar_container(FonteSimulada(AGORA), relogio=lambda: AGORA)
+    simulado.sincronizar.garantir(90000001)
+    tipos = [type(r).__name__ for r in simulado.consulta.regras_estacao(90000001)]
+    assert tipos == ["RegraCotaReferencia"]
 
 
 def test_cemaden_ganha_fonte_com_credenciais_e_inventario_real(
