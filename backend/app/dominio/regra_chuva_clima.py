@@ -5,7 +5,7 @@ todas as do Cemaden) não tem nenhuma. Esta regra dá a elas um alerta de chuva 
 24 h, com limites que dependem de quanto costuma chover ali: a normal 1991–2020 da
 estação do INMET mais próxima.
 
-Os percentuais e os pisos são uma heurística do TaPoo, não um critério oficial. Os
+Os percentuais e os pisos são uma heurística do HyBRo, não um critério oficial. Os
 pisos seguram os limites em lugares e meses secos, onde uma fração da normal daria
 poucos milímetros. Exemplos com normais reais:
 

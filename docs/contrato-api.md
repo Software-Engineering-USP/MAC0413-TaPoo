@@ -2,7 +2,7 @@
 
 <!-- Gerado por backend/scripts/gerar_contrato.py; não edite à mão. -->
 
-Formato das respostas da API do TaPoo, gerado a partir do `/openapi.json` e de chamadas reais à API com a `FonteFake` e o relógio fixo em `2026-01-10T12:00:00+00:00`. Os mesmos exemplos, completos, estão em `frontend/src/mocks/`, para o front funcionar sem o backend.
+Formato das respostas da API do HyBRo, gerado a partir do `/openapi.json` e de chamadas reais à API com a `FonteFake` e o relógio fixo em `2026-01-10T12:00:00+00:00`. Os mesmos exemplos, completos, estão em `frontend/src/mocks/`, para o front funcionar sem o backend.
 
 Para regerar depois de mudar uma rota ou `backend/app/api/schemas.py`:
 

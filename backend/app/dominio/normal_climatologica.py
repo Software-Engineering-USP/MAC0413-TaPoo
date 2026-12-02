@@ -1,6 +1,6 @@
 """Chuva do mês comparada à normal climatológica (issue #166).
 
-A ANA informa só a chuva medida. Para saber se ela está acima do esperado, o TaPoo
+A ANA informa só a chuva medida. Para saber se ela está acima do esperado, o HyBRo
 compara o acumulado do mês com a normal de 1991–2020 da estação do INMET mais próxima.
 """
 
