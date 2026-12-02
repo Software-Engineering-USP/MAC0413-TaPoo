@@ -190,4 +190,33 @@ describe("StationDetailRoute", () => {
     expect(screen.getAllByText(/dados simulados/i)).toHaveLength(2);
     expect(screen.getByText(/demonstração/i)).toBeInTheDocument();
   });
+
+  it("explica a estação sem leituras integradas e não pede medições", async () => {
+    api.obterEstacao.mockResolvedValue({
+      ...station,
+      tipo: "PLUVIOMETRICA",
+      severidade: "NORMAL",
+      severidade_rotulo: "Normal",
+      grandezas: ["CHUVA"],
+      alerta: null,
+      provedor_leituras: "CEMADEN",
+      leituras_integradas: false,
+    });
+    api.obterLimitesEstacao.mockResolvedValue([]);
+    setup();
+
+    expect(await screen.findByText("Sem leituras")).toBeInTheDocument();
+    expect(screen.getByText(/leituras: Cemaden/)).toHaveTextContent(
+      "última atualização: leituras ainda não integradas",
+    );
+    expect(
+      screen.getByText(/não é possível avaliar a situação/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/publicadas pelo Cemaden/)).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Chuva mensal da estação/),
+    ).not.toBeInTheDocument();
+    expect(api.listarMedicoesEstacao).not.toHaveBeenCalled();
+    expect(screen.queryByText("Período")).not.toBeInTheDocument();
+  });
 });

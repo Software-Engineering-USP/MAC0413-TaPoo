@@ -617,6 +617,43 @@ describe("MapView", () => {
     setup();
     await waitFor(() => expect(circle).toHaveBeenCalledTimes(2));
   });
+  it("marca estações sem leituras integradas com um marcador neutro", async () => {
+    listarEstacoes.mockResolvedValue([
+      {
+        codigo: 1,
+        nome: "Estação ANA",
+        latitude: -23.5,
+        longitude: -46.6,
+        severidade: "NORMAL",
+        provedor_leituras: "ANA",
+        leituras_integradas: true,
+      },
+      {
+        codigo: 2,
+        nome: "SÃO PAULO_Pinheiros",
+        latitude: -23.56,
+        longitude: -46.7,
+        severidade: "NORMAL",
+        severidade_rotulo: "Normal",
+        provedor_leituras: "CEMADEN",
+        leituras_integradas: false,
+      },
+    ]);
+    setupDesktop();
+    await waitFor(() => expect(marker).toHaveBeenCalledTimes(2));
+
+    const [, ana] = marker.mock.calls[0];
+    const [, cemaden] = marker.mock.calls[1];
+    expect(ana.icon.className).toContain("station-marker-normal");
+    expect(cemaden.icon.className).toContain("station-marker-sem-leituras");
+    expect(cemaden.title).toBe(
+      "SÃO PAULO_Pinheiros — Leituras ainda não integradas (Cemaden)",
+    );
+    // Os grupos ignoram a estação sem leituras ao calcular a severidade.
+    expect(ana.integradas).toBe(true);
+    expect(cemaden.integradas).toBe(false);
+  });
+
   it("exibe todas as estações da UF, sem amostragem", async () => {
     const stations = Array.from({ length: 250 }, (_, index) => ({
       codigo: index + 1,
@@ -669,6 +706,7 @@ describe("MapView", () => {
   });
 
   it("agrupa os marcadores com a cor da estação mais grave do grupo", () => {
+    const SEM_LEITURAS = Symbol("sem leituras");
     setup();
     expect(markerClusterGroup).toHaveBeenCalledOnce();
     const options = markerClusterGroup.mock.calls[0][0];
@@ -681,7 +719,11 @@ describe("MapView", () => {
 
     const cluster = (severities, count = severities.length) => ({
       getAllChildMarkers: () =>
-        severities.map((severity) => ({ options: { severity } })),
+        severities.map((severity) =>
+          severity === SEM_LEITURAS
+            ? { options: { severity: "NORMAL", integradas: false } }
+            : { options: { severity } },
+        ),
       getChildCount: () => count,
     });
 
@@ -703,6 +745,20 @@ describe("MapView", () => {
     );
     expect(semSituacao.className).toContain("station-marker-normal");
     expect(semSituacao.iconSize).toEqual([46, 46]);
+
+    // Estações sem leituras integradas não entram na severidade do grupo.
+    const misto = options.iconCreateFunction(
+      cluster([SEM_LEITURAS, "ATENCAO", SEM_LEITURAS]),
+    );
+    expect(misto.className).toContain("station-marker-atencao");
+
+    // Grupo só de estações sem leituras: situação desconhecida, estilo neutro.
+    const semLeituras = options.iconCreateFunction(
+      cluster([SEM_LEITURAS, SEM_LEITURAS]),
+    );
+    expect(semLeituras.className).toContain("station-marker-sem-leituras");
+    expect(semLeituras.className).not.toContain("station-marker-normal");
+    expect(semLeituras.html).toBe("<span>2</span>");
   });
 
   it("limpa a busca por proximidade ao trocar de UF, mas mantém a posição", () => {

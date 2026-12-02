@@ -30,6 +30,11 @@ from fastapi.testclient import TestClient
 
 from app.api.dependencias import criar_repositorios, montar_container
 from app.aplicacao.autenticacao import DURACAO_PADRAO_SESSAO
+from app.aplicacao.filtros import FiltroEstacoes
+from app.dominio.enums import ProvedorLeituras, TipoEstacao
+from app.dominio.estacao import Estacao
+from app.dominio.geografia import Coordenada
+from app.dominio.municipio import Municipio
 from app.infra.fontes.fake import FonteFake
 from app.infra.seguranca.argon2 import HasherArgon2
 from app.main import create_app
@@ -44,6 +49,36 @@ AGORA = datetime(2026, 1, 10, 12, tzinfo=UTC)
 TOKEN_DE_EXEMPLO = "token-de-exemplo"
 CONTA_DE_EXEMPLO = {"nome": "Ana Souza", "email": "ana@exemplo.com", "senha": "senha-de-exemplo"}
 LOGIN_DE_EXEMPLO = {k: CONTA_DE_EXEMPLO[k] for k in ("email", "senha")}
+
+
+# Pluviômetro do Cemaden (dados reais do inventário da ANA), cujas leituras ainda não
+# são buscadas: mostra no contrato e nos mocks o estado "leituras não integradas" (#244).
+CODIGO_ESTACAO_CEMADEN = 2346728
+ESTACAO_CEMADEN = Estacao(
+    CODIGO_ESTACAO_CEMADEN,
+    "SÃO PAULO_Pinheiros",
+    TipoEstacao.PLUVIOMETRICA,
+    Coordenada(-23.5631, -46.7024),
+    Municipio("São Paulo", "SP"),
+    provedor_leituras=ProvedorLeituras.CEMADEN,
+    codigo_adicional="355030853",
+    atualizado_em=AGORA,
+)
+
+
+class FonteDoContrato(FonteFake):
+    """O cenário simulado mais a estação do Cemaden, com só as leituras da ANA integradas."""
+
+    provedores_de_leituras = frozenset({ProvedorLeituras.ANA})
+
+    def listar_estacoes(self, filtro: FiltroEstacoes) -> list[Estacao]:
+        estacoes = super().listar_estacoes(filtro)
+        return [*estacoes, ESTACAO_CEMADEN] if filtro.aceita(ESTACAO_CEMADEN) else estacoes
+
+    def buscar_estacao(self, codigo: int) -> Estacao | None:
+        if codigo == CODIGO_ESTACAO_CEMADEN:
+            return ESTACAO_CEMADEN
+        return super().buscar_estacao(codigo)
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +117,18 @@ EXEMPLOS = (
         "Estações num raio, da mais próxima para a mais distante.",
     ),
     Exemplo("estacao.json", "/estacoes/90000001", "Detalhe de uma estação em alerta."),
+    Exemplo(
+        "estacao-sem-leituras.json",
+        f"/estacoes/{CODIGO_ESTACAO_CEMADEN}",
+        "Estação do Cemaden: o app ainda não busca as leituras dela "
+        "(`leituras_integradas: false`).",
+    ),
+    Exemplo(
+        "erro-409-leituras.json",
+        f"/estacoes/{CODIGO_ESTACAO_CEMADEN}/medicoes?grandeza=CHUVA",
+        "Leituras de uma estação cujo provedor ainda não está integrado.",
+        status=409,
+    ),
     Exemplo(
         "medicoes-nivel.json",
         "/estacoes/90000001/medicoes?grandeza=NIVEL",
@@ -208,7 +255,7 @@ EXEMPLOS = (
 
 def _cliente() -> TestClient:
     def container():
-        fonte = FonteFake(AGORA)
+        fonte = FonteDoContrato(AGORA)
         repositorios = criar_repositorios("memoria", regras=fonte.regras_iniciais())
         return montar_container(
             fonte,

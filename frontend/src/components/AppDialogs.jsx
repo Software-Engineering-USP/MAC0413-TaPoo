@@ -238,13 +238,18 @@ export function AboutDialog({ open, onClose }) {
             </div>
           ))}
           <h4 className="pt-2 text-xs font-bold uppercase tracking-wider text-slate-500">
-            Severidade das estações ANA
+            Situação das estações
           </h4>
           {[
             ["station-marker-normal", "N", "Normal — sem alerta ativo"],
             ["station-marker-atencao", "A", "Atenção"],
             ["station-marker-alerta", "AL", "Alerta"],
             ["station-marker-emergencia", "E", "Emergência"],
+            [
+              "station-marker-sem-leituras",
+              "–",
+              "Sem leituras — o app ainda não busca os dados desta estação",
+            ],
           ].map(([markerClass, abbreviation, label]) => (
             <div
               key={markerClass}

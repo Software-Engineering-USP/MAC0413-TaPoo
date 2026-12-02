@@ -1,0 +1,20 @@
+{
+  "codigo": 2346728,
+  "nome": "SÃO PAULO_Pinheiros",
+  "tipo": "PLUVIOMETRICA",
+  "latitude": -23.5631,
+  "longitude": -46.7024,
+  "uf": "SP",
+  "municipio": "São Paulo",
+  "rio": null,
+  "operando": true,
+  "telemetrica": true,
+  "provedor_leituras": "CEMADEN",
+  "leituras_integradas": false,
+  "grandezas": [
+    "CHUVA"
+  ],
+  "severidade": "NORMAL",
+  "severidade_rotulo": "Normal",
+  "alerta": null
+}
