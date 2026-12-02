@@ -44,7 +44,7 @@ from app.aplicacao.portas import (
 )
 from app.aplicacao.preferencias import Descadastrar, GerenciarPreferencias
 from app.aplicacao.regras_padrao import RegrasComPadraoDeChuva
-from app.aplicacao.sincronizacao import SincronizarEstacoes
+from app.aplicacao.sincronizacao import VALIDADE_CACHE, SincronizarEstacoes
 from app.configuracao import (
     ConfigEmail,
     arquivo_cenario_simulado,
@@ -357,7 +357,12 @@ def montar_container(
     )
     return Container(
         consulta=consulta,
-        sincronizar=SincronizarEstacoes(fonte, repositorios.estacoes, relogio=relogio),
+        sincronizar=SincronizarEstacoes(
+            fonte,
+            repositorios.estacoes,
+            validade_cache=VALIDADE_CACHE,
+            relogio=relogio,
+        ),
         coletar=coletar,
         chuva_mensal=CompararChuvaComNormal(
             repositorios.estacoes,

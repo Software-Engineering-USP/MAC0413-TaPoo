@@ -99,3 +99,53 @@ def test_espera_nao_vale_quando_nao_ha_inventario_local() -> None:
     with pytest.raises(FonteIndisponivel):
         sincronizar.executar()
     assert fonte.consultas == 2
+
+
+def test_cache_evita_regravar_escopo_ja_sincronizado() -> None:
+    fonte, estacoes, relogio = FonteInstavel(), Estacoes(), Relogio()
+    sincronizar = SincronizarEstacoes(
+        fonte, estacoes, validade_cache=timedelta(hours=1), relogio=relogio
+    )
+
+    assert sincronizar.executar(FiltroEstacoes(uf="SP")) == 1
+    assert sincronizar.executar(FiltroEstacoes(uf="SP")) == 0
+    assert fonte.consultas == 1
+
+    # Outra UF não aproveita o cache de SP.
+    sincronizar.executar(FiltroEstacoes(uf="MG"))
+    assert fonte.consultas == 2
+
+    # Após vencer a validade, sincroniza de novo.
+    relogio.agora += timedelta(hours=1)
+    assert sincronizar.executar(FiltroEstacoes(uf="SP")) == 1
+    assert fonte.consultas == 3
+
+
+def test_cache_nacional_cobre_consultas_por_uf() -> None:
+    fonte, estacoes, relogio = FonteInstavel(), Estacoes(), Relogio()
+    sincronizar = SincronizarEstacoes(
+        fonte, estacoes, validade_cache=timedelta(hours=1), relogio=relogio
+    )
+
+    assert sincronizar.executar() == 1
+    assert sincronizar.executar(FiltroEstacoes(uf="SP")) == 0
+    assert fonte.consultas == 1
+
+
+def test_executar_na_regiao_sincroniza_apenas_ufs_proximas() -> None:
+    ufs_consultadas: list[str | None] = []
+
+    class FonteRastreada(FonteStub):
+        def listar_estacoes(self, filtro: FiltroEstacoes) -> list[Estacao]:
+            ufs_consultadas.append(filtro.uf)
+            return super().listar_estacoes(filtro)
+
+    sincronizar = SincronizarEstacoes(
+        FonteRastreada([ESTACAO], []),
+        Estacoes(),
+        validade_cache=timedelta(hours=1),
+        relogio=Relogio(),
+    )
+
+    assert sincronizar.executar_na_regiao(Coordenada(-23.56, -46.72), 5) == 1
+    assert ufs_consultadas == ["SP"]

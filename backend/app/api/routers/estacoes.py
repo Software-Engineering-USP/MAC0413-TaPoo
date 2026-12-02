@@ -57,10 +57,11 @@ def estacoes_proximas(
     lon: Annotated[float, Query(ge=-180, le=180)],
     raio_km: Annotated[float, Query(gt=0, le=1000)] = 50,
 ) -> list[EstacaoProximaOut]:
-    sincronizar.executar(FiltroEstacoes())
+    centro = Coordenada(lat, lon)
+    sincronizar.executar_na_regiao(centro, raio_km)
     return [
         EstacaoProximaOut.com_distancia(situacao, distancia)
-        for situacao, distancia in consulta.estacoes_proximas(Coordenada(lat, lon), raio_km)
+        for situacao, distancia in consulta.estacoes_proximas(centro, raio_km)
     ]
 
 
