@@ -1,4 +1,4 @@
-# Visão de camadas — arquitetura do HyBRo
+# Visão de camadas - arquitetura do HyBRo
 
 O HyBRo tem duas partes: um frontend React, que roda no navegador, e um backend FastAPI,
 que expõe uma API REST em JSON. O backend é organizado em quatro camadas (domínio,
@@ -21,7 +21,7 @@ que importa a infraestrutura para escolher os adaptadores.
 flowchart TB
     U(["Cidadão / operador (navegador)"])
 
-    subgraph FE["Frontend — frontend/src (React + Vite)"]
+    subgraph FE["Frontend - frontend/src (React + Vite)"]
         direction TB
         ROT["routes/ e components/<br/>telas, mapa Leaflet, gráficos"]
         HK["hooks/<br/>sessão, locais salvos,<br/>notificações"]
@@ -30,13 +30,13 @@ flowchart TB
 
     subgraph EXTERNAS[" "]
         direction LR
-        subgraph API["API — backend/app/api (FastAPI)"]
+        subgraph API["API - backend/app/api (FastAPI)"]
             direction TB
             RT["routers/<br/>estacoes, alertas, municipios,<br/>auth, me, notificacoes, interno"]
             SC["schemas.py<br/>esquemas Pydantic"]
             DEP["dependencias.py<br/>Container (composition root)"]
         end
-        subgraph INFRA["Infraestrutura — backend/app/infra (adaptadores)"]
+        subgraph INFRA["Infraestrutura - backend/app/infra (adaptadores)"]
             direction TB
             FON["fontes/<br/>FonteAna, FonteCemaden,<br/>FonteSimulada, FonteOpenMeteo"]
             NOR["normais/ NormaisInmet"]
@@ -47,14 +47,14 @@ flowchart TB
         end
     end
 
-    subgraph APP["Aplicação — backend/app/aplicacao"]
+    subgraph APP["Aplicação - backend/app/aplicacao"]
         direction TB
         UC["Casos de uso<br/>ConsultarDados · SincronizarEstacoes<br/>ColetarMedicoes · MonitorarEstacoes<br/>CompararChuvaComNormal · Autenticacao<br/>GerenciarLocaisSalvos · GerenciarPreferencias<br/>AvisarLocaisAfetados (Observer)"]
         COMP["Composições<br/>FonteRoteada (Composite)<br/>RegrasComPadraoDeChuva (Decorator)"]
-        PORT[["Portas — portas.py<br/>FonteDadosHidrologicos · FonteDePrevisao<br/>NormaisClimatologicas · *Repositorio<br/>HasherDeSenha · TokensDeDescadastro<br/>CanalDeNotificacao · ObservadorDeAlertas"]]
+        PORT[["Portas - portas.py<br/>FonteDadosHidrologicos · FonteDePrevisao<br/>NormaisClimatologicas · *Repositorio<br/>HasherDeSenha · TokensDeDescadastro<br/>CanalDeNotificacao · ObservadorDeAlertas"]]
     end
 
-    subgraph DOM["Domínio — backend/app/dominio"]
+    subgraph DOM["Domínio - backend/app/dominio"]
         direction TB
         ENT["Entidades<br/>Estacao, Alerta, Usuario,<br/>LocalSalvo, Sessao, Notificacao"]
         VO["Objetos de valor<br/>Medicao, SerieTemporal, Periodo,<br/>Coordenada, Municipio"]
@@ -86,7 +86,7 @@ flowchart TB
 
 | Camada | Pasta | Responsabilidade | Pode importar |
 |---|---|---|---|
-| Frontend | `frontend/src` | Telas, mapa, gráficos e estado da sessão no navegador; fala com o backend só por HTTP, pelo `api/cliente.js` | — (outro processo) |
+| Frontend | `frontend/src` | Telas, mapa, gráficos e estado da sessão no navegador; fala com o backend só por HTTP, pelo `api/cliente.js` | - (outro processo) |
 | API | `backend/app/api` | Rotas FastAPI, validação e serialização com Pydantic, tradução de erros de aplicação em códigos HTTP, montagem das dependências (`Container`) | aplicação, domínio, infraestrutura (só em `dependencias.py`) |
 | Aplicação | `backend/app/aplicacao` | Casos de uso e portas; coordena domínio e adaptadores sem saber quais são | domínio |
 | Domínio | `backend/app/dominio` | Entidades, objetos de valor imutáveis e regras de alerta; nenhuma dependência de framework | nada do projeto |
