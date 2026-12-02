@@ -611,6 +611,21 @@ body {
   gap: 0.3rem;
 }
 
+.station-visibility-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-left: 1px solid #e2e8f0;
+  padding-left: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.station-visibility-toggle input {
+  accent-color: #0369a1;
+  cursor: pointer;
+}
+
 .alert-area-legend-swatch {
   width: 0.7rem;
   height: 0.7rem;
