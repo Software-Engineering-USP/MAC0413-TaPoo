@@ -51,7 +51,7 @@ function formatValue(value, unit) {
   return `${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(value)} ${unit}`;
 }
 
-function MeasurementChart({ serie, limite }) {
+function useChartWidth() {
   const chartWrapRef = useRef(null);
   const [chartWidth, setChartWidth] = useState(480);
   useEffect(() => {
@@ -65,104 +65,156 @@ function MeasurementChart({ serie, limite }) {
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+  return [chartWrapRef, chartWidth];
+}
 
-  const points = [...serie.medicoes];
-  const todasDatasValidas = points.every((item) =>
+function orderMeasurements(measurements) {
+  const points = [...measurements];
+  const allDatesValid = points.every((item) =>
     Number.isFinite(Date.parse(item.data_hora_utc)),
   );
-  if (todasDatasValidas) {
+  if (allDatesValid) {
     points.sort(
       (left, right) =>
         Date.parse(left.data_hora_utc) - Date.parse(right.data_hora_utc),
     );
   }
+  return { points, allDatesValid };
+}
+
+function createChartBounds(chartWidth) {
+  return {
+    left: 82,
+    right: Math.max(chartWidth - 12, 83),
+    top: 16,
+    bottom: 130,
+  };
+}
+
+function createXAxisPosition(item, index, points, chart, timeRange) {
+  if (points.length === 1) return (chart.left + chart.right) / 2;
+  const proportion = timeRange.valid
+    ? (Date.parse(item.data_hora_utc) - timeRange.start) /
+      (timeRange.end - timeRange.start)
+    : index / (points.length - 1);
+  return chart.left + proportion * (chart.right - chart.left);
+}
+
+function createYAxisPosition(value, minimum, span, chart) {
+  return chart.bottom - ((value - minimum) / span) * (chart.bottom - chart.top);
+}
+
+function createChartScale(points, allDatesValid, chart, limite) {
+  const values = points.map((item) => item.valor);
+  const thresholdValues = [
+    limite?.atencao,
+    limite?.alerta,
+    limite?.emergencia,
+  ].filter((value) => value != null);
+  const maximum = Math.max(...values, ...thresholdValues, 0);
+  const minimum = Math.min(...values, 0);
+  const span = Math.max(maximum - minimum, 1);
+  const timestamps = points.map((item) => Date.parse(item.data_hora_utc));
+  const timeRange = {
+    start: timestamps[0],
+    end: timestamps.at(-1),
+    valid: allDatesValid && timestamps.at(-1) > timestamps[0],
+  };
+  const xFor = (item, index) =>
+    createXAxisPosition(item, index, points, chart, timeRange);
+  const yFor = (value) => createYAxisPosition(value, minimum, span, chart);
+  const coordinates = points.map(
+    (item, index) => `${xFor(item, index)},${yFor(item.valor)}`,
+  );
+  return {
+    timestamps,
+    timeRange,
+    xFor,
+    yFor,
+    coordinates,
+    valueTicks: [minimum, minimum + span / 2, minimum + span],
+  };
+}
+
+function selectTimeTickIndices(points, timestamps, timeRange, chart, xFor) {
+  const lastIndex = points.length - 1;
+  const endpoints = [...new Set([0, lastIndex])];
+  if (points.length <= 2) return endpoints;
+  const midpoint = timeRange.valid
+    ? timeRange.start + (timeRange.end - timeRange.start) / 2
+    : lastIndex / 2;
+  let middleIndex = -1;
+  let closestDistance = Number.POSITIVE_INFINITY;
+  for (let index = 1; index < lastIndex; index += 1) {
+    const position = timeRange.valid ? timestamps[index] : index;
+    const distance = Math.abs(position - midpoint);
+    if (distance < closestDistance) {
+      closestDistance = distance;
+      middleIndex = index;
+    }
+  }
+  const middleX = xFor(points[middleIndex], middleIndex);
+  if (middleX - chart.left < 100 || chart.right - middleX < 100) {
+    return endpoints;
+  }
+  return [0, middleIndex, lastIndex];
+}
+
+function describeChartTime(allDatesValid, timeRange) {
+  if (!allDatesValid) {
+    return "Leituras com data inválida são mostradas na ordem recebida, sem horário no eixo.";
+  }
+  if (!timeRange.valid) {
+    return "Horários no fuso de Brasília; não há intervalo válido para comparar as medições.";
+  }
+  return "Horários no fuso de Brasília; os intervalos entre leituras são proporcionais ao tempo decorrido.";
+}
+
+function createThresholdLines(limite, yFor) {
+  if (!limite) return [];
+  return (
+    [
+      ["Atenção", limite.atencao, "attention"],
+      ["Alerta", limite.alerta, "alert"],
+      ["Emergência", limite.emergencia, "emergency"],
+    ]
+      // Sem cota de inundação publicada, o limite de emergência vem null.
+      .filter(([, value]) => value != null)
+      .map(([label, value, level]) => ({
+        label,
+        level,
+        y: yFor(value),
+      }))
+  );
+}
+
+function timeLabelAnchor(index, lastIndex) {
+  if (lastIndex === 0) return "middle";
+  if (index === 0) return "start";
+  if (index === lastIndex) return "end";
+  return "middle";
+}
+
+function MeasurementChart({ serie, limite }) {
+  const [chartWrapRef, chartWidth] = useChartWidth();
+  const { points, allDatesValid } = orderMeasurements(serie.medicoes);
   if (!points.length) {
     return (
       <p className="station-detail-empty">Não há medições neste período.</p>
     );
   }
 
-  const values = points.map((item) => item.valor);
-  const valoresLimite = [
-    limite?.atencao,
-    limite?.alerta,
-    limite?.emergencia,
-  ].filter((value) => value != null);
-  const maximum = Math.max(...values, ...valoresLimite, 0);
-  const minimum = Math.min(...values, 0);
-  const span = Math.max(maximum - minimum, 1);
-  const chart = {
-    left: 82,
-    right: Math.max(chartWidth - 12, 83),
-    top: 16,
-    bottom: 130,
-  };
-  const timestamps = points.map((item) => Date.parse(item.data_hora_utc));
-  const inicio = timestamps[0];
-  const fim = timestamps.at(-1);
-  const temIntervaloTemporalValido = todasDatasValidas && fim > inicio;
-  const xFor = (item, index) => {
-    if (points.length === 1) return (chart.left + chart.right) / 2;
-    const proporcao = temIntervaloTemporalValido
-      ? (Date.parse(item.data_hora_utc) - inicio) / (fim - inicio)
-      : index / (points.length - 1);
-    return chart.left + proporcao * (chart.right - chart.left);
-  };
-  const yFor = (value) =>
-    chart.bottom - ((value - minimum) / span) * (chart.bottom - chart.top);
-  const coordinates = points.map((item, index) => {
-    const x = xFor(item, index);
-    const y = yFor(item.valor);
-    return `${x},${y}`;
-  });
-  const valueTicks = [minimum, minimum + span / 2, minimum + span];
-  const lastIndex = points.length - 1;
-  let middleIndex = -1;
-  if (points.length > 2) {
-    const midpoint = temIntervaloTemporalValido
-      ? inicio + (fim - inicio) / 2
-      : lastIndex / 2;
-    let closestDistance = Number.POSITIVE_INFINITY;
-    for (let index = 1; index < lastIndex; index += 1) {
-      const position = temIntervaloTemporalValido ? timestamps[index] : index;
-      const distance = Math.abs(position - midpoint);
-      if (distance < closestDistance) {
-        closestDistance = distance;
-        middleIndex = index;
-      }
-    }
-  }
-  const middleX = middleIndex >= 0 ? xFor(points[middleIndex], middleIndex) : 0;
-  const middleLabelFits =
-    middleIndex >= 0 &&
-    middleX - chart.left >= 100 &&
-    chart.right - middleX >= 100;
-  const timeTickIndices = middleLabelFits
-    ? [0, middleIndex, lastIndex]
-    : [...new Set([0, lastIndex])];
-  let timeNote =
-    "Horários no fuso de Brasília; os intervalos entre leituras são proporcionais ao tempo decorrido.";
-  if (!temIntervaloTemporalValido && !todasDatasValidas) {
-    timeNote =
-      "Leituras com data inválida são mostradas na ordem recebida, sem horário no eixo.";
-  } else if (!temIntervaloTemporalValido) {
-    timeNote =
-      "Horários no fuso de Brasília; não há intervalo válido para comparar as medições.";
-  }
-  const thresholdLines = limite
-    ? [
-        ["Atenção", limite.atencao, "attention"],
-        ["Alerta", limite.alerta, "alert"],
-        ["Emergência", limite.emergencia, "emergency"],
-      ]
-        // Sem cota de inundação publicada, o limite de emergência vem null.
-        .filter(([, value]) => value != null)
-        .map(([label, value, level]) => ({
-          label,
-          level,
-          y: yFor(value),
-        }))
-    : [];
+  const chart = createChartBounds(chartWidth);
+  const scale = createChartScale(points, allDatesValid, chart, limite);
+  const timeTickIndices = selectTimeTickIndices(
+    points,
+    scale.timestamps,
+    scale.timeRange,
+    chart,
+    scale.xFor,
+  );
+  const timeNote = describeChartTime(allDatesValid, scale.timeRange);
+  const thresholdLines = createThresholdLines(limite, scale.yFor);
   const latest = points.at(-1);
 
   return (
@@ -178,8 +230,8 @@ function MeasurementChart({ serie, limite }) {
           preserveAspectRatio="none"
           aria-hidden="true"
         >
-          {valueTicks.map((value) => {
-            const y = yFor(value);
+          {scale.valueTicks.map((value) => {
+            const y = scale.yFor(value);
             return (
               <g key={value}>
                 <line
@@ -229,21 +281,17 @@ function MeasurementChart({ serie, limite }) {
             className="station-chart-axis"
           />
           <polyline
-            points={coordinates.join(" ")}
+            points={scale.coordinates.join(" ")}
             className="station-chart-line"
           />
           {timeTickIndices.map((index) => {
             const item = points[index];
-            const x = xFor(item, index);
-            let anchor = "middle";
-            if (points.length > 1 && index === 0) anchor = "start";
-            else if (points.length > 1 && index === lastIndex) anchor = "end";
             return (
               <text
                 key={`${item.data_hora_utc}-${index}`}
-                x={x}
+                x={scale.xFor(item, index)}
                 y={chart.bottom + 23}
-                textAnchor={anchor}
+                textAnchor={timeLabelAnchor(index, points.length - 1)}
                 className="station-chart-axis-label"
               >
                 {formatChartDateTime(item.data_hora_utc)}
