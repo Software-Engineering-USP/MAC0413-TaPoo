@@ -14,20 +14,20 @@ const SEVERIDADES = {
 };
 
 // Sem leituras não há severidade a mostrar: marcador neutro (#244).
-const SEM_LEITURAS = { abbreviation: "–", className: "sem-leituras" };
+const SEM_LEITURAS = { abbreviation: "-", className: "sem-leituras" };
 
 const ORDEM_SEVERIDADE = ["NORMAL", "ATENCAO", "ALERTA", "EMERGENCIA"];
 
 export function alertAreaPopup(station, alert) {
   const popup = document.createElement("div");
   const title = document.createElement("strong");
-  title.textContent = `${alert.severidade_rotulo} — ${
+  title.textContent = `${alert.severidade_rotulo} - ${
     station.nome || `Estação ${station.codigo}`
   }`;
   popup.appendChild(title);
 
   const details = [
-    [station.municipio, station.uf].filter(Boolean).join(" — "),
+    [station.municipio, station.uf].filter(Boolean).join(" - "),
     alert.mensagem,
     `Área estimada: raio de ${RAIO_LOCAL_KM} km em volta da estação.`,
   ];
@@ -124,7 +124,7 @@ export function stationMarker(station, onOpenStation, onSelectStation) {
 
   const municipality = [station.municipio, station.uf]
     .filter(Boolean)
-    .join(" — ");
+    .join(" - ");
   const details = [
     municipality,
     station.rio && `Rio: ${station.rio}`,
@@ -148,7 +148,7 @@ export function stationMarker(station, onOpenStation, onSelectStation) {
     icon: stationIcon(station.severidade, integradas),
     severity: station.severidade,
     integradas,
-    title: `${name} — ${severity}`,
+    title: `${name} - ${severity}`,
     alt: integradas
       ? `${name}, severidade ${severity}`
       : `${name}, ${severity}`,

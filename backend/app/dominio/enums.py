@@ -1,4 +1,4 @@
-"""Enumerações do domínio (ver docs/diagramas-de-classe-ana.md, seções 2–4)."""
+"""Enumerações do domínio (ver docs/diagramas-de-classe-ana.md, seções 2-4)."""
 
 from enum import StrEnum
 

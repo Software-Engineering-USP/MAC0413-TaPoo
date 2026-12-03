@@ -56,7 +56,7 @@ export default function MonthlyRainCard({ codigo }) {
           <h3>Chuva do mês{mes ? ` · ${mes}` : ""}</h3>
           <p className="station-detail-muted">
             Acumulado desde o dia 1º comparado à normal climatológica do INMET
-            (1991–2020) da estação mais próxima.
+            (1991-2020) da estação mais próxima.
           </p>
         </div>
         {status === "ok" && !semLeituras && (
@@ -88,7 +88,7 @@ export default function MonthlyRainCard({ codigo }) {
             ? "A fonte respondeu, mas não retornou leituras de chuva desta estação neste mês."
             : "A fonte está indisponível e não há leituras salvas de chuva desta estação neste mês."}{" "}
           Não dá para comparar com a normal ({formatarMm(chuva.normal_mm)} no
-          mês, em {chuva.referencia.nome} — {chuva.referencia.uf}).
+          mês, em {chuva.referencia.nome} - {chuva.referencia.uf}).
         </output>
       )}
 
@@ -103,7 +103,7 @@ export default function MonthlyRainCard({ codigo }) {
             .
           </p>
           <p className="station-detail-muted">
-            Referência: {chuva.referencia.nome} — {chuva.referencia.uf}, a{" "}
+            Referência: {chuva.referencia.nome} - {chuva.referencia.uf}, a{" "}
             {new Intl.NumberFormat("pt-BR").format(
               chuva.referencia.distancia_km,
             )}{" "}

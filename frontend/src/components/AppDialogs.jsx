@@ -196,7 +196,7 @@ export function AboutDialog({ open, onClose }) {
             medições telemétricas da ANA (Agência Nacional de Águas). Os alertas
             saem das regras de cota e de chuva cadastradas para cada estação; a
             chuva do mês é comparada às normais climatológicas do INMET
-            (1991–2020).
+            (1991-2020).
           </p>
           <p>
             A cor de cada local salvo é a pior situação entre as estações da ANA
@@ -241,14 +241,14 @@ export function AboutDialog({ open, onClose }) {
             Situação das estações
           </h4>
           {[
-            ["station-marker-normal", "N", "Normal — sem alerta ativo"],
+            ["station-marker-normal", "N", "Normal - sem alerta ativo"],
             ["station-marker-atencao", "A", "Atenção"],
             ["station-marker-alerta", "AL", "Alerta"],
             ["station-marker-emergencia", "E", "Emergência"],
             [
               "station-marker-sem-leituras",
-              "–",
-              "Sem leituras — o app ainda não busca os dados desta estação",
+              "-",
+              "Sem leituras - o app ainda não busca os dados desta estação",
             ],
           ].map(([markerClass, abbreviation, label]) => (
             <div
