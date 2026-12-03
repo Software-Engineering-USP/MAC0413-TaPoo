@@ -32,12 +32,26 @@ function formatDate(value) {
   }).format(new Date(value));
 }
 
+function formatChartDateTime(value) {
+  if (!value) return "Horário indisponível";
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "America/Sao_Paulo",
+  }).format(new Date(value));
+}
+
 function formatValue(value, unit) {
   return `${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(value)} ${unit}`;
 }
 
 function MeasurementChart({ serie, limite }) {
-  const points = serie.medicoes;
+  const points = [...serie.medicoes].sort(
+    (left, right) =>
+      Date.parse(left.data_hora_utc) - Date.parse(right.data_hora_utc),
+  );
   if (!points.length) {
     return (
       <p className="station-detail-empty">Não há medições neste período.</p>
@@ -53,11 +67,30 @@ function MeasurementChart({ serie, limite }) {
   const maximum = Math.max(...values, ...valoresLimite, 0);
   const minimum = Math.min(...values, 0);
   const span = Math.max(maximum - minimum, 1);
+  const chart = { left: 66, right: 470, top: 16, bottom: 122 };
+  const timestamps = points.map((item) => Date.parse(item.data_hora_utc));
+  const inicio = timestamps[0];
+  const fim = timestamps.at(-1);
+  const temIntervaloTemporalValido =
+    timestamps.every(Number.isFinite) && fim > inicio;
+  const xFor = (item, index) => {
+    if (points.length === 1) return (chart.left + chart.right) / 2;
+    const proporcao = temIntervaloTemporalValido
+      ? (Date.parse(item.data_hora_utc) - inicio) / (fim - inicio)
+      : index / (points.length - 1);
+    return chart.left + proporcao * (chart.right - chart.left);
+  };
+  const yFor = (value) =>
+    chart.bottom - ((value - minimum) / span) * (chart.bottom - chart.top);
   const coordinates = points.map((item, index) => {
-    const x = points.length === 1 ? 50 : (index / (points.length - 1)) * 100;
-    const y = 90 - ((item.valor - minimum) / span) * 80;
+    const x = xFor(item, index);
+    const y = yFor(item.valor);
     return `${x},${y}`;
   });
+  const valueTicks = [minimum, minimum + span / 2, minimum + span];
+  const timeTickIndices = [
+    ...new Set([0, Math.floor((points.length - 1) / 2), points.length - 1]),
+  ];
   const thresholdLines = limite
     ? [
         ["Atenção", limite.atencao, "attention"],
@@ -69,7 +102,7 @@ function MeasurementChart({ serie, limite }) {
         .map(([label, value, level]) => ({
           label,
           level,
-          y: 90 - ((value - minimum) / span) * 80,
+          y: yFor(value),
         }))
     : [];
   const latest = points.at(-1);
@@ -79,37 +112,77 @@ function MeasurementChart({ serie, limite }) {
       <div
         className="station-chart-wrap"
         role="img"
-        aria-label={`Gráfico de ${serie.grandeza_rotulo}`}
+        aria-label={`Gráfico de ${serie.grandeza_rotulo}, valores em ${serie.unidade}. Eixo horizontal: data e hora de Brasília. Eixo vertical: valor em ${serie.unidade}.`}
       >
         <svg
-          viewBox="0 0 100 100"
-          preserveAspectRatio="none"
+          viewBox="0 0 480 170"
+          preserveAspectRatio="xMidYMid meet"
           aria-hidden="true"
         >
-          {[25, 50, 75].map((y) => (
-            <line
-              key={y}
-              x1="0"
-              x2="100"
-              y1={y}
-              y2={y}
-              className="station-chart-grid"
-            />
-          ))}
+          {valueTicks.map((value) => {
+            const y = yFor(value);
+            return (
+              <g key={value}>
+                <line
+                  x1={chart.left}
+                  x2={chart.right}
+                  y1={y}
+                  y2={y}
+                  className="station-chart-grid"
+                />
+                <text
+                  x={chart.left - 7}
+                  y={y + 4}
+                  textAnchor="end"
+                  className="station-chart-axis-label"
+                >
+                  {formatValue(value, serie.unidade)}
+                </text>
+              </g>
+            );
+          })}
           {thresholdLines.map((line) => (
             <line
               key={line.label}
-              x1="0"
-              x2="100"
+              x1={chart.left}
+              x2={chart.right}
               y1={line.y}
               y2={line.y}
               className={`station-chart-threshold station-chart-threshold-${line.level}`}
             />
           ))}
+          <line
+            x1={chart.left}
+            x2={chart.right}
+            y1={chart.bottom}
+            y2={chart.bottom}
+            className="station-chart-axis"
+          />
           <polyline
             points={coordinates.join(" ")}
             className="station-chart-line"
           />
+          {timeTickIndices.map((index) => {
+            const item = points[index];
+            const x = xFor(item, index);
+            const anchor =
+              index === 0
+                ? "start"
+                : index === points.length - 1
+                  ? "end"
+                  : "middle";
+            return (
+              <text
+                key={`${item.data_hora_utc}-${index}`}
+                x={x}
+                y={chart.bottom + 23}
+                textAnchor={anchor}
+                className="station-chart-axis-label"
+              >
+                {formatChartDateTime(item.data_hora_utc)}
+              </text>
+            );
+          })}
         </svg>
       </div>
       <div className="station-chart-caption">
@@ -135,8 +208,8 @@ function MeasurementChart({ serie, limite }) {
         </div>
       )}
       <p className="station-detail-muted">
-        Os pontos são espaçados igualmente; intervalos sem leitura não aparecem
-        no eixo do tempo.
+        Horários no fuso de Brasília; os intervalos entre leituras são
+        proporcionais ao tempo decorrido.
       </p>
       {latest.atualizado_na_fonte_em && (
         <p className="station-detail-muted">

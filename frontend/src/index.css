@@ -248,14 +248,25 @@ body {
 }
 
 .station-chart-wrap svg {
+  display: block;
   width: 100%;
   height: 100%;
-  overflow: visible;
+  overflow: hidden;
 }
 .station-chart-grid {
   stroke: #e2e8f0;
   stroke-width: 0.5;
   vector-effect: non-scaling-stroke;
+}
+.station-chart-axis {
+  stroke: #94a3b8;
+  stroke-width: 0.75;
+  vector-effect: non-scaling-stroke;
+}
+.station-chart-axis-label {
+  fill: #475569;
+  font-family: inherit;
+  font-size: 11px;
 }
 .station-chart-line {
   fill: none;
