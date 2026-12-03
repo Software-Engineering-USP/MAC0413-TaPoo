@@ -239,7 +239,7 @@ ficha com onde ele fica no código e um trecho real.
 | Composite | O inventário vem da ANA, mas as leituras de parte das estações (as do Cemaden) vêm de outra API; coleta, chuva do mês e rotas não deveriam saber disso. | Um `if provedor == ...` na coleta, na chuva do mês e na API. | `FonteRoteada` implementa a mesma porta e delega cada busca à fonte do provedor da estação, então nada a montante mudou; em troca, cada busca de leituras lê a estação no repositório mais uma vez. |
 | Decorator | Dar uma regra de chuva às estações sem regra própria, sem mudar o monitoramento, a consulta e a API, e sem que ela se sobreponha a uma regra cadastrada. | Gravar uma regra genérica por estação no arquivo de regras, ou um `if` no monitoramento. | `RegrasComPadraoDeChuva` embrulha o `RegraRepositorio` e acrescenta a `RegraChuvaPeloClima` só quando falta regra de chuva; os consumidores não percebem a diferença, mas a regra genérica não aparece no arquivo de regras e precisa de cache por mês para não procurar a normal a cada avaliação. |
 
-### Strategy — regras de alerta
+### Strategy - regras de alerta
 
 | Ficha | Descrição |
 |---|---|
@@ -276,7 +276,7 @@ A subida rápida ainda não é uma regra de alerta implementada. `SerieTemporal.
 em `backend/app/dominio/medicao.py`, fornece uma operação que poderia ser usada por uma
 futura estratégia desse tipo.
 
-### Repository — acesso a dados
+### Repository - acesso a dados
 
 | Ficha | Descrição |
 |---|---|
@@ -314,7 +314,7 @@ embrulhado por `RegrasComPadraoDeChuva` (ver Decorator, abaixo). O contrato comu
 `TEST_DATABASE_URL` está definida, PostgreSQL em
 `backend/tests/infra/test_repositorios_contrato.py`.
 
-### Adapter — fontes hidrológicas
+### Adapter - fontes hidrológicas
 
 | Ficha | Descrição |
 |---|---|
@@ -378,7 +378,7 @@ def usuario_atual(
     return autenticacao.usuario_da_sessao(token)
 ```
 
-### Factory — construção de regras de exemplo
+### Factory - construção de regras de exemplo
 
 `regras_de_exemplo()` em `backend/app/infra/fontes/simulada.py` lê um arquivo JSON de
 regras (o cenário de demonstração ou o de `REGRAS_ARQUIVO`) e o converte em objetos de
@@ -403,7 +403,7 @@ if var in ("fake", "simulada"):
 | Trade-off | A função é simples e suficiente para os dados de exemplo; se surgirem múltiplos perfis configuráveis, uma fábrica explícita poderá ser mais adequada. |
 | Onde fica | Dados em `backend/app/infra/fontes/dados/cenario-demo.json`; carregamento em `backend/app/infra/fontes/simulada.py`; composição em `backend/app/api/dependencias.py`. |
 
-### Observer — avisos de alerta para locais salvos
+### Observer - avisos de alerta para locais salvos
 
 Antes das contas, o Observer constava entre os padrões não adotados: `ColetarMedicoes`
 chamava `MonitorarEstacoes` por um único caminho síncrono, e uma lista de observadores
@@ -442,7 +442,7 @@ A `MudancaDeAlerta` é um retrato imutável do alerta no momento da mudança. O 
 altera o alerta ativo no lugar, então `MonitorarEstacoes` lê a severidade anterior antes
 de avaliar. A decisão 8 de `docs/decisoes.md` descreve o limite de frequência dos avisos.
 
-### Composite — leituras pela fonte do provedor
+### Composite - leituras pela fonte do provedor
 
 | Ficha | Descrição |
 |---|---|
@@ -474,7 +474,7 @@ mesma porta e o cliente não distingue um do outro. Ela também tem algo de Prox
 só encaminha as chamadas; o nome do padrão importa menos que o efeito: incluir um
 provedor novo é escrever uma fonte e acrescentar uma entrada em `fontes_de_leituras()`.
 
-### Decorator — regra genérica de chuva
+### Decorator - regra genérica de chuva
 
 | Ficha | Descrição |
 |---|---|
@@ -552,8 +552,8 @@ relacionados também podem precisar evoluir.
 
 As subclasses de `Medicao` oferecem `grandeza()` e podem ser usadas como medições em
 `SerieTemporal`. O código consumidor não precisa distinguir chuva, nível e vazão para
-armazenar ou ordenar as medições. As validações particulares — como chuva e vazão não
-negativas — tornam explícitas as condições específicas de cada subtipo.
+armazenar ou ordenar as medições. As validações particulares - como chuva e vazão não
+negativas - tornam explícitas as condições específicas de cada subtipo.
 
 Esse exemplo mostra a intenção de substituição, não uma prova formal de que toda
 subclasse futura será compatível. Novos subtipos devem preservar as operações e
@@ -566,7 +566,7 @@ estações, de medições, de alertas e de regras. Os serviços recebem apenas a
 usam. Isso evita que uma implementação de repositório tenha de conhecer a API externa
 da ANA.
 
-As portas ainda têm mais de uma operação quando elas pertencem ao mesmo papel — por
+As portas ainda têm mais de uma operação quando elas pertencem ao mesmo papel - por
 exemplo, buscar e listar são responsabilidades relacionadas de `EstacaoRepositorio`.
 O objetivo não é criar uma interface para cada método, mas evitar contratos grandes que
 obriguem implementações a oferecer capacidades sem relação entre si. Nas contas, o hash
@@ -585,7 +585,7 @@ portas”.
 
 ### Nomes, exceções e acoplamento
 
-Os nomes do domínio são em português e descrevem conceitos do problema — por exemplo,
+Os nomes do domínio são em português e descrevem conceitos do problema - por exemplo,
 `EstacaoRepositorio`, `Periodo` e `RegraCotaReferencia`. Métodos que executam ações usam
 verbos como `salvar_varias`, `buscar_medicoes` e `avaliar`.
 
@@ -684,8 +684,8 @@ com o comportamento e os requisitos da issue.
 ## Síntese
 
 O projeto usa contratos abstratos, composição e polimorfismo para separar domínio,
-serviços e infraestrutura. A herança aparece onde os objetos realmente variam — as
-medições e as regras de alerta — enquanto estações usam enum e composição porque seus dados e operações são
+serviços e infraestrutura. A herança aparece onde os objetos realmente variam - as
+medições e as regras de alerta - enquanto estações usam enum e composição porque seus dados e operações são
 majoritariamente comuns. As integrações mais recentes (leituras do Cemaden e regra
 genérica de chuva) entraram por composição sobre as portas existentes, sem mudar os
 casos de uso. Os padrões apresentados são identificados pelo papel que

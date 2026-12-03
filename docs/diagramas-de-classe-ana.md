@@ -1,4 +1,4 @@
-# HyBRo — Diagramas de classe (integração com a API da ANA)
+# HyBRo - Diagramas de classe (integração com a API da ANA)
 
 > **Proposta anterior à implementação**, mantida como registro do raciocínio. O código
 > seguiu a mesma arquitetura em camadas, mas nomes e classes mudaram (por exemplo, não
@@ -6,7 +6,7 @@
 > diagramas que correspondem ao código atual estão em [`uml/`](uml/README.md).
 
 Guia para a criação das classes e da arquitetura do backend. Os diagramas são
-uma **proposta** — o código atual ainda é só a estrutura inicial (`backend/app/main.py`).
+uma **proposta** - o código atual ainda é só a estrutura inicial (`backend/app/main.py`).
 
 Fonte: OpenAPI oficial do **Hidro Webservice** da ANA
 (`https://www.ana.gov.br/hidrowebservice`, versão `v1.0.3984.2`, consultada em 2026-11-11).
@@ -15,7 +15,7 @@ Fonte: OpenAPI oficial do **Hidro Webservice** da ANA
 
 | Grupo | Endpoint (`/EstacoesTelemetricas/...`) | Filtros principais | Limite por requisição |
 |---|---|---|---|
-| Autenticação | `OAUth/v1` | headers `Identificador`, `Senha` → token | — |
+| Autenticação | `OAUth/v1` | headers `Identificador`, `Senha` → token | - |
 | Inventário | `HidroInventarioEstacoes/v1` | código da estação **ou** código da bacia **ou** UF | ao menos 1 filtro |
 | Telemétricas | `HidroinfoanaSerieTelemetricaAdotada/v1`, `...Detalhada/v1` | código, `Tipo Filtro Data`, `Data de Busca`, `Range Intervalo de busca` | **30 dias** |
 | Convencionais | `HidroSerieChuva`, `HidroSerieCotas`, `HidroSerieVazao`, `HidroSerieCurvaDescarga`, `HidroSerieResumoDescarga`, `HidroSeriePerfilTransversal`, `HidroSerieQA`, `HidroSerieSedimentos`, `HidroSerieGranulometria` | código, `Tipo Filtro Data`, data inicial/final | **366 dias** |
@@ -81,7 +81,7 @@ backend/app/
   main.py
 ```
 
-## 2. Domínio — estações e geografia
+## 2. Domínio - estações e geografia
 
 Espelha o inventário e as tabelas de referência da ANA, mas com nomes e tipos próprios.
 
@@ -157,7 +157,7 @@ classDiagram
     Estacao "*" --> "1" Entidade : operadora
 ```
 
-## 3. Domínio — medições e séries temporais
+## 3. Domínio - medições e séries temporais
 
 As séries telemétricas (adotada) trazem chuva, nível e vazão na mesma linha; as convencionais
 vêm em endpoints separados. O domínio normaliza tudo em **uma medição por grandeza**.
@@ -236,7 +236,7 @@ classDiagram
 
 > `Periodo.dividir()` é reaproveitado pelo cliente ANA para respeitar os limites de 30/366 dias.
 
-## 4. Domínio — monitoramento e alertas
+## 4. Domínio - monitoramento e alertas
 
 A ANA **não** fornece cotas de alerta/inundação nem severidade: isso é regra do HyBRo,
 configurada por estação. As regras usam o padrão **Strategy**.
@@ -327,7 +327,7 @@ classDiagram
 Uma regra de subida rápida poderia ser adicionada no futuro usando
 `SerieTemporal.variacao()`, mas ainda não existe no código.
 
-## 5. Infra — cliente da API da ANA (adaptador)
+## 5. Infra - cliente da API da ANA (adaptador)
 
 ```mermaid
 classDiagram
@@ -471,7 +471,7 @@ Notas de implementação:
 - Converter `Data_Hora_Medicao` (horário local da fonte) para UTC no mapeador.
 - Credenciais (`Identificador`/`Senha`) vêm de variáveis de ambiente, nunca do código.
 
-## 6. Aplicação — portas, serviços e adaptadores
+## 6. Aplicação - portas, serviços e adaptadores
 
 ```mermaid
 classDiagram
@@ -687,7 +687,7 @@ sequenceDiagram
 
 - **Inserir ou atualizar (upsert) pela chave natural** `(codigo_estacao, grandeza, data_hora_utc, origem)`: a ANA reenvia
   dados quando são corrigidos; a coleta incremental por `DATA_ULTIMA_ATUALIZACAO` depende disso.
-- **Guardar o status/consistência da fonte** em `Medicao` — dados brutos telemétricos podem ser
+- **Guardar o status/consistência da fonte** em `Medicao` - dados brutos telemétricos podem ser
   revisados depois; alertas devem saber se se basearam em dado bruto.
 - **O agendador não sincroniza o inventário a cada ciclo.** Sem filtro de UF,
   `SincronizarEstacoes` baixaria o inventário de todas as UFs da ANA a cada ciclo; é pelo

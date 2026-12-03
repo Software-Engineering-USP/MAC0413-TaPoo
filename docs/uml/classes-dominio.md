@@ -1,4 +1,4 @@
-# Diagrama de classes — domínio (`backend/app/dominio`)
+# Diagrama de classes - domínio (`backend/app/dominio`)
 
 O domínio não importa nada das outras camadas. Ele concentra as entidades, os objetos
 de valor imutáveis (`@dataclass(frozen=True)`), os enums e as regras de alerta.
@@ -71,7 +71,7 @@ classDiagram
     SituacaoMunicipio o-- "1..*" SituacaoEstacao
 ```
 
-`Estacao` usa o enum `TipoEstacao` em vez de subclasses — a justificativa está em
+`Estacao` usa o enum `TipoEstacao` em vez de subclasses - a justificativa está em
 [`../decisoes.md`](../decisoes.md) e em [`../relatorio-poo.md`](../relatorio-poo.md).
 `Municipio` compara pelo nome normalizado (sem acento e maiúsculas) e pela UF.
 `provedor_leituras` diz quem publica as leituras da estação (decisão 10): a
