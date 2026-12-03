@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useOutletContext, useParams } from "react-router";
 import {
   obterEstacao,
@@ -26,90 +26,292 @@ const severityClasses = {
 
 function formatDate(value) {
   if (!value) return "Horário indisponível";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Horário indisponível";
   return new Intl.DateTimeFormat("pt-BR", {
     dateStyle: "short",
     timeStyle: "short",
-  }).format(new Date(value));
+    timeZone: "America/Sao_Paulo",
+  }).format(date);
+}
+
+function formatChartDateTime(value) {
+  if (!value) return "Horário indisponível";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Horário indisponível";
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "America/Sao_Paulo",
+  }).format(date);
 }
 
 function formatValue(value, unit) {
   return `${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(value)} ${unit}`;
 }
 
+function useChartWidth(enabled) {
+  const chartWrapRef = useRef(null);
+  const [chartWidth, setChartWidth] = useState(480);
+  useLayoutEffect(() => {
+    if (!enabled) return undefined;
+    const element = chartWrapRef.current;
+    if (!element) return undefined;
+
+    const measure = (entry) => {
+      const measuredWidth = entry?.contentRect?.width;
+      const width = Math.round(
+        measuredWidth || element.getBoundingClientRect().width,
+      );
+      if (width > 0) setChartWidth(width);
+    };
+    measure();
+
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", measure);
+      return () => window.removeEventListener("resize", measure);
+    }
+
+    const observer = new ResizeObserver(([entry]) => measure(entry));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [enabled]);
+  return [chartWrapRef, chartWidth];
+}
+
+function orderMeasurements(measurements) {
+  const points = [...measurements];
+  const allDatesValid = points.every((item) =>
+    Number.isFinite(Date.parse(item.data_hora_utc)),
+  );
+  if (allDatesValid) {
+    points.sort(
+      (left, right) =>
+        Date.parse(left.data_hora_utc) - Date.parse(right.data_hora_utc),
+    );
+  }
+  return { points, allDatesValid };
+}
+
+function createChartBounds(chartWidth) {
+  return {
+    left: 82,
+    right: Math.max(chartWidth - 12, 83),
+    top: 16,
+    bottom: 130,
+  };
+}
+
+function createXAxisPosition(item, index, points, chart, timeRange) {
+  if (points.length === 1) return (chart.left + chart.right) / 2;
+  const proportion = timeRange.valid
+    ? (Date.parse(item.data_hora_utc) - timeRange.start) /
+      (timeRange.end - timeRange.start)
+    : index / (points.length - 1);
+  return chart.left + proportion * (chart.right - chart.left);
+}
+
+function createYAxisPosition(value, minimum, span, chart) {
+  return chart.bottom - ((value - minimum) / span) * (chart.bottom - chart.top);
+}
+
+function createChartScale(points, allDatesValid, chart, limite) {
+  const values = points.map((item) => item.valor);
+  const thresholdValues = [
+    limite?.atencao,
+    limite?.alerta,
+    limite?.emergencia,
+  ].filter((value) => value != null);
+  const maximum = Math.max(...values, ...thresholdValues, 0);
+  const minimum = Math.min(...values, 0);
+  const span = Math.max(maximum - minimum, 1);
+  const timestamps = points.map((item) => Date.parse(item.data_hora_utc));
+  const timeRange = {
+    start: timestamps[0],
+    end: timestamps.at(-1),
+    valid: allDatesValid && timestamps.at(-1) > timestamps[0],
+  };
+  const xFor = (item, index) =>
+    createXAxisPosition(item, index, points, chart, timeRange);
+  const yFor = (value) => createYAxisPosition(value, minimum, span, chart);
+  const coordinates = points.map(
+    (item, index) => `${xFor(item, index)},${yFor(item.valor)}`,
+  );
+  return {
+    timestamps,
+    timeRange,
+    xFor,
+    yFor,
+    coordinates,
+    valueTicks: [minimum, minimum + span / 2, minimum + span],
+  };
+}
+
+function selectTimeTickIndices(points, timestamps, timeRange, chart, xFor) {
+  const lastIndex = points.length - 1;
+  const endpoints = [...new Set([0, lastIndex])];
+  if (chart.right - chart.left < 160) return [lastIndex];
+  if (points.length <= 2) return endpoints;
+  const midpoint = timeRange.valid
+    ? timeRange.start + (timeRange.end - timeRange.start) / 2
+    : lastIndex / 2;
+  let middleIndex = -1;
+  let closestDistance = Number.POSITIVE_INFINITY;
+  for (let index = 1; index < lastIndex; index += 1) {
+    const position = timeRange.valid ? timestamps[index] : index;
+    const distance = Math.abs(position - midpoint);
+    if (distance < closestDistance) {
+      closestDistance = distance;
+      middleIndex = index;
+    }
+  }
+  const middleX = xFor(points[middleIndex], middleIndex);
+  if (middleX - chart.left < 100 || chart.right - middleX < 100) {
+    return endpoints;
+  }
+  return [0, middleIndex, lastIndex];
+}
+
+function describeChartTime(allDatesValid, timeRange) {
+  if (!allDatesValid) {
+    return "Leituras com data inválida são mostradas na ordem recebida, sem horário no eixo.";
+  }
+  if (!timeRange.valid) {
+    return "Horários no fuso de Brasília; não há intervalo válido para comparar as medições.";
+  }
+  return "Horários no fuso de Brasília; os intervalos entre leituras são proporcionais ao tempo decorrido.";
+}
+
+function createThresholdLines(limite, yFor) {
+  if (!limite) return [];
+  return (
+    [
+      ["Atenção", limite.atencao, "attention"],
+      ["Alerta", limite.alerta, "alert"],
+      ["Emergência", limite.emergencia, "emergency"],
+    ]
+      // Sem cota de inundação publicada, o limite de emergência vem null.
+      .filter(([, value]) => value != null)
+      .map(([label, value, level]) => ({
+        label,
+        level,
+        y: yFor(value),
+      }))
+  );
+}
+
+function timeLabelAnchor(index, lastIndex) {
+  if (lastIndex === 0) return "middle";
+  if (index === 0) return "start";
+  if (index === lastIndex) return "end";
+  return "middle";
+}
+
 function MeasurementChart({ serie, limite }) {
-  const points = serie.medicoes;
+  const { points, allDatesValid } = orderMeasurements(serie.medicoes);
+  const [chartWrapRef, chartWidth] = useChartWidth(points.length > 0);
   if (!points.length) {
     return (
       <p className="station-detail-empty">Não há medições neste período.</p>
     );
   }
 
-  const values = points.map((item) => item.valor);
-  const valoresLimite = [
-    limite?.atencao,
-    limite?.alerta,
-    limite?.emergencia,
-  ].filter((value) => value != null);
-  const maximum = Math.max(...values, ...valoresLimite, 0);
-  const minimum = Math.min(...values, 0);
-  const span = Math.max(maximum - minimum, 1);
-  const coordinates = points.map((item, index) => {
-    const x = points.length === 1 ? 50 : (index / (points.length - 1)) * 100;
-    const y = 90 - ((item.valor - minimum) / span) * 80;
-    return `${x},${y}`;
-  });
-  const thresholdLines = limite
-    ? [
-        ["Atenção", limite.atencao, "attention"],
-        ["Alerta", limite.alerta, "alert"],
-        ["Emergência", limite.emergencia, "emergency"],
-      ]
-        // Sem cota de inundação publicada, o limite de emergência vem null.
-        .filter(([, value]) => value != null)
-        .map(([label, value, level]) => ({
-          label,
-          level,
-          y: 90 - ((value - minimum) / span) * 80,
-        }))
-    : [];
+  const chart = createChartBounds(chartWidth);
+  const scale = createChartScale(points, allDatesValid, chart, limite);
+  const timeTickIndices = selectTimeTickIndices(
+    points,
+    scale.timestamps,
+    scale.timeRange,
+    chart,
+    scale.xFor,
+  );
+  const timeNote = describeChartTime(allDatesValid, scale.timeRange);
+  const thresholdLines = createThresholdLines(limite, scale.yFor);
   const latest = points.at(-1);
 
   return (
     <>
       <div
+        ref={chartWrapRef}
         className="station-chart-wrap"
         role="img"
-        aria-label={`Gráfico de ${serie.grandeza_rotulo}`}
+        aria-label={`Gráfico de ${serie.grandeza_rotulo}. ${timeNote} Eixo vertical: valores em ${serie.unidade}.`}
       >
         <svg
-          viewBox="0 0 100 100"
-          preserveAspectRatio="none"
+          viewBox={`0 0 ${chartWidth} 170`}
+          preserveAspectRatio="xMinYMin meet"
           aria-hidden="true"
         >
-          {[25, 50, 75].map((y) => (
-            <line
-              key={y}
-              x1="0"
-              x2="100"
-              y1={y}
-              y2={y}
-              className="station-chart-grid"
-            />
-          ))}
+          {scale.valueTicks.map((value) => {
+            const y = scale.yFor(value);
+            return (
+              <g key={value}>
+                <line
+                  x1={chart.left}
+                  x2={chart.right}
+                  y1={y}
+                  y2={y}
+                  className="station-chart-grid"
+                />
+                <text
+                  x={chart.left - 7}
+                  y={y + 4}
+                  textAnchor="end"
+                  className="station-chart-axis-label"
+                >
+                  {new Intl.NumberFormat("pt-BR", {
+                    maximumFractionDigits: 2,
+                  }).format(value)}
+                </text>
+              </g>
+            );
+          })}
+          <text
+            x="13"
+            y={(chart.top + chart.bottom) / 2}
+            textAnchor="middle"
+            transform={`rotate(-90 13 ${(chart.top + chart.bottom) / 2})`}
+            className="station-chart-axis-label"
+          >
+            {serie.unidade}
+          </text>
           {thresholdLines.map((line) => (
             <line
               key={line.label}
-              x1="0"
-              x2="100"
+              x1={chart.left}
+              x2={chart.right}
               y1={line.y}
               y2={line.y}
               className={`station-chart-threshold station-chart-threshold-${line.level}`}
             />
           ))}
+          <line
+            x1={chart.left}
+            x2={chart.right}
+            y1={chart.bottom}
+            y2={chart.bottom}
+            className="station-chart-axis"
+          />
           <polyline
-            points={coordinates.join(" ")}
+            points={scale.coordinates.join(" ")}
             className="station-chart-line"
           />
+          {timeTickIndices.map((index) => {
+            const item = points[index];
+            return (
+              <text
+                key={`${item.data_hora_utc}-${index}`}
+                x={scale.xFor(item, index)}
+                y={chart.bottom + 23}
+                textAnchor={timeLabelAnchor(index, points.length - 1)}
+                className="station-chart-axis-label"
+              >
+                {formatChartDateTime(item.data_hora_utc)}
+              </text>
+            );
+          })}
         </svg>
       </div>
       <div className="station-chart-caption">
@@ -134,10 +336,7 @@ function MeasurementChart({ serie, limite }) {
           ))}
         </div>
       )}
-      <p className="station-detail-muted">
-        Os pontos são espaçados igualmente; intervalos sem leitura não aparecem
-        no eixo do tempo.
-      </p>
+      <p className="station-detail-muted">{timeNote}</p>
       {latest.atualizado_na_fonte_em && (
         <p className="station-detail-muted">
           Atualização informada pela fonte:{" "}
@@ -416,7 +615,9 @@ export default function StationDetailRoute() {
   }
   if (!station) return null;
 
-  const latest = serie?.medicoes?.at(-1);
+  const latest = serie?.medicoes
+    ? orderMeasurements(serie.medicoes).points.at(-1)
+    : null;
   const typeLabel = stationTypeLabel(station);
   const sourceLabel = dataOriginLabel(metadados);
   const integradas = leiturasIntegradas(station);
