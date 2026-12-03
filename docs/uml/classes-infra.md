@@ -1,4 +1,4 @@
-# Diagrama de classes — infraestrutura (`backend/app/infra`)
+# Diagrama de classes - infraestrutura (`backend/app/infra`)
 
 A infraestrutura implementa as portas da camada de aplicação (Adapter e Repository).
 Trocar uma implementação não exige mudar domínio nem casos de uso.

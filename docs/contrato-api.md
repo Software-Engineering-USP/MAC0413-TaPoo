@@ -384,7 +384,7 @@ Exemplo: `GET /estacoes/90000004/chuva-mensal`. Chuva do mês corrente comparada
     "latitude": -22.41722221,
     "longitude": -42.97222221,
     "distancia_km": 23.7,
-    "fonte": "INMET — Normais Climatológicas 1991–2020"
+    "fonte": "INMET - Normais Climatológicas 1991–2020"
   }
 }
 ```

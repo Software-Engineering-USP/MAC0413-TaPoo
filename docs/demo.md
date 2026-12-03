@@ -1,7 +1,7 @@
 # Roteiro de demonstração
 
-Este roteiro mostra o fluxo principal do HyBRo — **cidade com chuva intensa → situação
-crítica → explicação → dados do rio** — com resultado garantido, usando a fonte
+Este roteiro mostra o fluxo principal do HyBRo - **cidade com chuva intensa → situação
+crítica → explicação → dados do rio** - com resultado garantido, usando a fonte
 simulada (issue #136). Ele não depende das credenciais nem da disponibilidade da ANA.
 
 ## Preparação
@@ -47,9 +47,9 @@ resultado abaixo se repete a cada execução:
 |---|---|---|---|---|
 | 90000004 | Petrópolis (RJ), pluviométrica | 4 mm/h nas últimas 24 h = 96 mm | **EMERGENCIA** | "Chuva acumulada de 96.0 mm em 24 h (limite de emergência: 80.0 mm)" |
 | 90000001 | Rio Tietê – São Paulo (SP), fluviométrica | rio sobe 4 cm/h até 440 cm | **ALERTA** | "Rio acima da cota de alerta (440 cm, limite 400 cm)" |
-| 90000002 | Campinas (SP) | chuva fraca | NORMAL | — |
-| 90000003 | Rio das Velhas – Belo Horizonte (MG) | rio estável perto de 150 cm | NORMAL | — |
-| 90000005 | Ouro Preto (MG), convencional | não telemétrica | NORMAL | — |
+| 90000002 | Campinas (SP) | chuva fraca | NORMAL | - |
+| 90000003 | Rio das Velhas – Belo Horizonte (MG) | rio estável perto de 150 cm | NORMAL | - |
+| 90000005 | Ouro Preto (MG), convencional | não telemétrica | NORMAL | - |
 
 As outras 15 estações (`90000006` a `90000020`, em SP, RJ, MG, RS, SC, PE, BA, AM e PR)
 espalham o mapa e cobrem todas as faixas de severidade. No RJ, Petrópolis é a única em

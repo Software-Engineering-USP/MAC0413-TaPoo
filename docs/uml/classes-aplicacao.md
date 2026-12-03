@@ -1,4 +1,4 @@
-# Diagrama de classes — aplicação (`backend/app/aplicacao`)
+# Diagrama de classes - aplicação (`backend/app/aplicacao`)
 
 A camada de aplicação define as **portas** (classes abstratas em `portas.py`) e os
 **casos de uso**, que só conhecem as portas. Quem escolhe a implementação concreta de

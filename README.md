@@ -1,4 +1,4 @@
-# HyBRo — monitoramento de risco de inundação com dados hidrológicos públicos
+# HyBRo - monitoramento de risco de inundação com dados hidrológicos públicos
 
 O HyBRo é uma aplicação web que mostra, num mapa, se os rios e a chuva perto de um lugar
 estão num nível que pede atenção. Ele lê nível do rio, vazão e chuva das estações da
@@ -21,25 +21,25 @@ renda:
 
 - **8,3 milhões de pessoas** viviam em áreas de risco de enchentes e deslizamentos em
   2010, em 872 municípios; cerca de 1,7 milhão delas (20,3 %) em *aglomerados
-  subnormais*. Em Salvador, 45 % da população vivia nessas áreas. — IBGE e Cemaden,
+  subnormais*. Em Salvador, 45 % da população vivia nessas áreas. - IBGE e Cemaden,
   *População em Áreas de Risco no Brasil* (2018), com base no Censo de 2010.
   [IBGE](https://www.ibge.gov.br/geociencias/informacoes-ambientais/estudos-ambientais/21538-populacao-em-areas-de-risco-no-brasil.html),
   [Agência IBGE](https://agenciadenoticias.ibge.gov.br/agencia-sala-de-imprensa/21565-em-2010-brasil-tinha-8-3-milhoes-de-pessoas-morando-em-areas-com-risco-de-desastres-naturais.html)
 - **3.620 alertas de desastre** foram emitidos pelo Cemaden em 2024, recorde desde o
   início da operação do centro, em 2011; cerca de 47 % trataram de riscos hidrológicos
   (enchentes, enxurradas, inundações). Mais de 1.600 ocorrências de desastre foram
-  registradas naquele ano. —
+  registradas naquele ano. -
   [Agência Gov / MCTI, jan. 2025](https://agenciagov.ebc.com.br/noticias/202501/cemaden-registra-recorde-de-alertas-e-mais-de-1-6-mil-ocorrencias-de-desastre-no-brasil-em-2024)
 - **R$ 785,4 bilhões** em prejuízos aos municípios brasileiros foram causados por
   desastres entre 2013 e 2025, segundo levantamento da Confederação Nacional de
   Municípios (CNM) divulgado em maio de 2026; nesse período, 95,1 % dos municípios foram
   atingidos ao menos uma vez e houve 22,8 mil decretos de emergência ou calamidade por
-  chuvas. —
+  chuvas. -
   [estudo da CNM](https://cnm.org.br/biblioteca/exibe/16553), conforme
   [Brasil 61](https://brasil61.com/n/desastres-climaticos-causaram-r-785-4-bilhoes-em-prejuizos-no-brasil-desde-2013-bras2616443)
 - Os dados para acompanhar esses eventos são públicos: a ANA opera diretamente cerca de
   **4.800 estações pluviométricas e fluviométricas** (de aproximadamente 23.000 da rede
-  hidrometeorológica nacional) —
+  hidrometeorológica nacional) -
   [metadados ANA / SNIRH](https://metadados.snirh.gov.br/geonetwork/srv/api/records/f85dbf06-a869-414c-afc5-bb01869e9156).
   Mas eles ficam espalhados em portais técnicos, em unidades brutas e sem contexto.
 

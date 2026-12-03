@@ -8,11 +8,11 @@ as alternativas avaliadas e não adotadas estão no fim.
 
 | Necessidade | Fonte escolhida | Implementação | Situação |
 |---|---|---|---|
-| Inventário de estações e dados fluviais (nível, vazão) | ANA — Hidro Webservice, séries telemétricas adotadas | `infra/fontes/ana.py` (`FonteAna`) | Em uso quando há credenciais |
-| Chuva observada (estações da ANA) | ANA — mesmas séries telemétricas (campo de chuva) | `FonteAna` | Em uso |
-| Chuva observada (estações operadas pelo Cemaden) | Cemaden — Plataforma de Entrega de Dados (PED) | `infra/fontes/cemaden.py` (`FonteCemaden`) | Em uso com `CEMADEN_EMAIL`/`CEMADEN_SENHA` e inventário real |
-| Previsão de chuva | Open-Meteo — Forecast API, precipitação horária, 7 dias | `infra/fontes/openmeteo.py` (`FonteOpenMeteo`) | Em uso pela regra `RegraChuvaPrevisao` |
-| Referência climatológica de chuva | INMET — Normais Climatológicas 1991–2020 | `infra/normais/inmet.py` + JSON versionado | Em uso pela rota `/chuva-mensal` e pela regra genérica de chuva (`RegraChuvaPeloClima`) |
+| Inventário de estações e dados fluviais (nível, vazão) | ANA - Hidro Webservice, séries telemétricas adotadas | `infra/fontes/ana.py` (`FonteAna`) | Em uso quando há credenciais |
+| Chuva observada (estações da ANA) | ANA - mesmas séries telemétricas (campo de chuva) | `FonteAna` | Em uso |
+| Chuva observada (estações operadas pelo Cemaden) | Cemaden - Plataforma de Entrega de Dados (PED) | `infra/fontes/cemaden.py` (`FonteCemaden`) | Em uso com `CEMADEN_EMAIL`/`CEMADEN_SENHA` e inventário real |
+| Previsão de chuva | Open-Meteo - Forecast API, precipitação horária, 7 dias | `infra/fontes/openmeteo.py` (`FonteOpenMeteo`) | Em uso pela regra `RegraChuvaPrevisao` |
+| Referência climatológica de chuva | INMET - Normais Climatológicas 1991–2020 | `infra/normais/inmet.py` + JSON versionado | Em uso pela rota `/chuva-mensal` e pela regra genérica de chuva (`RegraChuvaPeloClima`) |
 | Dados de demonstração e execução offline | Fonte simulada própria (`cenario-demo.json`) | `infra/fontes/simulada.py` (`FonteSimulada`; alias `FonteFake` em `fake.py`) | Em uso sem credenciais ou com `FONTE=simulada` |
 | Mapa base | OpenStreetMap (tiles) | `frontend/src/components/MapView.jsx` | Em uso no frontend |
 
@@ -33,7 +33,7 @@ que declara (a ANA só `ANA`; a simulada, todos), e o Cemaden ganha a `FonteCema
 há credenciais e o inventário é real. Estação de um provedor sem fonte registrada
 responde "leituras ainda não integradas" (HTTP 409), em vez de uma série vazia.
 
-## ANA — Hidro Webservice
+## ANA - Hidro Webservice
 
 - **O que é:** serviço da Agência Nacional de Águas e Saneamento Básico com o inventário
   e as séries da Rede Hidrometeorológica Nacional.
@@ -145,7 +145,7 @@ Nas 799 estações do Cemaden que a ANA lista em SP, AL e PE:
 **Termos de uso.** O manual não traz termos de uso nem exigência de atribuição. Isso
 precisa ser confirmado com o Cemaden.
 
-## Open-Meteo — previsão de chuva
+## Open-Meteo - previsão de chuva
 
 - **Endereço:** `https://api.open-meteo.com/v1/forecast?latitude=…&longitude=…&hourly=precipitation&timezone=GMT&forecast_days=7`.
 - **Acesso:** sem cadastro nem chave para uso não comercial.
@@ -158,7 +158,7 @@ precisa ser confirmado com o Cemaden.
   registrada no log e a avaliação continua com as demais regras.
 - **Testes:** `backend/tests/infra/test_fonte_openmeteo.py`, com resposta simulada.
 
-## INMET — Normais Climatológicas 1991–2020
+## INMET - Normais Climatológicas 1991–2020
 
 - **Origem:** planilhas oficiais em <https://portal.inmet.gov.br/normais>
   (`Normal-Climatologica-PREC.xlsx` e `Normal-Climatologica-ESTAÇÕES.xlsx`).

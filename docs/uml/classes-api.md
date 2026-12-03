@@ -1,4 +1,4 @@
-# Diagrama de classes — API (`backend/app/api` e `backend/app/main.py`)
+# Diagrama de classes - API (`backend/app/api` e `backend/app/main.py`)
 
 A camada de API é fina: as rotas recebem os casos de uso por injeção de dependência
 (`Depends`), chamam um método e convertem o resultado em um esquema Pydantic. Ela é a
@@ -91,7 +91,7 @@ pelo clima local; com a fonte simulada, recebem as regras do cenário sem mudan�
 
 | Módulo | Rotas | Casos de uso usados |
 |---|---|---|
-| `main.py` | `GET /health`, `GET /metadados` | — |
+| `main.py` | `GET /health`, `GET /metadados` | - |
 | `routers/estacoes.py` | `GET /estacoes`, `/estacoes/proximas`, `/estacoes/{codigo}`, `/medicoes`, `/chuva-mensal`, `/limites`, `/alertas` | `ConsultarDados`, `SincronizarEstacoes`, `ColetarMedicoes`, `CompararChuvaComNormal` |
 | `routers/alertas.py` | `GET /alertas?uf=` | `ConsultarDados` |
 | `routers/municipios.py` | `GET /municipios/{uf}/{nome}/situacao` | `ConsultarDados` |
