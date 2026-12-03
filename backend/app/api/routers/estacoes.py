@@ -44,7 +44,7 @@ def listar_estacoes(
     # Busca sem UF fica nas estações já conhecidas: na ANA, sincronizar sem UF baixaria
     # o inventário do país inteiro a cada tecla digitada no front.
     if q is None or uf is not None:
-        sincronizar.executar(filtro)
+        sincronizar.executar(FiltroEstacoes(uf=uf))
     return [EstacaoOut.de(e) for e in consulta.listar_estacoes(filtro)]
 
 

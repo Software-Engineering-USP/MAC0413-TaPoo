@@ -261,6 +261,33 @@ def test_listagens_simultaneas_baixam_cada_uf_uma_vez(monkeypatch) -> None:
     assert sorted(chamadas) == sorted(ana._UFS)
 
 
+def test_listagem_nacional_limita_consultas_simultaneas(monkeypatch) -> None:
+    from threading import Lock
+
+    fonte = FonteAna("id", "senha")
+    em_andamento = 0
+    pico = 0
+    trava = Lock()
+
+    def carregar(uf):
+        nonlocal em_andamento, pico
+        with trava:
+            em_andamento += 1
+            pico = max(pico, em_andamento)
+        try:
+            return []
+        finally:
+            with trava:
+                em_andamento -= 1
+
+    monkeypatch.setattr(fonte, "_obter_token", lambda: "token")
+    monkeypatch.setattr(fonte, "_carregar_estacoes_uf", carregar)
+
+    fonte.listar_estacoes(FiltroEstacoes())
+
+    assert 1 <= pico <= ana._MAX_CONSULTAS_SIMULTANEAS
+
+
 def test_listagem_nacional_falha_se_todas_as_ufs_falharem(monkeypatch) -> None:
     fonte = FonteAna("id", "senha")
 

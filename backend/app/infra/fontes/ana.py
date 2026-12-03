@@ -154,7 +154,9 @@ class FonteAna(FonteDadosHidrologicos):
             if pendentes:
                 # Autentica antes da concorrência para que todos os pedidos reutilizem o token.
                 self._obter_token()
-                with ThreadPoolExecutor(max_workers=len(pendentes)) as executor:
+                with ThreadPoolExecutor(
+                    max_workers=min(len(pendentes), _MAX_CONSULTAS_SIMULTANEAS)
+                ) as executor:
                     tarefas = {
                         executor.submit(self._carregar_estacoes_uf, uf): uf for uf in pendentes
                     }
