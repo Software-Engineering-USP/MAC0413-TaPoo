@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useOutletContext, useParams } from "react-router";
 import {
   obterEstacao,
@@ -31,6 +31,7 @@ function formatDate(value) {
   return new Intl.DateTimeFormat("pt-BR", {
     dateStyle: "short",
     timeStyle: "short",
+    timeZone: "America/Sao_Paulo",
   }).format(date);
 }
 
@@ -51,20 +52,32 @@ function formatValue(value, unit) {
   return `${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(value)} ${unit}`;
 }
 
-function useChartWidth() {
+function useChartWidth(enabled) {
   const chartWrapRef = useRef(null);
   const [chartWidth, setChartWidth] = useState(480);
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (!enabled) return undefined;
     const element = chartWrapRef.current;
-    if (!element || typeof ResizeObserver === "undefined") return undefined;
+    if (!element) return undefined;
 
-    const observer = new ResizeObserver(([entry]) => {
-      const width = Math.round(entry.contentRect.width);
+    const measure = (entry) => {
+      const measuredWidth = entry?.contentRect?.width;
+      const width = Math.round(
+        measuredWidth || element.getBoundingClientRect().width,
+      );
       if (width > 0) setChartWidth(width);
-    });
+    };
+    measure();
+
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", measure);
+      return () => window.removeEventListener("resize", measure);
+    }
+
+    const observer = new ResizeObserver(([entry]) => measure(entry));
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [enabled]);
   return [chartWrapRef, chartWidth];
 }
 
@@ -139,6 +152,7 @@ function createChartScale(points, allDatesValid, chart, limite) {
 function selectTimeTickIndices(points, timestamps, timeRange, chart, xFor) {
   const lastIndex = points.length - 1;
   const endpoints = [...new Set([0, lastIndex])];
+  if (chart.right - chart.left < 160) return [lastIndex];
   if (points.length <= 2) return endpoints;
   const midpoint = timeRange.valid
     ? timeRange.start + (timeRange.end - timeRange.start) / 2
@@ -196,8 +210,8 @@ function timeLabelAnchor(index, lastIndex) {
 }
 
 function MeasurementChart({ serie, limite }) {
-  const [chartWrapRef, chartWidth] = useChartWidth();
   const { points, allDatesValid } = orderMeasurements(serie.medicoes);
+  const [chartWrapRef, chartWidth] = useChartWidth(points.length > 0);
   if (!points.length) {
     return (
       <p className="station-detail-empty">Não há medições neste período.</p>
@@ -223,11 +237,11 @@ function MeasurementChart({ serie, limite }) {
         ref={chartWrapRef}
         className="station-chart-wrap"
         role="img"
-        aria-label={`Gráfico de ${serie.grandeza_rotulo}, valores em ${serie.unidade}. Eixo horizontal: data e hora de Brasília. Eixo vertical: valor em ${serie.unidade}.`}
+        aria-label={`Gráfico de ${serie.grandeza_rotulo}. ${timeNote} Eixo vertical: valores em ${serie.unidade}.`}
       >
         <svg
           viewBox={`0 0 ${chartWidth} 170`}
-          preserveAspectRatio="none"
+          preserveAspectRatio="xMinYMin meet"
           aria-hidden="true"
         >
           {scale.valueTicks.map((value) => {
@@ -601,7 +615,9 @@ export default function StationDetailRoute() {
   }
   if (!station) return null;
 
-  const latest = serie?.medicoes?.at(-1);
+  const latest = serie?.medicoes
+    ? orderMeasurements(serie.medicoes).points.at(-1)
+    : null;
   const typeLabel = stationTypeLabel(station);
   const sourceLabel = dataOriginLabel(metadados);
   const integradas = leiturasIntegradas(station);

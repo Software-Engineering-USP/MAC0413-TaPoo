@@ -40,9 +40,26 @@ function setup() {
   return render(<StationDetailRoute />);
 }
 
+function stubResizeObserverWidth(width) {
+  class ResizeObserverFake {
+    constructor(callback) {
+      this.callback = callback;
+    }
+
+    observe() {
+      this.callback([{ contentRect: { width } }]);
+    }
+
+    disconnect() {}
+  }
+  vi.stubGlobal("ResizeObserver", ResizeObserverFake);
+}
+
 describe("StationDetailRoute", () => {
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
   });
 
   beforeEach(() => {
@@ -237,7 +254,14 @@ describe("StationDetailRoute", () => {
 
     setup();
 
-    await screen.findByRole("img", { name: /Gráfico de Nível/ });
+    const chart = await screen.findByRole("img", { name: /Gráfico de Nível/ });
+    expect(chart).toHaveAttribute(
+      "aria-label",
+      expect.stringContaining("Leituras com data inválida"),
+    );
+    expect(chart.getAttribute("aria-label")).not.toContain(
+      "data e hora de Brasília",
+    );
     expect(
       document.querySelector(".station-chart-caption strong"),
     ).toHaveTextContent("500 cm");
@@ -280,18 +304,7 @@ describe("StationDetailRoute", () => {
   });
 
   it("ajusta o viewBox à largura medida do gráfico", async () => {
-    class ResizeObserverFake {
-      constructor(callback) {
-        this.callback = callback;
-      }
-
-      observe() {
-        this.callback([{ contentRect: { width: 900 } }]);
-      }
-
-      disconnect() {}
-    }
-    vi.stubGlobal("ResizeObserver", ResizeObserverFake);
+    stubResizeObserverWidth(900);
 
     setup();
 
@@ -300,6 +313,89 @@ describe("StationDetailRoute", () => {
         "viewBox",
         "0 0 900 170",
       ),
+    );
+  });
+
+  it("usa a mesma leitura mais recente ordenada no cabeçalho e no gráfico", async () => {
+    vi.stubEnv("TZ", "UTC");
+    api.listarMedicoesEstacao.mockResolvedValueOnce({
+      grandeza_rotulo: "Nível",
+      unidade: "cm",
+      medicoes: [
+        {
+          valor: 30,
+          data_hora_utc: "2026-01-01T12:00:00Z",
+          atualizado_na_fonte_em: "2026-01-01T12:05:00Z",
+        },
+        {
+          valor: 10,
+          data_hora_utc: "2026-01-01T00:00:00Z",
+          atualizado_na_fonte_em: "2026-01-01T00:05:00Z",
+        },
+      ],
+    });
+
+    setup();
+
+    await screen.findByRole("img", { name: /Gráfico de Nível/ });
+    expect(document.querySelector(".station-chart-caption")).toHaveTextContent(
+      "30 cm",
+    );
+    expect(document.querySelector(".station-chart-caption")).toHaveTextContent(
+      "01/01/2026, 09:00",
+    );
+    expect(document.querySelector(".station-detail-source")).toHaveTextContent(
+      "01/01/2026, 09:05",
+    );
+    expect(
+      document.querySelector(".station-detail-source"),
+    ).not.toHaveTextContent("01/01/2026, 00:05");
+  });
+
+  it("mostra só o horário mais recente quando o gráfico é estreito", async () => {
+    stubResizeObserverWidth(200);
+
+    setup();
+
+    await waitFor(() =>
+      expect(document.querySelector(".station-chart-wrap svg")).toHaveAttribute(
+        "viewBox",
+        "0 0 200 170",
+      ),
+    );
+    const timeLabels = Array.from(
+      document.querySelectorAll(".station-chart-wrap svg text"),
+      (label) => label.textContent,
+    ).filter((label) => /\d{2}\/\d{2}, \d{2}:\d{2}/.test(label));
+
+    expect(timeLabels).toHaveLength(1);
+    expect(timeLabels[0]).toBe("01/01, 08:00");
+  });
+
+  it("mede a largura antes de pintar mesmo sem ResizeObserver", async () => {
+    vi.stubGlobal("ResizeObserver", undefined);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      width: 320,
+      height: 170,
+      top: 0,
+      right: 320,
+      bottom: 170,
+      left: 0,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    setup();
+
+    const chart = await screen.findByRole("img", { name: /Gráfico de Nível/ });
+    expect(chart.querySelector("svg")).toHaveAttribute(
+      "viewBox",
+      "0 0 320 170",
+    );
+    expect(chart.querySelector("svg")).toHaveAttribute(
+      "preserveAspectRatio",
+      "xMinYMin meet",
     );
   });
 });
