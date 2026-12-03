@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import StationDetailRoute from "./StationDetailRoute";
 
 const { useParams, useOutletContext } = vi.hoisted(() => ({
@@ -41,6 +41,10 @@ function setup() {
 }
 
 describe("StationDetailRoute", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     useParams.mockReturnValue({ codigo: "123" });
@@ -106,6 +110,7 @@ describe("StationDetailRoute", () => {
     await waitFor(() => expect(api.listarMedicoesEstacao).toHaveBeenCalled());
     expect(document.querySelector(".station-chart-wrap")).toBeInTheDocument();
     expect(screen.getByText("420 cm")).toBeInTheDocument();
+    expect(screen.getByText("cm")).toBeInTheDocument();
     expect(screen.getByText("Cotas do rio")).toBeInTheDocument();
     expect(
       screen.getByText(/A ANA fornece medições, não estas cotas/),
@@ -218,5 +223,83 @@ describe("StationDetailRoute", () => {
     ).not.toBeInTheDocument();
     expect(api.listarMedicoesEstacao).not.toHaveBeenCalled();
     expect(screen.queryByText("Período")).not.toBeInTheDocument();
+  });
+
+  it("mantém a ordem recebida e mostra horário indisponível para datas inválidas", async () => {
+    api.listarMedicoesEstacao.mockResolvedValueOnce({
+      grandeza_rotulo: "Nível",
+      unidade: "cm",
+      medicoes: [
+        { valor: 310, data_hora_utc: "2026-01-01T10:00:00Z" },
+        { valor: 500, data_hora_utc: "data-invalida" },
+      ],
+    });
+
+    setup();
+
+    await screen.findByRole("img", { name: /Gráfico de Nível/ });
+    expect(
+      document.querySelector(".station-chart-caption strong"),
+    ).toHaveTextContent("500 cm");
+    const axisLabels = Array.from(
+      document.querySelectorAll(".station-chart-wrap svg text"),
+      (label) => label.textContent,
+    );
+    expect(axisLabels).toContain("Horário indisponível");
+    expect(screen.getAllByText("Horário indisponível").length).toBeGreaterThan(
+      0,
+    );
+    expect(
+      screen.getByText(
+        /Leituras com data inválida são mostradas na ordem recebida/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("ordena datas válidas e omite o horário intermediário quando fica perto da ponta", async () => {
+    api.listarMedicoesEstacao.mockResolvedValueOnce({
+      grandeza_rotulo: "Nível",
+      unidade: "cm",
+      medicoes: [
+        { valor: 30, data_hora_utc: "2026-01-01T23:30:00Z" },
+        { valor: 10, data_hora_utc: "2026-01-01T00:00:00Z" },
+        { valor: 20, data_hora_utc: "2026-01-01T23:00:00Z" },
+      ],
+    });
+
+    setup();
+
+    expect(await screen.findByText("30 cm")).toBeInTheDocument();
+    const axisLabels = Array.from(
+      document.querySelectorAll(".station-chart-wrap svg text"),
+      (label) => label.textContent,
+    );
+    expect(axisLabels).toContain("31/12, 21:00");
+    expect(axisLabels).toContain("01/01, 20:30");
+    expect(axisLabels).not.toContain("01/01, 20:00");
+  });
+
+  it("ajusta o viewBox à largura medida do gráfico", async () => {
+    class ResizeObserverFake {
+      constructor(callback) {
+        this.callback = callback;
+      }
+
+      observe() {
+        this.callback([{ contentRect: { width: 900 } }]);
+      }
+
+      disconnect() {}
+    }
+    vi.stubGlobal("ResizeObserver", ResizeObserverFake);
+
+    setup();
+
+    await waitFor(() =>
+      expect(document.querySelector(".station-chart-wrap svg")).toHaveAttribute(
+        "viewBox",
+        "0 0 900 170",
+      ),
+    );
   });
 });
