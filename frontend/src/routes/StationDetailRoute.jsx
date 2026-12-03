@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useOutletContext, useParams } from "react-router";
 import {
   obterEstacao,
@@ -26,21 +26,25 @@ const severityClasses = {
 
 function formatDate(value) {
   if (!value) return "Horário indisponível";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Horário indisponível";
   return new Intl.DateTimeFormat("pt-BR", {
     dateStyle: "short",
     timeStyle: "short",
-  }).format(new Date(value));
+  }).format(date);
 }
 
 function formatChartDateTime(value) {
   if (!value) return "Horário indisponível";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Horário indisponível";
   return new Intl.DateTimeFormat("pt-BR", {
     day: "2-digit",
     month: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
     timeZone: "America/Sao_Paulo",
-  }).format(new Date(value));
+  }).format(date);
 }
 
 function formatValue(value, unit) {
@@ -48,10 +52,30 @@ function formatValue(value, unit) {
 }
 
 function MeasurementChart({ serie, limite }) {
-  const points = [...serie.medicoes].sort(
-    (left, right) =>
-      Date.parse(left.data_hora_utc) - Date.parse(right.data_hora_utc),
+  const chartWrapRef = useRef(null);
+  const [chartWidth, setChartWidth] = useState(480);
+  useEffect(() => {
+    const element = chartWrapRef.current;
+    if (!element || typeof ResizeObserver === "undefined") return undefined;
+
+    const observer = new ResizeObserver(([entry]) => {
+      const width = Math.round(entry.contentRect.width);
+      if (width > 0) setChartWidth(width);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  const points = [...serie.medicoes];
+  const todasDatasValidas = points.every((item) =>
+    Number.isFinite(Date.parse(item.data_hora_utc)),
   );
+  if (todasDatasValidas) {
+    points.sort(
+      (left, right) =>
+        Date.parse(left.data_hora_utc) - Date.parse(right.data_hora_utc),
+    );
+  }
   if (!points.length) {
     return (
       <p className="station-detail-empty">Não há medições neste período.</p>
@@ -67,12 +91,16 @@ function MeasurementChart({ serie, limite }) {
   const maximum = Math.max(...values, ...valoresLimite, 0);
   const minimum = Math.min(...values, 0);
   const span = Math.max(maximum - minimum, 1);
-  const chart = { left: 66, right: 470, top: 16, bottom: 122 };
+  const chart = {
+    left: 82,
+    right: Math.max(chartWidth - 12, 83),
+    top: 16,
+    bottom: 130,
+  };
   const timestamps = points.map((item) => Date.parse(item.data_hora_utc));
   const inicio = timestamps[0];
   const fim = timestamps.at(-1);
-  const temIntervaloTemporalValido =
-    timestamps.every(Number.isFinite) && fim > inicio;
+  const temIntervaloTemporalValido = todasDatasValidas && fim > inicio;
   const xFor = (item, index) => {
     if (points.length === 1) return (chart.left + chart.right) / 2;
     const proporcao = temIntervaloTemporalValido
@@ -88,9 +116,39 @@ function MeasurementChart({ serie, limite }) {
     return `${x},${y}`;
   });
   const valueTicks = [minimum, minimum + span / 2, minimum + span];
-  const timeTickIndices = [
-    ...new Set([0, Math.floor((points.length - 1) / 2), points.length - 1]),
-  ];
+  const lastIndex = points.length - 1;
+  let middleIndex = -1;
+  if (points.length > 2) {
+    const midpoint = temIntervaloTemporalValido
+      ? inicio + (fim - inicio) / 2
+      : lastIndex / 2;
+    let closestDistance = Number.POSITIVE_INFINITY;
+    for (let index = 1; index < lastIndex; index += 1) {
+      const position = temIntervaloTemporalValido ? timestamps[index] : index;
+      const distance = Math.abs(position - midpoint);
+      if (distance < closestDistance) {
+        closestDistance = distance;
+        middleIndex = index;
+      }
+    }
+  }
+  const middleX = middleIndex >= 0 ? xFor(points[middleIndex], middleIndex) : 0;
+  const middleLabelFits =
+    middleIndex >= 0 &&
+    middleX - chart.left >= 100 &&
+    chart.right - middleX >= 100;
+  const timeTickIndices = middleLabelFits
+    ? [0, middleIndex, lastIndex]
+    : [...new Set([0, lastIndex])];
+  let timeNote =
+    "Horários no fuso de Brasília; os intervalos entre leituras são proporcionais ao tempo decorrido.";
+  if (!temIntervaloTemporalValido && !todasDatasValidas) {
+    timeNote =
+      "Leituras com data inválida são mostradas na ordem recebida, sem horário no eixo.";
+  } else if (!temIntervaloTemporalValido) {
+    timeNote =
+      "Horários no fuso de Brasília; não há intervalo válido para comparar as medições.";
+  }
   const thresholdLines = limite
     ? [
         ["Atenção", limite.atencao, "attention"],
@@ -110,13 +168,14 @@ function MeasurementChart({ serie, limite }) {
   return (
     <>
       <div
+        ref={chartWrapRef}
         className="station-chart-wrap"
         role="img"
         aria-label={`Gráfico de ${serie.grandeza_rotulo}, valores em ${serie.unidade}. Eixo horizontal: data e hora de Brasília. Eixo vertical: valor em ${serie.unidade}.`}
       >
         <svg
-          viewBox="0 0 480 170"
-          preserveAspectRatio="xMidYMid meet"
+          viewBox={`0 0 ${chartWidth} 170`}
+          preserveAspectRatio="none"
           aria-hidden="true"
         >
           {valueTicks.map((value) => {
@@ -136,11 +195,22 @@ function MeasurementChart({ serie, limite }) {
                   textAnchor="end"
                   className="station-chart-axis-label"
                 >
-                  {formatValue(value, serie.unidade)}
+                  {new Intl.NumberFormat("pt-BR", {
+                    maximumFractionDigits: 2,
+                  }).format(value)}
                 </text>
               </g>
             );
           })}
+          <text
+            x="13"
+            y={(chart.top + chart.bottom) / 2}
+            textAnchor="middle"
+            transform={`rotate(-90 13 ${(chart.top + chart.bottom) / 2})`}
+            className="station-chart-axis-label"
+          >
+            {serie.unidade}
+          </text>
           {thresholdLines.map((line) => (
             <line
               key={line.label}
@@ -166,8 +236,8 @@ function MeasurementChart({ serie, limite }) {
             const item = points[index];
             const x = xFor(item, index);
             let anchor = "middle";
-            if (index === 0) anchor = "start";
-            if (index === points.length - 1) anchor = "end";
+            if (points.length > 1 && index === 0) anchor = "start";
+            else if (points.length > 1 && index === lastIndex) anchor = "end";
             return (
               <text
                 key={`${item.data_hora_utc}-${index}`}
@@ -204,10 +274,7 @@ function MeasurementChart({ serie, limite }) {
           ))}
         </div>
       )}
-      <p className="station-detail-muted">
-        Horários no fuso de Brasília; os intervalos entre leituras são
-        proporcionais ao tempo decorrido.
-      </p>
+      <p className="station-detail-muted">{timeNote}</p>
       {latest.atualizado_na_fonte_em && (
         <p className="station-detail-muted">
           Atualização informada pela fonte:{" "}

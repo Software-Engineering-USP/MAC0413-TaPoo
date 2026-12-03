@@ -241,7 +241,7 @@ body {
 }
 
 .station-chart-wrap {
-  height: 11rem;
+  height: 170px;
   margin-top: 1rem;
   border-bottom: 1px solid #cbd5e1;
   background: linear-gradient(to bottom, #f8fafc, white);
@@ -250,7 +250,7 @@ body {
 .station-chart-wrap svg {
   display: block;
   width: 100%;
-  height: 100%;
+  height: 170px;
   overflow: hidden;
 }
 .station-chart-grid {
