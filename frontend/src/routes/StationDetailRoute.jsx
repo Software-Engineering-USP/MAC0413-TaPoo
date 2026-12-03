@@ -165,12 +165,9 @@ function MeasurementChart({ serie, limite }) {
           {timeTickIndices.map((index) => {
             const item = points[index];
             const x = xFor(item, index);
-            const anchor =
-              index === 0
-                ? "start"
-                : index === points.length - 1
-                  ? "end"
-                  : "middle";
+            let anchor = "middle";
+            if (index === 0) anchor = "start";
+            if (index === points.length - 1) anchor = "end";
             return (
               <text
                 key={`${item.data_hora_utc}-${index}`}
