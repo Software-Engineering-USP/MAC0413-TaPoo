@@ -7,7 +7,6 @@ from app.aplicacao.filtros import FiltroEstacoes
 from app.aplicacao.portas import EstacaoRepositorio, FonteDadosHidrologicos
 from app.dominio.erros import FonteIndisponivel
 from app.dominio.estacao import Estacao
-from app.dominio.geografia import Coordenada, ufs_na_regiao
 from app.dominio.tempo import agora_utc
 
 logger = logging.getLogger(__name__)
@@ -16,6 +15,11 @@ logger = logging.getLogger(__name__)
 ESPERA_APOS_FALHA = timedelta(seconds=60)
 # Tempo durante o qual um escopo já sincronizado não precisa regravar o banco.
 VALIDADE_CACHE = timedelta(hours=6)
+
+
+def _sem_subfiltros(filtro: FiltroEstacoes) -> bool:
+    """Só escopos completos (país ou UF inteira) podem preencher o cache."""
+    return filtro.tipo is None and not filtro.apenas_telemetricas and filtro.texto is None
 
 
 class SincronizarEstacoes:
@@ -43,12 +47,15 @@ class SincronizarEstacoes:
         self._relogio = relogio
         self._ultima_falha: datetime | None = None
         self._sincronizado_em: dict[str | None, datetime] = {}
-        self._trava = Lock()
+        self._travas_lock = Lock()
+        self._travas_por_escopo: dict[str | None, Lock] = {}
 
     def executar(self, filtro: FiltroEstacoes | None = None) -> int:
         filtro = filtro or FiltroEstacoes()
         escopo = filtro.uf.upper() if filtro.uf else None
-        with self._trava:
+        if self._em_cache(escopo):
+            return 0
+        with self._trava_do_escopo(escopo):
             if self._em_cache(escopo):
                 return 0
             if self._em_espera() and self._tem_locais(filtro):
@@ -63,15 +70,9 @@ class SincronizarEstacoes:
                 return 0
             self._ultima_falha = None
             salvas = self._estacoes.salvar_varias(estacoes)
-            self._sincronizado_em[escopo] = self._relogio()
+            if _sem_subfiltros(filtro):
+                self._sincronizado_em[escopo] = self._relogio()
             return salvas
-
-    def executar_na_regiao(self, centro: Coordenada, raio_km: float) -> int:
-        """Sincroniza apenas as UFs cuja área alcança `raio_km` em volta de `centro`."""
-        total = 0
-        for uf in ufs_na_regiao(centro, raio_km):
-            total += self.executar(FiltroEstacoes(uf=uf))
-        return total
 
     def garantir(self, codigo: int) -> Estacao | None:
         estacao = self._estacoes.por_codigo(codigo)
@@ -81,6 +82,14 @@ class SincronizarEstacoes:
         if estacao is not None:
             self._estacoes.salvar_varias([estacao])
         return estacao
+
+    def _trava_do_escopo(self, escopo: str | None) -> Lock:
+        with self._travas_lock:
+            trava = self._travas_por_escopo.get(escopo)
+            if trava is None:
+                trava = Lock()
+                self._travas_por_escopo[escopo] = trava
+            return trava
 
     def _em_cache(self, escopo: str | None) -> bool:
         if self._validade_cache is None:

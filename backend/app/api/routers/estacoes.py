@@ -44,7 +44,7 @@ def listar_estacoes(
     # Busca sem UF fica nas estações já conhecidas: na ANA, sincronizar sem UF baixaria
     # o inventário do país inteiro a cada tecla digitada no front.
     if q is None or uf is not None:
-        sincronizar.executar(filtro)
+        sincronizar.executar(FiltroEstacoes(uf=uf))
     return [EstacaoOut.de(e) for e in consulta.listar_estacoes(filtro)]
 
 
@@ -57,11 +57,10 @@ def estacoes_proximas(
     lon: Annotated[float, Query(ge=-180, le=180)],
     raio_km: Annotated[float, Query(gt=0, le=1000)] = 50,
 ) -> list[EstacaoProximaOut]:
-    centro = Coordenada(lat, lon)
-    sincronizar.executar_na_regiao(centro, raio_km)
+    sincronizar.executar(FiltroEstacoes())
     return [
         EstacaoProximaOut.com_distancia(situacao, distancia)
-        for situacao, distancia in consulta.estacoes_proximas(centro, raio_km)
+        for situacao, distancia in consulta.estacoes_proximas(Coordenada(lat, lon), raio_km)
     ]
 
 

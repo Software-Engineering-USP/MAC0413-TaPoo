@@ -132,20 +132,43 @@ def test_cache_nacional_cobre_consultas_por_uf() -> None:
     assert fonte.consultas == 1
 
 
-def test_executar_na_regiao_sincroniza_apenas_ufs_proximas() -> None:
-    ufs_consultadas: list[str | None] = []
+def test_filtro_parcial_nao_preenche_cache() -> None:
+    fonte, estacoes, relogio = FonteInstavel(), Estacoes(), Relogio()
+    sincronizar = SincronizarEstacoes(
+        fonte, estacoes, validade_cache=timedelta(hours=1), relogio=relogio
+    )
 
-    class FonteRastreada(FonteStub):
+    assert sincronizar.executar(FiltroEstacoes(uf="SP", tipo=TipoEstacao.FLUVIOMETRICA)) == 1
+    assert sincronizar.executar(FiltroEstacoes(uf="SP")) == 1
+    assert fonte.consultas == 2
+
+
+def test_uf_lenta_nao_trava_uf_ja_em_cache() -> None:
+    from threading import Event, Thread
+
+    mg_iniciou = Event()
+    liberar_mg = Event()
+
+    class FonteComMgLenta(FonteStub):
         def listar_estacoes(self, filtro: FiltroEstacoes) -> list[Estacao]:
-            ufs_consultadas.append(filtro.uf)
+            if filtro.uf == "MG":
+                mg_iniciou.set()
+                liberar_mg.wait(timeout=5)
             return super().listar_estacoes(filtro)
 
     sincronizar = SincronizarEstacoes(
-        FonteRastreada([ESTACAO], []),
+        FonteComMgLenta([ESTACAO], []),
         Estacoes(),
         validade_cache=timedelta(hours=1),
         relogio=Relogio(),
     )
+    sincronizar.executar(FiltroEstacoes(uf="SP"))
 
-    assert sincronizar.executar_na_regiao(Coordenada(-23.56, -46.72), 5) == 1
-    assert ufs_consultadas == ["SP"]
+    thread_mg = Thread(target=sincronizar.executar, args=(FiltroEstacoes(uf="MG"),))
+    thread_mg.start()
+    assert mg_iniciou.wait(timeout=2)
+    try:
+        assert sincronizar.executar(FiltroEstacoes(uf="SP")) == 0
+    finally:
+        liberar_mg.set()
+        thread_mg.join(timeout=2)

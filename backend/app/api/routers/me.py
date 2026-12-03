@@ -22,7 +22,6 @@ from app.aplicacao.filtros import FiltroEstacoes
 from app.aplicacao.locais_salvos import MANTER
 from app.dominio.enums import CanalNotificacao
 from app.dominio.erros import FonteIndisponivel
-from app.dominio.geografia import ufs_na_regiao
 from app.dominio.local_salvo import LocalSalvo
 
 router = APIRouter(prefix="/me", tags=["minha conta"])
@@ -35,20 +34,12 @@ def _com_situacao(
     locais: list[LocalSalvo], servico: LocaisSalvos, sincronizar: Sincronizar
 ) -> list[LocalSalvoOut]:
     # Como em /estacoes/proximas: a carga inicial pode ter sido adiada (fonte ANA).
-    ufs = sorted(
-        {
-            uf
-            for local in locais
-            for uf in ufs_na_regiao(local.localizacao.coordenada, local.raio_km)
-        }
-    )
-    for uf in ufs:
-        try:
-            sincronizar.executar(FiltroEstacoes(uf=uf))
-        except FonteIndisponivel as erro:
-            # A falha ao atualizar o inventário não deve desfazer nem esconder um local
-            # salvo. A situação abaixo usa as estações locais disponíveis (ou nenhuma).
-            logger.warning("inventário indisponível ao consultar locais salvos (%s): %s", uf, erro)
+    try:
+        sincronizar.executar(FiltroEstacoes())
+    except FonteIndisponivel as erro:
+        # A falha ao atualizar o inventário não deve desfazer nem esconder um local
+        # salvo. A situação abaixo usa as estações locais disponíveis (ou nenhuma).
+        logger.warning("inventário indisponível ao consultar locais salvos: %s", erro)
     return [LocalSalvoOut.de(s) for s in servico.situacoes(locais)]
 
 

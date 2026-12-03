@@ -1,7 +1,7 @@
 import pytest
 
 from app.dominio.erros import DadoInvalido
-from app.dominio.geografia import Coordenada, ufs_na_regiao
+from app.dominio.geografia import Coordenada
 
 
 def test_distancia_sao_paulo_rio_aproximadamente_360_km() -> None:
@@ -25,9 +25,3 @@ def test_coordenada_e_imutavel() -> None:
     c = Coordenada(0, 0)
     with pytest.raises(AttributeError):
         c.latitude = 1  # type: ignore[misc]
-
-
-def test_ufs_na_regiao_filtra_por_proximidade() -> None:
-    assert ufs_na_regiao(Coordenada(-23.56, -46.73), 5) == ("SP",)
-    assert set(ufs_na_regiao(Coordenada(-23.55, -46.63), 100)) >= {"SP", "MG"}
-    assert ufs_na_regiao(Coordenada(0.0, 0.0), 50) == ()
