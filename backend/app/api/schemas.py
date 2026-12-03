@@ -237,7 +237,7 @@ class NormalReferenciaOut(BaseModel):
     latitude: float
     longitude: float
     distancia_km: float
-    fonte: str = "INMET — Normais Climatológicas 1991–2020"
+    fonte: str = "INMET - Normais Climatológicas 1991-2020"
 
 
 class ChuvaMensalOut(BaseModel):

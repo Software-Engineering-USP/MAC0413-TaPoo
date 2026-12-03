@@ -2,7 +2,7 @@
 
 Só as estações com regra cadastrada geravam alerta, e a maioria das pluviométricas (como
 todas as do Cemaden) não tem nenhuma. Esta regra dá a elas um alerta de chuva forte em
-24 h, com limites que dependem de quanto costuma chover ali: a normal 1991–2020 da
+24 h, com limites que dependem de quanto costuma chover ali: a normal 1991-2020 da
 estação do INMET mais próxima.
 
 Os percentuais e os pisos são uma heurística do HyBRo, não um critério oficial. Os

@@ -446,7 +446,7 @@ export default function StationDetailRoute() {
           </p>
           <h2>{station.nome}</h2>
           <p className="station-detail-muted">
-            {[station.municipio, station.uf].filter(Boolean).join(" — ")}
+            {[station.municipio, station.uf].filter(Boolean).join(" - ")}
             {station.rio ? ` · ${station.rio}` : ""}
           </p>
           <p className="station-detail-source">
